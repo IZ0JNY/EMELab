@@ -1,3 +1,4 @@
+from tests.conftest import menu_labels
 from emelab import tab_order as to
 
 DEF = ["station", "moon", "planner", "log", "camera"]
@@ -37,19 +38,19 @@ def test_assistant_moves_and_hides_tabs(tmp_path, monkeypatch):
     at.run()
     assert not at.exception, [e.value for e in at.exception]
     assert not any("Schede da mostrare" in e.label for e in at.sidebar.expander)
-    labels = [t.label for t in at.tabs]
+    labels = menu_labels(at)
     assert labels == ["🧭 Assistente", "🔴 Live", "🏠 Stazione", "🌙 Luna", "📡 Log QSO", "🗓️ Pianificatore"]
     at.button(key="tabup_planner").click().run()
-    labels = [t.label for t in at.tabs]
+    labels = menu_labels(at)
     assert labels.index("🗓️ Pianificatore") == labels.index("📡 Log QSO") - 1
     at.checkbox(key="tabvis_moon").uncheck().run()
-    assert "🌙 Luna" not in [t.label for t in at.tabs]
+    assert "🌙 Luna" not in menu_labels(at)
     s = json.loads((tmp_path / "settings.json").read_text(encoding="utf-8"))
     assert s["tabs_order"].index("planner") < s["tabs_order"].index("log") and "moon" not in s["tabs"]
     at.checkbox(key="tabvis_camera").check().run()
-    assert "📷 Telecamera Astronomica" in [t.label for t in at.tabs]
+    assert "📷 Telecamera Astronomica" in menu_labels(at)
     at.button(key="tab_order_reset").click().run()
-    labels = [t.label for t in at.tabs]
+    labels = menu_labels(at)
     assert labels.index("📡 Log QSO") < labels.index("🗓️ Pianificatore")
 
 
@@ -64,9 +65,30 @@ def test_new_defaults_once_on_a_pc_already_set_up(tmp_path, monkeypatch):
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     at = AppTest.from_file(os.path.join(root, "emelab_main.py"), default_timeout=300)
     at.run()
-    assert [t.label for t in at.tabs] == ["🧭 Assistente", "🔴 Live", "🏠 Stazione", "🌙 Luna", "📡 Log QSO",
+    assert menu_labels(at) == ["🧭 Assistente", "🔴 Live", "🏠 Stazione", "🌙 Luna", "📡 Log QSO",
                                           "🗓️ Pianificatore"]
     at.checkbox(key="tabvis_wsjtx").check().run()
     at2 = AppTest.from_file(os.path.join(root, "emelab_main.py"), default_timeout=300)
     at2.run()
-    assert "📻 WSJT-X" in [t.label for t in at2.tabs] and "🛰️ GPSDO" not in [t.label for t in at2.tabs]
+    assert "📻 WSJT-X" in menu_labels(at2) and "🛰️ GPSDO" not in menu_labels(at2)
+
+
+def test_menu_opens_only_the_chosen_tab(tmp_path, monkeypatch):
+    """The app draws only the open tab; a click in the menu opens it."""
+    import os
+    monkeypatch.setenv("EMELAB_CONFIG", str(tmp_path))
+    monkeypatch.setenv("EMELAB_LANG", "it")
+    monkeypatch.delenv("EMELAB_RENDER", raising=False)
+    from streamlit.testing.v1 import AppTest
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    at = AppTest.from_file(os.path.join(root, "emelab_main.py"), default_timeout=300)
+    at.run()
+    assert not at.exception, [e.value for e in at.exception]
+    assert any("Schede da mostrare" in e.label for e in at.expander)           # the Assistant is open first
+    menu = at.get("button_group")[0]
+    assert menu.value == "wizard"
+    menu.set_value("station").run()
+    assert not at.exception, [e.value for e in at.exception]
+    assert at.session_state["main_tab"] == "🏠 Stazione"
+    assert at.get("button_group")[0].value == "station"
+    assert not any("Schede da mostrare" in e.label for e in at.expander)       # the Assistant is no longer drawn

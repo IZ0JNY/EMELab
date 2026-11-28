@@ -246,5 +246,5 @@ def elevation(lat: float, lon: float, timeout: float = 6.0) -> float:
     js = json.loads(_get("https://api.open-meteo.com/v1/elevation?" + q, timeout))
     h = (js.get("elevation") or [None])[0]
     if h is None or (isinstance(h, float) and math.isnan(h)):
-        raise ValueError("no elevation in the answer")
+        raise ValueError("nessuna quota nella risposta")
     return float(h)

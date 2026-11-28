@@ -2,6 +2,7 @@
 
 The catalogue has unique, non-empty keys; the app rendered in English (fresh settings folder with a small
 invented station: locator, one setup per band, two QSOs) shows no Italian words, and the same app still works in Italian."""
+from tests.conftest import menu_labels
 import os
 from datetime import datetime, timezone
 
@@ -47,7 +48,7 @@ def _visible_texts(at):
     for kind in ("title", "header", "subheader", "caption", "markdown", "info", "warning", "success", "error"):
         out += [(kind, str(e.value)) for e in getattr(at, kind)]
     out += [("button", b.label) for b in at.button]
-    out += [("tab", t.label) for t in at.tabs]
+    out += [("tab", t) for t in menu_labels(at)]
     out += [("metric", m.label) for m in at.metric]
     out += [("expander", e.label) for e in at.expander]
     for kind in ("selectbox", "radio", "number_input", "text_input", "checkbox", "multiselect"):
