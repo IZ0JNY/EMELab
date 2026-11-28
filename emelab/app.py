@@ -11,7 +11,7 @@ import streamlit as _st
 import emelab
 from emelab import coach, i18n, nav, tab_order, ui, ui_camera, ui_gpsdo, ui_live, ui_horizon, ui_moon, ui_nanoham, ui_q65lab, ui_radio, ui_skydome, ui_wsjtx_panel
 from emelab import settings as openems_local
-from emelab import charts, dismiss, stallwatch, wsqueue
+from emelab import charts, dismiss, session, stallwatch, wsqueue
 
 charts.install()                             # wheel zoom on every Plotly chart, kept across refreshes
 wsqueue.lift()                               # Streamlit drops sessions whose send queue passes 500 messages
@@ -91,6 +91,7 @@ def _show_counters():
 
 _show_counters()
 with st.sidebar:
+    session.sidebar(st, ui._wsjtx_service())  # Ivan: pop-ups only during «▶ Inizia sessione EME»; else one quiet line
     st.divider()
     st.caption(f"Versione {emelab.__version__} · © Ivan De Cesaris IZ0JNY")
     st.selectbox("Lingua / Language", list(i18n.LANGS), key="lang", format_func=lambda k: i18n.LANGS[k],
@@ -245,13 +246,17 @@ if not openems_local.load_settings().get("cam_enabled"):
     _mt.stop()                                # camera switched off: released for ASICap and the others
 if "nanoham" in S["tabs_on"]:
     ui_nanoham.ensure_running()               # the nanoHam boards are read (and logged) with any tab open
+_on_air = session.active()                  # Ivan: pop-ups and alarms only during «▶ Inizia sessione EME»
 with st.sidebar:
     ui_live.watchdog_sidebar(D)               # watchdogs and camera alarm with any tab open
 nav.register({k: l for k, l, _ in TABS})          # a click on an alert opens Live (or the alert's tab)
-ui._wsjtx_banner()                   # WSJT-X settings that do not fit the band
+if _on_air:
+    ui._wsjtx_banner()               # WSJT-X settings that do not fit the band
 with _st.sidebar:
     dismiss.hook()                               # «Chiudi» in the pop-ups closes them at once (see dismiss.py)
-if not S.pop("_update_dialog", False):
+if not _on_air:
+    S["wj_alert_keys"] = []
+elif not S.pop("_update_dialog", False):
     ui_wsjtx_panel.popup(ui._wsjtx_service())   # pop-up when a QSO parameter is off (closed twice: never again)
     from emelab import ui_tracking as _ui_tracking
     _ui_tracking.popup()                         # alarm when DriverDish (EA3HMJ) stops working (read-only check)
