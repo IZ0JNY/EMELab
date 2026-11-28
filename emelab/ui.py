@@ -95,7 +95,7 @@ def _height_cb(lat, lon):
         _st.session_state["em_h"] = float(round(h))
         _st.session_state["em_h_msg"] = ("ok", i18n.tr("quota del terreno") + f" {h:.0f} m (Open-Meteo)")
     except Exception as e:
-        _st.session_state["em_h_msg"] = ("warn", i18n.tr("quota non trovata (serve internet): scrivila a mano") + f" — {str(e)[:120]}")
+        _st.session_state["em_h_msg"] = ("warn", i18n.tr("quota non trovata (serve internet): scrivila a mano") + " — " + i18n.tr(str(e)[:120]))
 
 
 def _gmaps_cb():

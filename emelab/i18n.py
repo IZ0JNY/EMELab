@@ -73,6 +73,17 @@ def tr(s, lang: str | None = None):
         return s
     if lang not in _tables:
         _tables[lang] = _build(lang)
+    if len(s) > 2000:
+        return _tr(s, lang)
+    return _tr_cached(s, lang)
+
+
+@functools.lru_cache(maxsize=20000)
+def _tr_cached(s, lang):
+    return _tr(s, lang)
+
+
+def _tr(s, lang):
     m, rx, exact = _tables[lang]
     if s in m:
         return m[s]
@@ -129,33 +140,63 @@ def translate_figure_mpl(fig) -> None:
             t.set_text(tr(s))
 
 
+def _tr_title(o):
+    """Translate the title text of an axis, colorbar or legend (plotly objects)."""
+    t = getattr(o, "title", None) if o is not None else None
+    if t is not None and getattr(t, "text", None):
+        t.text = tr(t.text)
+
+
+def _tr_ticks(a):
+    tt = getattr(a, "ticktext", None) if a is not None else None
+    if tt:
+        a.ticktext = [tr(x) if isinstance(x, str) else x for x in tt]
+
+
 def translate_plotly(fig):
+    """Every text of a plotly figure a person reads: titles, axis titles and tick labels (also polar, 3D and
+    subplots), colorbars, legend, annotations, trace names, texts and hover templates."""
     if _lang == "it" or fig is None:
         return fig
     try:
         lay = fig.layout
         if lay.title and lay.title.text:
             lay.title.text = tr(lay.title.text)
-        for ax in ("xaxis", "yaxis", "yaxis2"):
-            a = getattr(lay, ax, None)
-            if a is not None and a.title and a.title.text:
-                a.title.text = tr(a.title.text)
+        for name in list(lay.to_plotly_json()):
+            if re.match(r"^[xy]axis\d*$", name):
+                a = getattr(lay, name, None)
+                _tr_title(a)
+                _tr_ticks(a)
+            elif re.match(r"^polar\d*$", name):
+                for ax in ("radialaxis", "angularaxis"):
+                    a = getattr(getattr(lay, name), ax, None)
+                    _tr_title(a)
+                    _tr_ticks(a)
+            elif re.match(r"^coloraxis\d*$", name):
+                _tr_title(getattr(getattr(lay, name), "colorbar", None))
         if lay.scene:
             for ax in ("xaxis", "yaxis", "zaxis"):
-                a = getattr(lay.scene, ax)
-                if a.title and a.title.text:
-                    a.title.text = tr(a.title.text)
+                _tr_title(getattr(lay.scene, ax))
         for an in lay.annotations or []:
             if an.text:
                 an.text = tr(an.text)
-        if lay.legend and lay.legend.title and lay.legend.title.text:
-            lay.legend.title.text = tr(lay.legend.title.text)
+        if lay.legend:
+            _tr_title(lay.legend)
         for d in fig.data:
             if getattr(d, "name", None):
                 d.name = tr(d.name)
-            cb = getattr(getattr(d, "marker", None), "colorbar", None)
-            if cb is not None and cb.title and cb.title.text:
-                cb.title.text = tr(cb.title.text)
+            _tr_title(getattr(getattr(d, "marker", None), "colorbar", None))
+            _tr_title(getattr(d, "colorbar", None) if "colorbar" in d else None)
+            if "legendgrouptitle" in d and d.legendgrouptitle and d.legendgrouptitle.text:
+                d.legendgrouptitle.text = tr(d.legendgrouptitle.text)
+            if "hovertemplate" in d and isinstance(d.hovertemplate, str):
+                d.hovertemplate = tr(d.hovertemplate)
+            for k in ("text", "hovertext"):
+                v = d[k] if k in d else None
+                if isinstance(v, str):
+                    d[k] = tr(v)
+                elif isinstance(v, (list, tuple)) and len(v) < 5000:
+                    d[k] = [tr(x) if isinstance(x, str) else x for x in v]
     except Exception:
         pass
     return fig
@@ -174,6 +215,7 @@ _HANDLED = _ARG0 | _CHOICE | _CONTAINERS | {"metric", "write", "tabs", "datafram
 
 
 def _tr_data(data):
+    """Column names and text cells of a table (list of dicts, dict of lists or pandas DataFrame)."""
     if _lang == "it":
         return data
     if isinstance(data, list) and data and all(isinstance(r, dict) for r in data):
@@ -181,6 +223,20 @@ def _tr_data(data):
     if isinstance(data, dict):
         return {tr(k): ([tr(x) if isinstance(x, str) else x for x in v] if isinstance(v, list) else
                         (tr(v) if isinstance(v, str) else v)) for k, v in data.items()}
+    try:
+        import pandas as pd
+    except Exception:                       # pragma: no cover
+        return data
+    if isinstance(data, pd.DataFrame):
+        df = data.copy()
+        for c in df.columns:
+            if df[c].dtype == object or pd.api.types.is_string_dtype(df[c].dtype):
+                df[c] = df[c].map(lambda v: tr(v) if isinstance(v, str) else v)
+        if not isinstance(df.columns, pd.MultiIndex):
+            df.columns = [tr(c) if isinstance(c, str) else c for c in df.columns]
+        if df.index.dtype == object or pd.api.types.is_string_dtype(df.index.dtype):
+            df.index = [tr(i) if isinstance(i, str) else i for i in df.index]
+        return df
     return data
 
 

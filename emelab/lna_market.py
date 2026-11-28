@@ -15,6 +15,8 @@ from pathlib import Path
 from . import analysis
 
 PATH = Path(__file__).parent / "data" / "lna_market.json"
+IT_PATH = Path(__file__).parent / "data" / "lna_market_it.json"   # Italian of the English texts of the survey
+TEXT_FIELDS = ("note", "format", "status_detail", "tech")          # texts of a part shown to the user
 OLD_DAYS = 120                      # after this the survey is shown as old
 
 # design ideas per band (keys as stations.band_label of the band)
@@ -43,11 +45,58 @@ IDEAS = {
 }
 
 
-def load(path: Path | None = None) -> dict:
+def load(path: Path | None = None, lang: str | None = None) -> dict:
+    """The survey, with its texts in the interface language (see localize)."""
     try:
-        return json.loads((path or PATH).read_text(encoding="utf-8"))
+        sv = json.loads((path or PATH).read_text(encoding="utf-8"))
     except Exception:
         return {"date": None, "makers": [], "parts": []}
+    return localize(sv, lang)
+
+
+_IT: dict | None = None
+
+
+def it_texts() -> dict:
+    """English text of the survey → Italian (data/lna_market_it.json). A new research run adds its new texts here."""
+    global _IT
+    if _IT is None:
+        try:
+            _IT = json.loads(IT_PATH.read_text(encoding="utf-8"))
+        except Exception:
+            _IT = {}
+    return _IT
+
+
+def survey_texts(sv: dict) -> set[str]:
+    """Every text of the survey that the user reads: general notes, maker notes and the texts of each part."""
+    out = {sv.get("notes")} | {m.get("note") for m in sv.get("makers", [])}
+    for k in ("parts", "pa_parts"):
+        out |= {p.get(f) for p in sv.get(k, []) for f in TEXT_FIELDS}
+    return {t for t in out if isinstance(t, str) and t.strip()}
+
+
+def localize(sv: dict, lang: str | None = None) -> dict:
+    """The research writes its notes in English: in Italian they are shown in Italian (it_texts); in English only
+    the format, written with Italian words («modulo in guida (WR22)»), goes through the interface translation."""
+    from . import i18n
+    lang = lang or i18n.get_lang()
+    if lang == "it":
+        m = it_texts()
+        f = lambda t: m.get(t, t) if isinstance(t, str) else t
+        fields = TEXT_FIELDS
+    else:
+        f = lambda t: i18n.tr(t, lang) if isinstance(t, str) else t
+        fields = ("format",)
+    out = dict(sv)
+    if lang == "it":
+        if "notes" in sv:
+            out["notes"] = f(sv["notes"])
+        out["makers"] = [{**m_, "note": f(m_.get("note"))} for m_ in sv.get("makers", [])]
+    for k in ("parts", "pa_parts"):
+        if k in sv:
+            out[k] = [{**p, **{x: f(p[x]) for x in fields if x in p}} for p in sv[k]]
+    return out
 
 
 def age_days(survey: dict, today: date | None = None) -> int | None:

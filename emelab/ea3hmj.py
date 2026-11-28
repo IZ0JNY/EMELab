@@ -149,7 +149,7 @@ def _num(x: str) -> float:
 def _check_read_only(cmd: str) -> str:
     c = cmd.strip().lower()
     if c not in READ_COMMANDS:
-        raise ValueError(f"DriverDish command not allowed (EMELab is read-only): {cmd!r}")
+        raise ValueError(f"comando DriverDish non permesso (EMELab legge soltanto): {cmd!r}")
     return c
 
 
@@ -271,7 +271,7 @@ class DriverDishMonitor:
                         raw = self._ask(s, "status")
                         st = parse_status(raw)
                         if not st:
-                            raise OSError("DriverDish answered «status» with nothing readable")
+                            raise OSError("DriverDish ha risposto a «status» senza nulla di leggibile")
                         st["moving"] = parse_yes_no(self._ask(s, "moving"))
                         st["raw"] = raw.strip()
                         st["utc"] = datetime.now(timezone.utc)
@@ -302,7 +302,7 @@ def _read_until_quiet(s, quiet: float = 0.25, total: float = 2.0) -> bytes:
                     break
                 continue
             if not chunk:
-                raise OSError("DriverDish closed the connection")
+                raise OSError("DriverDish ha chiuso la connessione")
             data += chunk
     finally:
         s.settimeout(4.0)
