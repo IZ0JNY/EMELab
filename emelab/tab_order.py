@@ -27,16 +27,3 @@ def move(order: list[str], key: str, delta: int) -> list[str]:
     j = max(0, min(len(out) - 1, i + delta))
     out.insert(j, out.pop(i))
     return out
-
-
-MENU_ROWS = 3          # the main menu: at most three rows (Ivan, 28/11/2026)
-MENU_PER_ROW = 12      # tabs that fit one row at 1920 px: with fewer tabs, fewer rows
-
-
-def menu_rows(keys: list[str]) -> list[list[str]]:
-    """The tabs split into rows of the same length (the last one shorter), at most MENU_ROWS."""
-    if not keys:
-        return []
-    n = max(1, min(MENU_ROWS, -(-len(keys) // MENU_PER_ROW)))
-    per = -(-len(keys) // n)
-    return [keys[i:i + per] for i in range(0, len(keys), per)]

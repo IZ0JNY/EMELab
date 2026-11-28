@@ -73,14 +73,6 @@ def test_new_defaults_once_on_a_pc_already_set_up(tmp_path, monkeypatch):
     assert "📻 WSJT-X" in menu_labels(at2) and "🛰️ GPSDO" not in menu_labels(at2)
 
 
-def test_menu_rows():
-    keys = [f"t{i}" for i in range(29)]
-    rows = to.menu_rows(keys)
-    assert len(rows) == 3 and [len(r) for r in rows] == [10, 10, 9] and sum(rows, []) == keys
-    assert to.menu_rows(keys[:6]) == [keys[:6]]                       # few tabs: one row
-    assert len(to.menu_rows(keys + keys)) == 3                       # never more than three rows
-
-
 def test_menu_opens_only_the_chosen_tab(tmp_path, monkeypatch):
     """The app draws only the open tab; a click in the menu opens it."""
     import os

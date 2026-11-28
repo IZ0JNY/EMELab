@@ -198,8 +198,8 @@ def _reset_tab_order():
     _save_tabs()
 
 
-# The main menu: the tabs in your order, on up to three rows of the same length (Ivan, 28/11/2026: «menu in alto a 3
-# file e senza categorie»), with the look of the tab bar. Low rows, so 🔴 Live still fits 1920×1030 without scrolling.
+# The main menu: the tabs in your order, the first row full, then the second, the third with the rest (Ivan, 28/11/2026:
+# «menu in alto a 3 file e senza categorie»), with the look of the tab bar. Low rows, so 🔴 Live still fits 1920×1030 without scrolling.
 _MENU_CSS = """<style>
 .st-key-main_menu{gap:0 !important;margin-top:-30px;border-bottom:1px solid rgba(49,51,63,.2)}
 .st-key-main_menu [data-testid=stButtonGroup] div{gap:0 11px !important;flex-wrap:wrap}
@@ -278,20 +278,19 @@ if _active not in _shown_keys:
 S["main_tab"] = _lab[_active]
 
 
-def _menu_pick(g):
-    v = S.get(f"menu_{g}")
+def _menu_pick():
+    v = S.get("menu_tabs")
     if v:
         S["main_tab"] = _lab[v]
-    # a click on the tab already open would deselect it: it simply stays open
+    # a click on the tab already open deselects it: at the rerun it is selected again (it stays open)
 
 
 with _st.sidebar:                                    # in the sidebar: no empty gap above the menu
     _st.markdown(_MENU_CSS, unsafe_allow_html=True)
-with _st.container(key="main_menu"):
-    for _r, _keys in enumerate(tab_order.menu_rows(_shown_keys)):
-        S[f"menu_{_r}"] = _active if _active in _keys else None
-        _st.pills("Schede", _keys, selection_mode="single", key=f"menu_{_r}", format_func=_lab.get,
-                  label_visibility="collapsed", on_change=_menu_pick, args=(_r,))
+with _st.container(key="main_menu"):          # one row after the other, each as full as the screen allows
+    S["menu_tabs"] = _active
+    _st.pills("Schede", _shown_keys, selection_mode="single", key="menu_tabs", format_func=_lab.get,
+              label_visibility="collapsed", on_change=_menu_pick)
 # Only the open tab is drawn (before, with the tab bar, EMELab drew every tab at each click): pages open faster.
 if _active != "new" and S.get("em_af_was_open"):
     S["em_af_was_open"] = False                     # ➕ Nuova misura reads the instruments again when it is reopened
