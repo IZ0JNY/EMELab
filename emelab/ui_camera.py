@@ -333,8 +333,9 @@ def _cfg_key(cfg) -> tuple:
 
 
 def alarm_feedback(m, cfg):
-    """Toast and beep when the alarm starts."""
-    if m and m.get("started"):
+    """Toast and beep when the alarm starts (only during an EME session: outside it the box shows it)."""
+    from emelab import session
+    if m and m.get("started") and session.active():
         _st.toast(i18n.tr("🚨 Telecamera: fuori tracking! Controlla il puntamento della parabola.") + " "
                   + i18n.tr("(clicca per aprire la scheda)"), icon="🚨")
         if cfg["beep"]:

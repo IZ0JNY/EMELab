@@ -15,7 +15,7 @@ from datetime import datetime, timedelta, timezone
 
 import streamlit as _st
 
-from emelab import i18n, moontrack as mt, stations, timesync, ui_camera, wsjtx_check
+from emelab import i18n, moontrack as mt, session, stations, timesync, ui_camera, wsjtx_check
 from emelab import settings as openems_local
 
 st = i18n.wrap(_st)
@@ -400,11 +400,16 @@ _ICON = {"ok": "🟢", "warn": "🟡", "bad": "🔴"}
 
 
 def _watchdog_quadrant():
+    h = st.columns([1, 1.25], vertical_alignment="center")
+    on = session.active()
+    h[0].markdown("**" + i18n.tr("🐕 Watchdog") + "**  \n" + i18n.tr("🔔 avvisi attivi" if on else "🔕 avvisi in pausa"),
+                  help=i18n.tr("Pop-up e allarmi attivi") if on else
+                  i18n.tr("Pop-up e allarmi in pausa: premi «▶ Inizia sessione EME» quando vai in aria"))
+    session.button(st, "ses_live", container=h[1], full_width=True)   # Ivan: pop-ups only while operating
     _frag(5)(_watchdog_live)()
 
 
 def _watchdog_live():
-    st.markdown("**" + i18n.tr("🐕 Watchdog") + "**")
     items = watchdog_items()
     if not items:
         st.info("Nessun controllo attivo: accendi GPSDO, DriverDish, WSJT-X o la telecamera nelle loro schede.")
@@ -431,8 +436,10 @@ def _watchdog_bg(D):
         ui_camera.alarm_feedback(ui_camera.measure(cfg), cfg)       # the out-of-tracking alarm with any tab open
     items = watchdog_items(D)
     prev = S.setdefault("wd_prev", {})
-    for i in watchdog.newly_bad(items, prev):
-        _st.toast(watchdog.TOAST_PREFIX + i18n.tr(i["msg"]), icon="🚨")
+    bad_now = watchdog.newly_bad(items, prev)
+    if session.active(sets):                                      # toasts only during an EME session
+        for i in bad_now:
+            _st.toast(watchdog.TOAST_PREFIX + i18n.tr(i["msg"]), icon="🚨")
     bad = [i for i in items if i["state"] == "bad"]
     if bad:
         st.error("🚨 " + " · ".join(i18n.tr(i["name"]) for i in bad))
