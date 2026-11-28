@@ -83,3 +83,35 @@ def compare(survey: dict, f_ghz: float, setup: dict | None, t_sky: float = 15.0)
             p["d_gt_db"] = 10 * math.log10(ts0 / ts)
     rows.sort(key=lambda p: (p.get("nf_db") is None, p.get("nf_db") or 0))
     return rows
+
+
+# ⚡ RF Power: category of a power chip at the band, from its Psat (P1dB + 2 dB when only P1dB is given). The
+# thresholds follow the band, because the watts available fall with frequency: what is a final stage at 134 GHz
+# (0.3–1 W) is a driver at 10 GHz. «role» in the survey, when present, wins.
+ROLE_LIMITS = ((30, 40.0, 30.0), (60, 37.0, 27.0), (100, 27.0, 20.0), (1e9, 24.0, 18.0))   # (f max GHz, PA ≥, driver ≥) dBm
+ROLES = {"pa": "Amplificatore di potenza (stadio finale)", "driver": "Driver", "predriver": "Pre-driver"}
+
+
+def pa_role(p: dict, f_ghz: float) -> str:
+    if p.get("role") in ROLES:
+        return p["role"]
+    ps = p.get("psat_dbm")
+    if ps is None and p.get("p1db_dbm") is not None:
+        ps = float(p["p1db_dbm"]) + 2.0
+    if ps is None:
+        return "predriver"
+    pa, drv = next((a, b) for fm, a, b in ROLE_LIMITS if f_ghz <= fm)
+    return "pa" if ps >= pa else "driver" if ps >= drv else "predriver"
+
+
+def lna_kind(p: dict) -> str:
+    """What an LNA of the survey is: «LNA MMIC (chip nudo)», «LNA MMIC in package», «Modulo LNA», «Transistor»."""
+    f = (p.get("format") or "").lower()
+    if p.get("f_lo_ghz") is None and p.get("f_hi_ghz") is None:
+        return "Transistor a basso rumore (primo stadio)"
+    if any(k in f for k in ("modul", "waveguide", "guida", "connector", "wr-", "sma", "2.92", "1.85", "1.0 mm")):
+        return "Modulo LNA"
+    if "package" in f or "qfn" in f or "smd" in f:
+        return "LNA MMIC in package"
+    return "LNA MMIC (chip nudo)"
+

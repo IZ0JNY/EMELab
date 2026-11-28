@@ -203,18 +203,22 @@ def _live(D, stn):
                 help="rotazione apparente della Luna vista da te: è lei che allarga le eco (spread)")
 
     st.markdown("#### " + i18n.tr("📡 Per banda (eco proprie)"))
-    cols = st.columns(len(moon.BANDS))
-    for col, (key, f) in zip(cols, moon.BANDS):
+    from emelab import active
+    cur = active.band(D)
+    order = sorted(moon.BANDS, key=lambda kb: kb[0] != cur)         # the band of the setup in use first
+    cols = st.columns(len(order))
+    for col, (key, f) in zip(cols, order):
         b = n["bands"][key]
         with col:
-            st.markdown(_band_header(key), unsafe_allow_html=True)
+            st.markdown(_band_header(key) + (" <span style='font-size:0.85em'>· " + html.escape(i18n.tr("in uso")) +
+                                             "</span>" if key == cur else ""), unsafe_allow_html=True)
             st.metric("Doppler eco", f"{b['doppler_hz']:+,.0f} Hz", delta=f"{b['doppler_rate_hz_min']:+.1f} Hz/min",
                       delta_color="off", help="spostamento della tua eco (andata e ritorno) e quanto cambia al minuto")
             cc = st.columns(2)
             cc[0].metric("Spread", f"{b['spread_hz']:.0f} Hz",
                          help="allargamento delle eco da bordo a bordo per la librazione")
-            cc[1].metric("Perdita di tratta", f"{b['path_loss_db']:.2f} dB",
-                         help=i18n.tr("perdita isotropa di andata e ritorno via Luna") + f"; {b['perigee_db']:+.2f} dB " +
+            cc[1].metric("Perdita di tratta", f"{b['path_loss_db']:.0f} dB",
+                         help=i18n.tr("perdita isotropa di andata e ritorno via Luna") + f" {b['path_loss_db']:.2f} dB; {b['perigee_db']:+.2f} dB " +
                          i18n.tr("rispetto al perigeo"))
             cc = st.columns(2)
             cc[0].metric("Cielo verso la Luna", _fmt(b["t_sky"], "{:.0f} K"),
@@ -224,6 +228,10 @@ def _live(D, stn):
                          f" (b = {n['gal_b']:+.0f}°): " + i18n.tr("trascurabile da 10 GHz in su"))
             cc[1].metric("Luna (Tb)", f"{b['t_moon']:.0f} K",
                          help="emissione termica della Luna nel fascio: cambia con la fase e con la banda")
+            if key in ("76G", "134G"):
+                st.markdown(f"<span style='color:{ASSUMED_COLOR};font-size:0.85em'>" + html.escape(
+                    i18n.tr("Tb della Luna presunta: estrapolata dalle misure a 10–47 GHz")) + "</span>",
+                    unsafe_allow_html=True)
             dg = b["dgrd"]
             st.metric("Degradazione", _fmt(dg["total"], "{:.1f} dB"),
                          help=i18n.tr("rispetto al caso ideale: Luna al perigeo e allo zenit, stesso meteo e ricevitore.") +

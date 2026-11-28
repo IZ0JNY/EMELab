@@ -149,8 +149,10 @@ def tab(D):
     tol_fixed = _widget(c[2].number_input, "Soglia scelta da me (°)", "cam_tol", 0.05, "cam_tol_deg",
                         0.005, 5.0, step=0.005, format="%.3f",
                         help="parti dalla suggerita e alza o abbassa di 0,005° alla volta (es. 0,01° · 0,05° · 0,1°)")
-    man_ghz = _widget(c[3].selectbox, "Banda quando WSJT-X non è collegato", "cam_band", 24.048, "cam_band_ghz", bands,
-                      format_func=lambda g: stations.band_label(g))
+    from emelab import active
+    man_ghz = active.band_ghz(D)          # without WSJT-X: the band of the setup in use (🧭 Assistente / 🛰️ Configurazioni)
+    c[3].markdown(i18n.tr("Banda quando WSJT-X non è collegato") + f": **{stations.band_label(active.band(D))}** "
+                  + i18n.tr("(configurazione in uso)"))
     hp_over = _widget(st.number_input, "Fascio a −3 dB (°, 0 = calcolato dalla configurazione della banda)", "cam_hpbw0",
                       0.0, "cam_hpbw_override", 0.0, 10.0, step=0.01, format="%.3f")
     bm = beam(D, man_ghz, hp_over)
@@ -265,11 +267,16 @@ def _scale(src, det, cfg) -> float:
     return sc or mt.deg_per_px(mt.DEFAULT_PIXEL_UM, 1, mt.DEFAULT_FOCAL_MM)
 
 
+def _active_ghz(D) -> float:
+    from emelab import active
+    return active.band_ghz(D)
+
+
 def cfg_from_settings(D, sets: dict | None = None) -> dict:
     """The camera settings saved by this tab, for other tabs (🔴 Live) that show the camera without its widgets."""
     s = sets if sets is not None else openems_local.load_settings()
     return dict(tol_mode=s.get("cam_tol_mode", "auto"), tol_fixed=s.get("cam_tol_deg", 0.05),
-                max_loss=s.get("cam_max_echo_loss_db", 1.0), man_ghz=s.get("cam_band_ghz", 24.048),
+                max_loss=s.get("cam_max_echo_loss_db", 1.0), man_ghz=_active_ghz(D),
                 hp_over=s.get("cam_hpbw_override", 0.0), D=D, hold=s.get("cam_hold_s", 3.0), grid=s.get("cam_grid_deg", 0.1),
                 flip_x=s.get("cam_flip_x", False), flip_y=s.get("cam_flip_y", False), beep=s.get("cam_beep", True),
                 scale_mode=s.get("cam_scale_mode", "optics"), focal=s.get("cam_focal_mm", mt.DEFAULT_FOCAL_MM),

@@ -22,7 +22,8 @@ from . import catalog
 CATEGORIES = {
     "lna": ("lna", "LNA", "LNA"),
     "passive": ("passive", "SW", "Switch in guida / relè coassiale"),
-    "cable": ("cable", None, "Cavo coassiale / guida d'onda"),
+    "cable": ("cable", None, "Cavo coassiale"),
+    "waveguide": ("waveguide", None, "Guida d'onda (rigida o flessibile)"),
     "pa": ("pa", "PA", "Power device: finale (PA)"),
     "driver": ("driver", "PA", "Power device: driver"),
     "predriver": ("predriver", "PA", "Power device: pre-driver"),
@@ -31,6 +32,10 @@ CATEGORIES = {
     "gaas_fet": ("gaas_fet", None, "Transistor GaAs FET / HEMT"),
     "mosfet": ("mosfet", None, "MOSFET / LDMOS"),
     "mixer": ("mixer", "TRV", "Transverter / mixer"),
+    "connector": ("connector", None, "Connettore / adattatore"),
+    "transition": ("transition", None, "Transizione guida–coassiale"),
+    "attenuator": ("attenuator", None, "Attenuatore / accoppiatore"),
+    "heatsink": ("heatsink", None, "Dissipatore / piastra di raffreddamento"),
     "isolator": ("isolator", None, "Circolatore / isolatore"),
     "filter": ("filter", None, "Filtro"),
     "other": ("other", None, "Altro"),
@@ -43,28 +48,40 @@ _F = {"f_lo": "Da GHz", "f_hi": "A GHz", "gain_db": "Guadagno (dB)", "nf_db": "N
       "rth_jc": "R giunzione–case (°C/W)", "tj_max": "Tj max (°C)", "il_db": "Perdita d'inserzione (dB)",
       "iso_db": "Isolamento (dB)", "vswr": "VSWR", "coil_v": "Tensione bobina (V)", "p_max_w": "Potenza max (W)",
       "helix_kv": "Tensione d'elica (kV)", "if_mhz": "Media frequenza (MHz)", "loss_db_m": "Perdita (dB/m)",
-      "loss_f_ghz": "Perdita misurata a (GHz)", "length_m": "Lunghezza (m)"}
+      "loss_f_ghz": "Perdita misurata a (GHz)", "length_m": "Lunghezza (m)",
+      "rth_sa": "R dissipatore–aria (°C/W)", "att_db": "Attenuazione / accoppiamento (dB)", "p_diss_w": "Potenza dissipabile (W)"}
 FIELDS = {
     "lna": ["f_lo", "f_hi", "gain_db", "nf_db", "p1db_dbm", "vdc", "idc_a"],
     "passive": ["f_lo", "f_hi", "il_db", "iso_db", "vswr", "p_max_w", "coil_v"],
     "pa": ["f_lo", "f_hi", "gain_db", "p1db_dbm", "psat_dbm", "pae_pct", "vdc", "idc_a", "rth_jc", "tj_max"],
     "twt": ["f_lo", "f_hi", "gain_db", "psat_dbm", "helix_kv", "vdc", "idc_a"],
     "cable": ["f_lo", "f_hi", "loss_db_m", "loss_f_ghz", "length_m", "il_db", "vswr", "p_max_w"],
+    "waveguide": ["f_lo", "f_hi", "loss_db_m", "loss_f_ghz", "length_m", "vswr", "p_max_w"],
     "gan_fet": ["f_lo", "f_hi", "gain_db", "nf_db", "p1db_dbm", "psat_dbm", "pae_pct", "vdc", "idc_a", "rth_jc", "tj_max"],
     "mixer": ["f_lo", "f_hi", "gain_db", "nf_db", "psat_dbm", "if_mhz", "vdc", "idc_a"],
     "isolator": ["f_lo", "f_hi", "il_db", "iso_db", "vswr", "p_max_w"],
     "filter": ["f_lo", "f_hi", "il_db", "vswr"],
     "other": ["f_lo", "f_hi", "gain_db", "nf_db", "psat_dbm", "vdc", "idc_a"],
 }
+FIELDS.update({
+    "connector": ["f_hi", "vswr", "il_db", "p_max_w"],
+    "transition": ["f_lo", "f_hi", "il_db", "vswr", "p_max_w"],
+    "attenuator": ["f_lo", "f_hi", "att_db", "vswr", "p_max_w"],
+    "heatsink": ["rth_sa", "p_diss_w"],
+})
 FIELDS["driver"] = FIELDS["predriver"] = FIELDS["pa"]
 FIELDS["gaas_fet"] = FIELDS["mosfet"] = FIELDS["gan_fet"]
 # text fields of each category (extra JSON): connectors on the two ends, waveguide size
-TEXT_LABELS = {"conn_a": "Connettore lato A", "conn_b": "Connettore lato B", "waveguide": "Guida d'onda"}
-TEXT_FIELDS = {"cable": ["conn_a", "conn_b", "waveguide"], "passive": ["waveguide", "conn_a", "conn_b"],
+TEXT_LABELS = {"conn_a": "Connettore lato A", "conn_b": "Connettore lato B", "waveguide": "Guida d'onda",
+               "size": "Dimensioni (mm)", "cooling": "Raffreddamento"}
+TEXT_FIELDS = {"cable": ["conn_a", "conn_b"], "waveguide": ["waveguide", "conn_a", "conn_b"], "passive": ["waveguide", "conn_a", "conn_b"],
                "isolator": ["waveguide", "conn_a", "conn_b"], "filter": ["waveguide", "conn_a", "conn_b"],
-               "lna": ["conn_a", "conn_b", "waveguide"], "mixer": ["conn_a", "conn_b"]}
+               "lna": ["conn_a", "conn_b", "waveguide"], "mixer": ["conn_a", "conn_b"],
+               "connector": ["conn_a", "conn_b"], "transition": ["waveguide", "conn_a"],
+               "attenuator": ["conn_a", "conn_b", "waveguide"], "heatsink": ["cooling", "size"]}
 # for a cable "A GHz" is the highest frequency it can be used at
-F_HI_LABEL = {"cable": "Frequenza max (GHz)"}
+F_HI_LABEL = {"cable": "Frequenza max (GHz)", "connector": "Frequenza max (GHz)"}
+COOLING = ["Passivo", "Ventilato", "Ad acqua", "Peltier"]
 CONNECTORS = ["SMA", "3.5 mm", "2.92 mm (K)", "2.4 mm", "1.85 mm (V)", "1.0 mm (W)", "N", "TNC", "BNC", "SMP", "SMPM",
               "Flangia in guida"]
 _CONN_RX = [("1.85 mm (V)", r"1[.,]85\s*mm|\bV[- ]connector|\bV\s*\(?male|\bV\s*\(?female"),
@@ -102,7 +119,12 @@ MAKERS = {   # name shown -> words that identify it in a datasheet
 }
 _CAT_WORDS = [   # category, regular expression; the first found in the title area wins, then the most frequent
     ("twt", r"travell?ing[- ]wave|\bTWTA?\b|helix"),
-    ("cable", r"coaxial\s+cable|semi-?rigid|flexible\s+waveguide|cable\s+assembl|\bcable\b|rigid\s+waveguide|waveguide\s+section"),
+    ("waveguide", r"flexible\s+waveguide|rigid\s+waveguide|waveguide\s+(?:section|straight|bend|twist)|twistable"),
+    ("cable", r"coaxial\s+cable|semi-?rigid|cable\s+assembl|\bcable\b"),
+    ("heatsink", r"heat\s*sink|cold\s*plate|liquid\s+cooling\s+plate"),
+    ("transition", r"waveguide[- ]to[- ]coax|coax(?:ial)?[- ]to[- ]waveguide|waveguide\s+(?:to\s+)?(?:coax\s+)?adapter|\btransition\b"),
+    ("attenuator", r"attenuator|directional\s+coupler|\bcoupler\b"),
+    ("connector", r"\bconnector\b|\badapter\b|\badaptor\b"),
     ("gan_fet", r"GaN\s+(?:on\s+SiC\s+)?(?:HEMT\s+)?(?:FET|transistor)|GaN\s+HEMT\b(?!\s+MMIC)"),
     ("mosfet", r"\bMOSFET\b|\bLDMOS\b"),
     ("gaas_fet", r"GaAs\s+(?:p?HEMT\s+|MES)?FET\b|\bHJ-?FET\b|(?:p?HEMT|GaAs)[^\n]{0,30}\btransistor"),
@@ -274,6 +296,14 @@ def read(text: str, filename: str = "") -> dict:
     exl.pop("psat_w", None)
     out.update(ex)
     lines.update(exl)
+    cat = guess_category(t)
+    if cat == "heatsink" and "rth_jc" in out:      # a heat sink's thermal resistance is to the air
+        out["rth_sa"] = out.pop("rth_jc")
+        lines["rth_sa"] = lines.pop("rth_jc", "")
+    if cat == "attenuator":
+        m = re.search(r"(?:attenuation|coupling)[^\n\d]{0,30}(\d+(?:[.,]\d+)?)\s*dB", t, re.I)
+        if m:
+            out["att_db"] = _num(m.group(1))
     wg = re.search(r"\bWR[- ]?(\d{2,3})\b", t)
     if wg:
         out["waveguide"] = f"WR-{wg.group(1)}"
@@ -283,7 +313,7 @@ def read(text: str, filename: str = "") -> dict:
         out["conn_a"] = names[0]
         out["conn_b"] = names[1] if len(names) > 1 else names[0]
     for k, f in (("part", lambda: guess_part(t, filename)), ("maker", lambda: guess_maker(t)),
-                 ("category", lambda: guess_category(t)), ("tech", lambda: guess_tech(t)), ("title", lambda: title_line(t))):
+                 ("category", lambda: cat), ("tech", lambda: guess_tech(t)), ("title", lambda: title_line(t))):
         v = f()
         if v:
             out[k] = v

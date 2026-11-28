@@ -85,7 +85,7 @@ def _status_box(sets):
 def _band_table(m, sets):
     from emelab import dx
     rows = []
-    for band in ("10G", "24G", "47G"):
+    for band in ("10G", "24G", "47G", "76G", "134G"):
         mode = dx.band_mode(band, sets)
         r = gpsdo.band_report(m, band, mode)
         if r.get("ok") is None:
@@ -184,7 +184,10 @@ def _wav_box(m):
         return
     st.markdown(i18n.tr("Portante a") + f" **{r['f_carrier_hz']:.1f} Hz** · " + i18n.tr("risoluzione") + f" {r['resolution_hz']:.2f} Hz · "
                 f"{r['seconds']:.0f} s · " + i18n.tr("fondo del rumore") + f" {r['floor_dbc_hz']:.0f} dBc/Hz")
-    band = st.selectbox("Banda della registrazione", ["10G", "24G", "47G"], key="gp_wav_band", format_func=stations.band_label)
+    from emelab import active
+    _bands = ["10G", "24G", "47G", "76G", "134G"]
+    active.follow("gp_wav_band", active.nearest(_bands, D), D)
+    band = st.selectbox("Banda della registrazione", _bands, key="gp_wav_band", format_func=stations.band_label)
     exp = None
     if m.get("pn") and m.get("f_ref_mhz"):
         add = gpsdo.multiply_db(float(m["f_ref_mhz"]), gpsdo.BAND_MHZ[band])
