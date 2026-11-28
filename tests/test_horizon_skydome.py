@@ -154,3 +154,25 @@ def test_dish_pointing_by_az_el_and_daylight():
     assert ui_skydome.daylight(-30) == 0 and ui_skydome.daylight(10) == 1 and 0 < ui_skydome.daylight(-6) < 1
     assert ui_skydome._tracked_name("Moon", bl) == "Luna" and ui_skydome._tracked_name("SUN", bl) == "Sole"
     assert ui_skydome._tracked_name("", bl) is None
+
+
+def test_az_range_narrows_to_sun_and_moon_paths():
+    from emelab.ui_horizon import _az_range
+    t0 = datetime(2026, 11, 28, tzinfo=timezone.utc)
+    moon = [(t0, 70 + 10 * i, [-3, 2, 20, 50, 20, 2, -3][i % 7]) for i in range(7)]       # visible 80…120
+    sun = [(t0, 118 + 30 * i, [-2, 1, 25, 1, -2][i]) for i in range(5)]                  # visible 148…208
+    assert _az_range([moon, sun]) == (70.0, 220.0)
+    assert _az_range([[], None]) == (0.0, 360.0)
+    north = [(t0, a, 5.0) for a in (350, 355, 2, 8)]                                       # crosses 0°
+    assert _az_range([north]) == (0.0, 360.0)
+
+
+def test_az_range_follows_the_seasons():
+    from emelab import astro
+    from emelab.ui_horizon import _az_range
+    lat, lon = astro.locator_to_latlon("JN61PM")
+    def sun(day):
+        return [(s.t, s.sun.az, s.sun.el_radio) for s in astro.track(day, 24, 10, lat, lon, 300)]
+    summer = _az_range([sun(datetime(2026, 6, 21, tzinfo=timezone.utc))])
+    winter = _az_range([sun(datetime(2026, 12, 21, tzinfo=timezone.utc))])
+    assert summer[0] < winter[0] - 20 and summer[1] > winter[1] + 20

@@ -6,6 +6,7 @@ terrain as the free horizon of the whole program (Planner, «Chi posso collegare
 from __future__ import annotations
 
 import html
+import math
 import time
 from datetime import datetime, timedelta, timezone
 
@@ -31,6 +32,10 @@ def _local_tz():
 
 def _hm(t):
     return "—" if t is None else f"{t.astimezone(_local_tz()):%d/%m %H:%M}"
+
+
+def _hhmm(t):
+    return "—" if t is None else f"{t.astimezone(_local_tz()):%H:%M}"
 
 
 def _compute(lat, lon, agl, max_km):
@@ -111,7 +116,30 @@ def _draw_track(fig, track, group, name, color, mark_color, icon, now_color, now
                                  name=now_name))
 
 
-def _plot(hz, track, manual, title, dx_hz=None, height=380, peaks=None, sun_track=None):
+def _az_range(tracks, margin=10.0):
+    """Azimuth window of the chart: from the first rise to the last set of the bodies over the horizon in the
+    shown 24 h, plus a margin each side (rounded out to 5°). It follows the seasons by itself; a path that
+    crosses north (0°/360°) or almost the whole circle keeps the full 0–360°."""
+    az, wrap = [], False
+    for t in tracks:
+        prev = None
+        for p in t or []:
+            if p[2] < -1:
+                prev = None                                      # below the horizon: a new pass starts
+                continue
+            if prev is not None and abs(p[1] - prev) > 180:
+                wrap = True                                      # the path crosses north
+            az.append(p[1])
+            prev = p[1]
+    if not az:
+        return 0.0, 360.0
+    lo, hi = min(az), max(az)
+    if wrap or hi - lo > 320:
+        return 0.0, 360.0
+    return max(0.0, 5.0 * math.floor((lo - margin) / 5)), min(360.0, 5.0 * math.ceil((hi + margin) / 5))
+
+
+def _plot(hz, track, manual, title, dx_hz=None, height=560, peaks=None, sun_track=None):
     fig = go.Figure()
     az, el = hz["az"] + [360.0], hz["el"] + [hz["el"][0]]
     cols, snow = _terrain_colors(hz)
@@ -131,11 +159,25 @@ def _plot(hz, track, manual, title, dx_hz=None, height=380, peaks=None, sun_trac
                                                                  hz["obs_h_m"] + [hz["obs_h_m"][0]])],
                              hovertemplate="AZ %{x:.0f}° · EL %{y:.1f}° · %{customdata[0]:.1f} km · "
                                            "%{customdata[1]:.0f} m<extra></extra>"))
-    if manual:
-        a = list(range(0, 361))
-        fig.add_trace(go.Scatter(x=a, y=[min(wizard.el_min(manual, x), 45) for x in a], mode="lines",
-                                 line=dict(color="#555", dash="dash", width=1.5),
-                                 name=i18n.tr("Orizzonte libero salvato")))
+    if manual:                                                  # where the dish can point: the Assistant's free horizon
+        a = [x / 2 for x in range(0, 721)]
+        lim = [wizard.el_min(manual, x) for x in a]
+        runs, cur = [], []
+        for x, e in zip(a, lim):
+            if e < 90:
+                cur.append((x, e))
+            elif cur:
+                runs.append(cur)
+                cur = []
+        if cur:
+            runs.append(cur)
+        for i, r in enumerate(runs):
+            xs = [p[0] for p in r] + [r[-1][0], r[0][0], r[0][0]]
+            ys = [p[1] for p in r] + [90.0, 90.0, r[0][1]]
+            fig.add_trace(go.Scatter(x=xs, y=ys, mode="lines", fill="toself", fillcolor="rgba(66,133,244,0.10)",
+                                     line=dict(color="rgba(40,90,170,0.75)", dash="dash", width=1.5, shape="hv"),
+                                     hoverinfo="skip", legendgroup="free", showlegend=i == 0,
+                                     name=i18n.tr("Dove puoi puntare la parabola (Assistente)")))
     _draw_track(fig, track, "m", i18n.tr("Luna, prossime 24 ore"), "#9e9e9e", "#757575", "🌙", "#f5f0d0", i18n.tr("Luna adesso"))
     if sun_track:
         _draw_track(fig, sun_track, "s", i18n.tr("Sole, prossime 24 ore"), "#f4a300", "#e08e00", "☀️", "#ffc107",
@@ -149,13 +191,14 @@ def _plot(hz, track, manual, title, dx_hz=None, height=380, peaks=None, sun_trac
         for p in peaks:
             fig.add_annotation(x=p["az"], y=p["el"], text=html.escape(p["name"]), showarrow=False, textangle=-60,
                                xanchor="left", yanchor="bottom", xshift=-2, yshift=4, font=dict(size=9, color="#4e342e"))
-    ymax = max(20.0, max(hz["el"]) + (12 if peaks else 6), max((p[2] for p in track + (sun_track or [])), default=0) + 2 if track else 0)
+    ymax = max(20.0, max(hz["el"]) + (12 if peaks else 6), max((p[2] for p in track + (sun_track or [])), default=0) + 10 if track else 0)
+    x0, x1 = _az_range([track, sun_track])
     fig.update_layout(title=title, height=height, margin=dict(l=10, r=10, t=40, b=10), bargap=0, barmode="overlay",
-                      xaxis=dict(range=[0, 360], tickvals=list(range(0, 361, 15)),
+                      xaxis=dict(range=[x0, x1], tickvals=list(range(0, 361, 15)),
                                  ticktext=[f"{a}°" for a in range(0, 361, 15)], title="Azimut (°)",
                                  showgrid=True, gridcolor="rgba(0,0,0,0.12)", tickfont=dict(size=10)),
                       yaxis=dict(range=[min(0.0, min(hz["el"]) - 1), min(ymax, 90)], title="Elevazione (°)"),
-                      legend=dict(orientation="h", y=-0.25))
+                      legend=dict(orientation="h", y=-0.2))
     return i18n.translate_plotly(fig)
 
 
@@ -177,6 +220,16 @@ def _windows(trA, hzA, manual, trB, hzB, step_min):
     if cur:
         out.append(cur)
     return out, base
+
+
+def _window_line(icon, name, p, t_now, step):
+    """One line under the chart: the useful window of a pass (out of the mountains → behind them), rise and set."""
+    d = (p["clear_to"] - p["clear_from"]).total_seconds() / 60 + step
+    start = i18n.tr("già fuori") if p["clear_from"] == t_now else _hm(p["clear_from"])
+    rise = i18n.tr("già sopra 0°") if p["rise"] == t_now else i18n.tr("sorge alle") + f" {_hm(p['rise'])}"
+    return (f"{icon} **" + i18n.tr(name) + f": {start} → {_hm(p['clear_to'])}** ({int(d // 60)} h {int(d % 60):02d} min) · " +
+            f"{rise}, " + i18n.tr("tramonta alle") + f" {_hm(p['set'])} · " +
+            i18n.tr("minuti sopra 0° ma dietro le montagne") + f" {p['minutes_blocked']:.0f}")
 
 
 def tab(D):
@@ -217,32 +270,60 @@ def tab(D):
     track = _track(lat, lon, h)
     bl = terrain.moon_blocked(track, hz)
     i_max = max(range(len(hz["el"])), key=lambda i: hz["el"][i])
+    step = (track[1][0] - track[0][0]).total_seconds() / 60 if len(track) > 1 else 5.0
+    for p in bl["passes"]:                                      # the minutes behind the terrain, split at rise and set
+        if p["clear_from"]:
+            p["lost_rise"] = (p["clear_from"] - p["rise"]).total_seconds() / 60
+            p["lost_set"] = (p["set"] - p["clear_to"]).total_seconds() / 60
+        else:
+            p["lost_rise"], p["lost_set"] = p["minutes_up"], 0.0
+    lost_rise, lost_set = sum(p["lost_rise"] for p in bl["passes"]), sum(p["lost_set"] for p in bl["passes"])
+    free_h = (bl["minutes_up"] - bl["minutes_blocked"]) / 60
     m = st.columns(4)
-    m[0].metric("Ostacolo più alto", f"{hz['el'][i_max]:.1f}°",
-                f"AZ {hz['az'][i_max]:.0f}° · {hz['dist_km'][i_max]:.1f} km · {hz['obs_h_m'][i_max]:.0f} m", delta_color="off")
-    m[1].metric("Quota del terreno qui", f"{hz['ground_m']:.0f} m",
-                (i18n.tr("stazione") + f" {h:.0f} m") if h else None, delta_color="off")
-    m[2].metric("Luna sopra 0° (24 h)", f"{bl['minutes_up'] / 60:.1f} h")
-    nxt = bl["passes"][0] if bl["passes"] else None
-    m[3].metric("Persa dietro le montagne", f"{bl['minutes_blocked']:.0f} min",
-                (i18n.tr("questo passaggio: libera") + f" {_hm(nxt['clear_from'])} → {_hm(nxt['clear_to'])}")
-                if nxt and nxt["clear_from"] else None, delta_color="off")
-    if bl["passes"]:
-        st.dataframe([{"Sorge": _hm(p["rise"]) if p["rise"] > track[0][0] else i18n.tr("già alta"), "Esce dalle montagne": (_hm(p["clear_from"]) if p["clear_from"] != track[0][0] else i18n.tr("già fuori")),
-                       "Entra dietro le montagne": _hm(p["clear_to"]), "Tramonta": _hm(p["set"]),
-                       "Minuti persi": int(p["minutes_blocked"])} for p in bl["passes"]], hide_index=True, width="stretch")
+    m[0].metric("⛰️ Ostacolo più alto", f"{hz['el'][i_max]:.1f}°",
+                f"AZ {hz['az'][i_max]:.0f}° · {hz['dist_km'][i_max]:.1f} km · {hz['obs_h_m'][i_max]:.0f} m", delta_color="off",
+                help="la montagna che si alza di più sopra l'orizzonte visto dalla tua parabola: elevazione, azimut, "
+                     "distanza e quota della cima")
+    m[1].metric("📍 Quota del terreno qui", f"{hz['ground_m']:.0f} m",
+                (i18n.tr("stazione") + f" {h:.0f} m") if h else None, delta_color="off",
+                help="la quota del suolo sotto di te dal modello Copernicus; sotto, quella scritta nella scheda Stazione")
+    m[2].metric("🌙 Luna sopra 0°, prossime 24 h", f"{bl['minutes_up'] / 60:.1f} h",
+                i18n.tr("libera dalle montagne") + f" {free_h:.1f} h", delta_color="off",
+                help="ore con la Luna sopra l'orizzonte matematico (0°) da adesso a domani a quest'ora; "
+                     "sotto, quante di queste ore la Luna è anche sopra il profilo delle montagne")
+    nxt = next((p for p in bl["passes"] if p["clear_from"]), None)
+    if nxt:
+        dur = (nxt["clear_to"] - nxt["clear_from"]).total_seconds() / 60 + step
+        m[3].metric("🌙 Luna fuori dalle montagne", f"{_hhmm(nxt['clear_from'])} → {_hhmm(nxt['clear_to'])}",
+                    f"{int(dur // 60)} h {int(dur % 60):02d} min · {nxt['lost_rise']:.0f} " + i18n.tr("min persi al sorgere") +
+                    f", {nxt['lost_set']:.0f} " + i18n.tr("al tramonto"),
+                    delta_color="off",
+                    help="la finestra utile del prossimo passaggio della Luna (ore locali): da quando esce dalle montagne a "
+                         "quando ci rientra. I minuti persi sono quelli con la Luna già sopra 0° ma ancora (o di nuovo) "
+                         "nascosta dal terreno. Gli altri passaggi sono nella tabella qui sotto.")
+    else:
+        m[3].metric("🌙 Luna fuori dalle montagne", "—", i18n.tr("mai nelle prossime 24 ore"), delta_color="off")
     peaks = _peaks(hz)
     sun = _track(lat, lon, h, body="sun")
     st.plotly_chart(_plot(hz, track, manual, i18n.tr("Il tuo orizzonte, la Luna e il Sole (ore locali)"), peaks=peaks,
                           sun_track=sun),
                     width="stretch", key="hz_me")
-    sp = next((p for p in terrain.moon_blocked(sun, hz)["passes"] if p["clear_from"]), None)
-    if sp:
-        head = i18n.tr("Sole: già sopra le montagne") if sp["clear_from"] == sun[0][0] else \
-            i18n.tr("Sole: esce dalle montagne") + f" {_hm(sp['clear_from'])}"
-        st.caption("☀️ " + head + ", " +
-                   i18n.tr("entra dietro le montagne") + f" {_hm(sp['clear_to'])} · " +
-                   i18n.tr("minuti persi") + f" {sp['minutes_blocked']:.0f}")
+    for icon, name, tr_, p in (("🌙", "Luna fuori dalle montagne", track, nxt),
+                               ("☀️", "Sole fuori dalle montagne", sun,
+                                next((q for q in terrain.moon_blocked(sun, hz)["passes"] if q["clear_from"]), None))):
+        if p:
+            st.markdown(_window_line(icon, name, p, tr_[0][0], step))
+    if bl["passes"]:
+        st.caption("🌙 " + i18n.tr("Passaggi della Luna nelle prossime 24 ore, ore locali"))
+        st.dataframe([{"Sorge (0°)": _hm(p["rise"]) if p["rise"] > track[0][0] else i18n.tr("già alta"),
+                       "Esce dalle montagne": (_hm(p["clear_from"]) if p["clear_from"] and p["clear_from"] != track[0][0]
+                                               else i18n.tr("già fuori") if p["clear_from"] else "—"),
+                       "Entra dietro le montagne": _hm(p["clear_to"]) if p["clear_to"] else "—",
+                       "Tramonta (0°)": _hm(p["set"]) if p["set"] < track[-1][0] else i18n.tr("dopo le 24 ore"),
+                       "Libera (h)": round((p["minutes_up"] - p["minutes_blocked"]) / 60, 1),
+                       "Persi al sorgere (min)": int(p["lost_rise"]),
+                       "Persi al tramonto (min)": int(p["lost_set"])} for p in bl["passes"]],
+                     hide_index=True, width="stretch")
     if peaks is None:
         st.caption("Nomi delle montagne non disponibili: servono internet la prima volta (OpenStreetMap).")
 

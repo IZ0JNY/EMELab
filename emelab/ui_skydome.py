@@ -356,6 +356,18 @@ def _shift(minutes):
     S["sd_day"], S["sd_time"], S["sd_follow"] = dt.date(), dt.time(), False
 
 
+def _utc_of(day_l, time_l) -> datetime:
+    return datetime.combine(day_l, time_l).astimezone().astimezone(timezone.utc)
+
+
+def _from_utc():
+    """The UTC field was changed: same UTC day, new UTC time → local day and time of the dome."""
+    S = _st.session_state
+    u = datetime.combine(_utc_of(S["sd_day"], S["sd_time"]).date(), S["sd_time_utc"], tzinfo=timezone.utc)
+    loc = u.astimezone().replace(tzinfo=None)
+    S["sd_day"], S["sd_time"], S["sd_follow"] = loc.date(), loc.time(), False
+
+
 def _when(box) -> datetime:
     """Day and local time of the dome: now (following the clock) until you change them with the calendar, the clock,
     by typing, or with the −60/−10/+10/+60 min buttons; «Adesso» goes back to the clock."""
@@ -363,16 +375,19 @@ def _when(box) -> datetime:
     if S.get("sd_follow", True):
         now_l = datetime.now().astimezone().replace(second=0, microsecond=0, tzinfo=None)
         S["sd_day"], S["sd_time"] = now_l.date(), now_l.time()
-    cc = box.columns([1.3, 1])
+    S["sd_time_utc"] = _utc_of(S["sd_day"], S["sd_time"]).time()      # always the same instant as the local one
+    cc = box.columns([1.3, 1, 1])
     day_l = cc[0].date_input("Giorno", key="sd_day", format="DD/MM/YYYY", on_change=_pinned)
     time_l = cc[1].time_input("Ora (locale)", key="sd_time", step=60, on_change=_pinned,
                               help="ora del tuo PC (UTC+1 in inverno, UTC+2 in estate): scrivila o sceglila dall'elenco")
+    cc[2].time_input("Ora (UTC)", key="sd_time_utc", step=60, on_change=_from_utc,
+                     help="la stessa ora in UTC, come in WSJT-X e nei log: puoi scrivere anche qui")
     b = box.columns(5)
     for col, m in zip((b[0], b[1], b[3], b[4]), (-60, -10, 10, 60)):
         col.button(f"{m:+d} min", key=f"sd_dt{m}", on_click=_shift, args=(m,), width="stretch")
     b[2].button("🕒 Adesso", key="sd_now", on_click=_follow_now, width="stretch",
                 type="primary" if not S.get("sd_follow", True) else "secondary")
-    return datetime.combine(day_l, time_l).astimezone().astimezone(timezone.utc)
+    return _utc_of(day_l, time_l)
 
 
 def _body(D, stn):
