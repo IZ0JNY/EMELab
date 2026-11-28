@@ -3225,6 +3225,17 @@ _PDF_LABEL = {"f_range": "Da/A GHz", "gain_db": "Guadagno", "nf_db": "NF", "p1db
               "vdc": "Tensione", "idc_a": "Corrente", "rth_jc": "R giunzione–case", "tj_max": "Tj max", "pae_pct": "PAE"}
 
 
+def _datasheet_url(r: dict) -> str:
+    """The web page of a device: the address in its source (or datasheet) if there is one, else a datasheet search."""
+    import re
+    from emelab import catalog
+    for t in (r.get("datasheet"), r.get("source")):
+        m = re.search(r"https?://\S+", str(t or ""))
+        if m:
+            return m.group(0).rstrip(").,;")
+    return catalog.search_links(r.get("part") or "", r.get("maker") or "")["Datasheet (web)"]
+
+
 def _catalog_box(D, kinds, key):
     """Devices for the band from EMELab's catalogue (with the user's corrections) and the user's library; every
     device can be corrected by hand or from its datasheet PDF, and the correction can be undone."""
@@ -3250,6 +3261,7 @@ def _catalog_box(D, kinds, key):
                              "A GHz": _num_cell(r.get("f_hi")), "Guadagno (dB)": _num_cell(r.get("gain_db")),
                              "NF (dB)": _num_cell(r.get("nf_db")), "Psat (dBm)": _num_cell(r.get("psat_dbm")),
                              "Note": i18n.tr(r.get("notes")) if r.get("notes") else "", "Fonte": source(r),
+                             "Datasheet": _datasheet_url(r),
                              "Verificato": "✅" if r.get("verified") else "⚠️" if r.get("check") else ""} for r in rows])
         tab.columns = [i18n.tr(x) for x in tab.columns]
         st.dataframe(tab, hide_index=True, width="stretch")

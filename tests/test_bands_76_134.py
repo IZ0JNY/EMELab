@@ -59,3 +59,19 @@ def test_setup_in_use_and_live_band(cfg):
     assert active.live_band(None, D) == ("76G", "setup")
     assert active.band(_D([])) == "10G"
     assert active.band_key_of(134.928) == "134G"
+
+
+def test_power_chips_by_role_and_links():
+    from emelab import i18n, lna_market
+    sv = lna_market.load()
+    roles = {f: {lna_market.pa_role(p, f) for p in sv["pa_parts"] if lna_market.in_band(p, f)} for f in (76.032, 134.928)}
+    assert {"pa", "driver"} <= roles[76.032] and {"pa", "driver"} <= roles[134.928]
+    assert lna_market.pa_role({"psat_dbm": 28}, 76.032) == "pa" and lna_market.pa_role({"psat_dbm": 28}, 10.368) == "predriver"
+    assert lna_market.lna_kind({"format": "modulo in guida (WR-10)", "f_lo_ghz": 75}) == "Modulo LNA"
+    # a «Fonte» column of web addresses becomes a clickable link, in Italian and in English
+    for lang, col in (("it", "Fonte"), ("en", "Source")):
+        i18n._lang = lang
+        kw = i18n._link_columns([{col: "https://example.org/a.pdf"}, {col: ""}], {})
+        assert col in kw["column_config"]
+        assert "column_config" not in i18n._link_columns([{col: "datasheet MACOM"}], {})
+    i18n._lang = "it"
