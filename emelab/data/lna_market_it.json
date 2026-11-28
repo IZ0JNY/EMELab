@@ -109,5 +109,21 @@
  "transistor discreto (LG metal-ceramic)": "transistor discreto (LG metallo-ceramica)",
  "unknown": "sconosciuto",
  "unknown (legacy; not confirmed on SEDI site)": "sconosciuto (vecchio; non confermato sul sito SEDI)",
- "~0.8 W; die 3.0 × 4.0 mm": "~0.8 W; die 3.0 × 4.0 mm"
+ "~0.8 W; die 3.0 × 4.0 mm": "~0.8 W; die 3.0 × 4.0 mm",
+ "100 W; PAE 32% (Qorvo parametric table)": "100 W; PAE 32% (tabella parametrica Qorvo)",
+ "100 W; gain >26 dB small-signal, 22.5 dB large-signal; PAE 35%": "100 W; guadagno >26 dB a piccolo segnale, 22.5 dB in potenza; PAE 35%",
+ "25 W typ (44.5 dBm at Pin 25 dBm); 19.5 dB large-signal gain; PAE 37.5%": "25 W tipici (44.5 dBm con Pin 25 dBm); guadagno in potenza 19.5 dB; PAE 37.5%",
+ "25 W typ (45 dBm at Pin 25 dBm); 20 dB large-signal gain; PAE 37%": "25 W tipici (45 dBm con Pin 25 dBm); guadagno in potenza 20 dB; PAE 37%",
+ "30 W typ (45 dBm at Pin 18 dBm); 38 dB small-signal gain; PAE 45%": "30 W tipici (45 dBm con Pin 18 dBm); guadagno a piccolo segnale 38 dB; PAE 45%",
+ "4 W; PAE 45%: driver for the 25-100 W finals": "4 W; PAE 45%: driver per i finali da 25–100 W",
+ "50 W; gain >28 dB; PAE 34% (Qorvo parametric table)": "50 W; guadagno >28 dB; PAE 34% (tabella parametrica Qorvo)",
+ "60 W; PAE 38% (Qorvo parametric table)": "60 W; PAE 38% (tabella parametrica Qorvo)",
+ "60 W; PAE 48.5%; driver recommended by Qorvo: QPA0812": "60 W; PAE 48.5%; driver consigliato da Qorvo: QPA0812",
+ ">500 W (590-740 W in table); 28 V; 27-30 dB small-signal gain, ~20 dB large-signal": ">500 W (590–740 W in tabella); 28 V; guadagno 27–30 dB a piccolo segnale, ~20 dB in potenza",
+ "modulo (CP flange 19.05x19.05 mm, 10 leads)": "modulo (flangia CP 19.05x19.05 mm, 10 pin)",
+ "modulo (CP package 19.05x19.05 mm)": "modulo (package CP 19.05x19.05 mm)",
+ "modulo (spatial-combining SSPA)": "modulo (SSPA a combinazione spaziale)",
+ "package (Cu base)": "package (base in rame)",
+ "Numbers only as read on maker/distributor pages; null where not stated. bands_covered_ghz is computed from f_lo/f_hi. Discrete transistors have no range; their NF/gain are at the test frequency in note. MACOM/OMMIC (MESC) table lists format implicitly (UH = chip). first_seen = date the research first found the part (newer than the user's last look → «🆕 nuovo»); datasheet = direct PDF when found, else source. role = pa / driver / predriver for power parts (else lna_market.pa_role from Psat at the band). Optional per power part when read on a page: pae_pct, vdc, idc_a, rth_jc (°C/W), tj_max (°C) — used by the SSPA thermal simulation.": "Numeri solo come letti sulle pagine del produttore o del distributore; vuoto dove non indicato. I transistor discreti non hanno una gamma: NF e guadagno sono alla frequenza di prova scritta in nota. first_seen = data in cui la ricerca ha trovato il componente la prima volta (più recente della tua ultima visita → «🆕 nuovo»); datasheet = PDF diretto quando trovato, altrimenti la fonte. role = pa / driver / predriver per i chip di potenza (altrimenti categoria da Psat alla banda). Facoltativi per i chip di potenza, se letti su una pagina: pae_pct, vdc, idc_a, rth_jc (°C/W), tj_max (°C), usati dalla simulazione termica SSPA.",
+ "package (flange)": "package (flangia)"
 }

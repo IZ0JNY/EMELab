@@ -2643,7 +2643,7 @@ def _lna_tab(D):
     from emelab import ui_lna_cool
     ui_lna_cool.box(D, nf1, g1, nf2, l_pre, t_ant, tphys, gain, float(s["band_ghz"]) if s else None)
     from emelab import ui_lna_market
-    ui_lna_market.box(D, s)
+    ui_lna_market.ideas_box(s)                    # the market survey is in the 🛒 Market Survey tab
     st.divider()
     st.info("📚 Il catalogo dei dispositivi (i tuoi LNA, switch, cavi… con i datasheet PDF) ora ha una scheda tutta sua: "
             "«📚 My Device Catalogue».")
@@ -2770,8 +2770,8 @@ def _power_tab(D):
         st.markdown(i18n.tr("La tua stazione") + ": " + " · ".join(
             f"**{_bl(float(b))}** {'SSPA' if v['kind'] == 'PA' else 'TWT'} {v.get('part') or ''}" for b, v in
             sorted(done.items(), key=lambda x: float(x[0]))))
+    st.caption("SSPA, driver e pre-driver in commercio per questa banda: scheda 🛒 Market Survey.")
     from emelab import ui_lna_market
-    ui_lna_market.pa_box(band)
     ui_lna_market.pa_literature(band)
     st.divider()
     if kind == "PA":

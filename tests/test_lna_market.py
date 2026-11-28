@@ -1,4 +1,5 @@
-"""💡 LNA suggestions: the market survey file, the comparison with the user's LNA, and the tabs in both languages."""
+"""🛒 Market Survey: the survey file, new products (🆕) and their datasheets, the comparison with the user's LNA,
+the band/type filter, prices, the downloaded survey, and the tab in both languages."""
 import os
 from datetime import date
 
@@ -32,6 +33,57 @@ def test_compare_with_my_lna():
     assert lna_market.compare(sv, 10.368, None)[0]["d_gt_db"] is None
 
 
+def test_new_products_since_last_look(tmp_path, monkeypatch):
+    monkeypatch.setenv("EMELAB_CONFIG", str(tmp_path))
+    sv = lna_market.load()
+    for p in sv["parts"] + sv["pa_parts"]:
+        assert p.get("first_seen"), p["part"]
+        assert lna_market.link(p).startswith("http")                    # 📄 opens the datasheet (or the product page)
+    new = lna_market.new_parts(sv, lna_market.seen_date())             # first look: everything after the first survey
+    names = {p["part"] for p in new}
+    assert {"TGM2635-CP", "QPA2811"} <= names                          # Qorvo X-band GaN 100 W / 60 W (Ivan's example)
+    assert all(p["kind"] in ("LNA", "SSPA") for p in new) and not any(p["part"] == "TGA2238" for p in new)
+    lna_market.mark_seen(sv)                                           # «✔ Li ho visti»
+    assert lna_market.new_parts(sv, lna_market.seen_date()) == []
+    later = dict(sv, pa_parts=sv["pa_parts"] + [{"part": "X1", "maker": "y", "f_lo_ghz": 9, "f_hi_ghz": 11,
+                                                 "first_seen": "2099-01-01", "source": "https://x"}])
+    assert [p["part"] for p in lna_market.new_parts(later, lna_market.seen_date())] == ["X1"]
+
+
+def test_devices_by_band_and_type():
+    from emelab import ui_lna_market as u
+    sv = lna_market.load()
+    fin = u.devices(sv, 10.368, "SSPA finale")
+    assert fin and all(r["dev_type"] == "SSPA finale" for r in fin)
+    assert fin[0]["part"] == "QPB1024"                                  # strongest first (500 W)
+    assert any(r["part"] == "QPA1022D" for r in u.devices(sv, 10.368, "Driver"))
+    assert u.devices(sv, 10.368, "Transistor discreto") and not u.devices(sv, 47.088, "Transistor discreto")
+    every = u.devices(sv, 24.048)
+    assert {"LNA", "Transistor discreto"} <= {r["dev_type"] for r in every}
+    assert u.devices(sv, 76.032, "LNA")
+
+
+def test_price_text():
+    assert lna_market.price({"price": None}) == ""
+    assert lna_market.price({"price": 85, "price_currency": "EUR", "price_seller": "Mouser",
+                             "price_date": "2026-11-28"}) == "€ 85 (1 pz, Mouser, 2026-11-28)"
+    assert lna_market.price({"price": 1234.5, "price_currency": "USD"}) == "$ 1 234.50 (1 pz)"
+
+
+def test_downloaded_survey_wins_when_newer(tmp_path, monkeypatch):
+    import json
+    monkeypatch.setenv("EMELAB_CONFIG", str(tmp_path))
+    base = lna_market.load()
+    (tmp_path / "lna_market.json").write_text(json.dumps(dict(base, date="2000-01-01")), encoding="utf-8")
+    assert lna_market.load()["date"] == base["date"]                    # older download: the shipped one
+    (tmp_path / "lna_market.json").write_text(json.dumps(dict(base, date="2099-01-01")), encoding="utf-8")
+    assert lna_market.load()["date"] == "2099-01-01"
+    (tmp_path / "lna_market.json").write_text("{broken", encoding="utf-8")
+    assert lna_market.load()["date"] == base["date"]
+    monkeypatch.setenv("EMELAB_NO_UPDATE_CHECK", "1")
+    assert lna_market.refresh(force=True) is False                      # switched off: never contacts GitHub
+
+
 def test_age_and_ideas():
     assert lna_market.age_days({"date": "2026-11-01"}, date(2026, 11, 26)) == 25
     assert lna_market.age_days({"date": None}) is None
@@ -40,12 +92,13 @@ def test_age_and_ideas():
 
 
 @pytest.mark.parametrize("lang", ["it", "en"])
-def test_tabs_show_suggestions(tmp_path, monkeypatch, lang):
+def test_market_survey_tab(tmp_path, monkeypatch, lang):
     pytest.importorskip("erfa")
     from emelab import astro, db as edb, i18n, parts
     monkeypatch.setenv("EMELAB_CONFIG", str(tmp_path))
     monkeypatch.setenv("EMELAB_LANG", lang)
     monkeypatch.setenv("EMELAB_TABS", "all")
+    monkeypatch.setenv("EMELAB_NO_UPDATE_CHECK", "1")
     D = edb.DB()
     lat, lon = astro.locator_to_latlon("JN45FA")
     D.save_station(callsign="IZ0XXX", locator="JN45FA", lat=lat, lon=lon, height_m=100.0)
@@ -57,13 +110,21 @@ def test_tabs_show_suggestions(tmp_path, monkeypatch, lang):
     try:
         at.run()
         assert not at.exception, [e.value for e in at.exception]
-        head = "💡 Suggerimenti: nuovi chip e nuovi design" if lang == "it" else "💡 Suggestions: new chips and new designs"
+        head = ("🛒 Market Survey: semiconduttori LNA e SSPA in commercio" if lang == "it"
+                else "🛒 Market Survey: LNA and SSPA semiconductors on the market")
         assert head in [h.value for h in at.subheader]
         col = "ΔG/T se sostituisce il tuo (dB)" if lang == "it" else "ΔG/T if it replaces yours (dB)"
         assert any(col in df.value.columns for df in at.dataframe)
+        md = " ".join(m.value for m in at.markdown)
+        assert "[TGM2635-CP](https://www.qorvo.com/products/r/ra004526)" in md     # 🆕 list: part → datasheet
         at.button(key="lm_add").click().run()
         assert not at.exception
         assert any(r["origin"] in ("mine", "edited") for r in parts.devices(edb.DB(), 10.368, "LNA"))
+        at.selectbox(key="lm_type").set_value("SSPA finale").run()
+        assert not at.exception
+        at.button(key="mk_tab_seen").click().run()                      # «✔ Li ho visti»: no 🆕 left
+        assert not at.exception
+        assert not lna_market.new_parts(lna_market.load(), lna_market.seen_date())
         at.selectbox(key="lm_band").set_value(76.032).run()
         assert not at.exception
     finally:
