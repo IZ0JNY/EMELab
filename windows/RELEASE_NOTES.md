@@ -1,3 +1,13 @@
+## EMELab 0.1.28 BETA TEST per Windows / for Windows
+
+**Installazione / Installation:** `EMELab-Setup-0.1.28.exe` (senza diritti di amministratore / no admin rights) oppure / or `EMELab-0.1.28-portable.zip` → `EMELab.bat`. Controllo del file scaricato / check the download: `SHA256SUMS.txt`.
+
+### 🇮🇹 Novità
+- **▶ Sessione EME:** gli avvisi a comparsa (WSJT-X, Ref Spec, GPSDO, BktTimeSync, DriverDish, Watchdog, telecamera) partono solo dopo «▶ Inizia sessione EME» nella scheda 🔴 Live o nella barra laterale, e si fermano con «■ Termina sessione». Fuori sessione restano solo in una riga nella barra laterale.
+
+### 🇬🇧 What's new
+- **▶ EME session:** the pop-up alerts (WSJT-X, Ref Spec, GPSDO, BktTimeSync, DriverDish, Watchdog, camera) start only after «▶ Start EME session» in the 🔴 Live tab or the sidebar, and stop with «■ End session». Outside a session they stay as one line in the sidebar.
+
 ## EMELab 0.1.27 BETA TEST per Windows / for Windows
 
 **Installazione / Installation:** `EMELab-Setup-0.1.27.exe` (senza diritti di amministratore / no admin rights) oppure / or `EMELab-0.1.27-portable.zip` → `EMELab.bat`. Controllo del file scaricato / check the download: `SHA256SUMS.txt`.
