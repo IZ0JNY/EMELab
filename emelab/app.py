@@ -9,7 +9,7 @@ import os
 import streamlit as _st
 
 import emelab
-from emelab import coach, i18n, nav, tab_order, ui, ui_camera, ui_gpsdo, ui_live, ui_horizon, ui_moon, ui_mycat, ui_nanoham, ui_q65lab, ui_radio, ui_skydome, ui_wsjtx_panel
+from emelab import coach, i18n, nav, tab_order, ui, ui_camera, ui_chain, ui_gpsdo, ui_live, ui_horizon, ui_moon, ui_mycat, ui_nanoham, ui_q65lab, ui_radio, ui_skydome, ui_wsjtx_panel
 from emelab import settings as openems_local
 from emelab import charts, dismiss, session, stallwatch, wsqueue
 
@@ -126,7 +126,7 @@ TABS = [  # key, label, function — "wizard" and "station" are always shown
     ("charts", "📈 Grafici", ui._charts_tab), ("stats", "📉 Statistiche QSO", ui._qso_stats_tab),
     ("pointing", "🎯 Tracking", ui._pointing_tab), ("camera", "📷 Telecamera Astronomica", ui_camera.tab), ("lna", "▷ LNA", ui._lna_tab), ("power", "⚡ RF Power", ui._power_tab),
     ("mycat", "📚 My Device Catalogue", ui_mycat.tab),
-     ("design", "🔧 Laboratorio", ui._design_tab), ("prints", "🖨️ Stampa PDF", ui._prints_tab),
+     ("design", "🔧 Chain Design", ui_chain.tab), ("prints", "🖨️ Stampa PDF", ui._prints_tab),
     ("database", "🗄️ Database", ui._database_tab), ("guide", "📖 Guida alle misure", None)]
 # 0.1.10: a new EMELab shows only these tabs, in this order (after 🧭 Assistente); the others are switched on in
 # «Schede da mostrare e ordine» (Assistant). 🏠 Stazione is always shown.
