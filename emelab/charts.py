@@ -3,7 +3,7 @@
 """One place for how every Plotly chart in EMELab behaves.
 
 install() wraps Streamlit's plotly_chart once, so every chart (st.plotly_chart, col.plotly_chart, ...)
-gets mouse-wheel zoom (double click resets the view) and keeps the user's zoom when the page refreshes.
+gets mouse-wheel zoom, drag to move the view (pan; double click resets it) and keeps the user's zoom when the page refreshes.
 A chart can still pass its own config= or uirevision: those win over the defaults here.
 Streamlit's built-in charts (st.line_chart ...) already zoom with the wheel."""
 from __future__ import annotations
@@ -21,6 +21,8 @@ def defaults(fig, config=None, key=None):
     lay = getattr(fig, "layout", None)
     if lay is not None:
         try:
+            if lay.dragmode is None:        # wheel = zoom, drag = move; the box zoom stays in the mode bar
+                lay.dragmode = "pan"
             if lay.uirevision is None:      # same chart, same title -> keep zoom; new title (e.g. other band) -> reset
                 lay.uirevision = f"{key or ''}|{lay.title.text or ''}"
         except Exception:
