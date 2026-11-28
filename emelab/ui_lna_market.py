@@ -42,7 +42,9 @@ def box(D, setup: dict | None):
         st.info(i18n.tr("La ricerca ha") + f" {age} " + i18n.tr("giorni: la prossima ricerca mensile la aggiornerà."))
     c = st.columns([1, 3])
     b0 = float(setup["band_ghz"]) if setup else 10.368
-    band = c[0].selectbox("Banda", BANDS, index=min(range(len(BANDS)), key=lambda i: abs(BANDS[i] - b0)), key="lm_band",
+    from emelab import active
+    active.follow("lm_band", min(BANDS, key=lambda x: abs(x - b0)), D)
+    band = c[0].selectbox("Banda", BANDS, key="lm_band",
                           format_func=_bl)
     mine = setup if setup and abs(float(setup["band_ghz"]) - band) < 1 else \
         next((s for s in D.setups() if abs(float(s["band_ghz"]) - band) < 1), None)

@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: emelab
-Version: 0.1.4
+Version: 0.1.27
 Summary: EMELab — EME measurements, planning, log and station design from 10 to 134 GHz (companion of FeedLab)
 Author: Ivan De Cesaris, IZ0JNY
 License: GPL-3.0-or-later
@@ -15,6 +15,9 @@ Requires-Dist: streamlit>=1.35
 Requires-Dist: pandas>=2.0
 Requires-Dist: pyerfa>=2.0
 Requires-Dist: pypdf>=4.0
+Requires-Dist: pillow>=9.0
+Requires-Dist: timezonefinder>=6.0
+Requires-Dist: tzdata
 Provides-Extra: test
 Requires-Dist: pytest; extra == "test"
 Dynamic: license-file

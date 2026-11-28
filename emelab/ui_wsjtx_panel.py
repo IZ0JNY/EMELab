@@ -123,8 +123,16 @@ def _live(svc) -> bool:
 
 
 def _band(svc):
+    """EME band WSJT-X is on; on the 144–146 MHz transverter IF (no transverter offset in WSJT-X) the band of the
+    setup in use (🧭 Assistente / 🛰️ Configurazioni), because the IF alone does not say which transverter is on."""
     hz = (svc.status or {}).get("dial_hz")
-    return stations.band_of(hz / 1e6) if hz else None
+    if not hz:
+        return None
+    b = stations.band_of(hz / 1e6)
+    if b is None and 144e6 <= hz <= 146.5e6:
+        from emelab import active
+        b = active.band(None)
+    return b
 
 
 def confirmed(sets: dict, what: str, band: str | None, now: datetime | None = None) -> bool:

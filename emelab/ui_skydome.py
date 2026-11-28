@@ -381,6 +381,8 @@ def _body(D, stn):
     trk_dd = _tracking()
     c = st.columns([1, 1.3, 2.2])
     bands = {k: f for k, f in moon.BANDS}
+    from emelab import active
+    active.follow("sd_band", active.nearest(bands, D, bands.get), D)
     bk = c[0].radio("Banda", list(bands), format_func=band_label, horizontal=True, key="sd_band")
     f = bands[bk]
     opts = ["Luna", "Sole", "AZ/EL"]
