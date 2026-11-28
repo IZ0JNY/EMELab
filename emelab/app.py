@@ -163,7 +163,7 @@ if "tabs_on" not in S:
     if _saved is not None and "radio" not in _saved and not openems_local.load_settings().get("tabs_radio_offered"):
         _saved = list(_saved) + ["radio"]                             # 0.1.20: new Radio tab shown once (Ivan asked for it)
         openems_local.save_settings(tabs=_saved, tabs_radio_offered=True)
-    for _k in ("horizon", "skydome", "mycat", "market", "meteo"):     # 0.1.23 / 0.1.29 / 0.1.30: new tabs shown once (Ivan asked for them)
+    for _k in ("horizon", "skydome", "mycat", "market", "meteo"):     # 0.1.23 / 0.1.29: new tabs shown once (Ivan asked for them)
         if _saved is not None and _k not in _saved and not openems_local.load_settings().get(f"tabs_{_k}_offered"):
             _saved = list(_saved) + [_k]
             openems_local.save_settings(tabs=_saved, **{f"tabs_{_k}_offered": True})
