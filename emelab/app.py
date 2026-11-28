@@ -9,7 +9,7 @@ import os
 import streamlit as _st
 
 import emelab
-from emelab import coach, i18n, nav, tab_order, ui, ui_camera, ui_chain, ui_gpsdo, ui_live, ui_lna_market, ui_horizon, ui_moon, ui_mycat, ui_nanoham, ui_q65lab, ui_radio, ui_skydome, ui_wsjtx_panel
+from emelab import coach, i18n, nav, tab_order, ui, ui_backup, ui_camera, ui_chain, ui_gpsdo, ui_live, ui_lna_market, ui_horizon, ui_moon, ui_mycat, ui_nanoham, ui_q65lab, ui_radio, ui_skydome, ui_wsjtx_panel
 from emelab import settings as openems_local
 from emelab import charts, dismiss, session, stallwatch, wsqueue
 
@@ -310,6 +310,8 @@ for k, _, fn in shown:
             st.markdown("- " + i18n.tr(sgg["text"]))
     elif k == "wizard":
         _tabs_settings()
+        with st.expander("💾 Backup e ripristino dei dati · " + ui_backup.status_text()):
+            ui_backup.panel(D, "wz")
         fn(D)
     elif k == "guide":
         ui._guide()
