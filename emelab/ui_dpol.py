@@ -256,7 +256,8 @@ def _map(w: dict, mode: str, my_pol: str, me: tuple, my_loc_txt: str, dxs: list[
         xaxis=dict(range=[-180, 180], showgrid=False, zeroline=False, visible=False, constrain="domain"),
         yaxis=dict(range=[LAT_MIN, LAT_MAX], showgrid=False, zeroline=False, visible=False, scaleanchor="x", scaleratio=1),
         legend=dict(orientation="h", x=0.01, y=0.01, bgcolor="rgba(9,22,38,0.6)", font=dict(color="#dfe7f1", size=11)),
-        hoverlabel=dict(bgcolor="#0f2238", font=dict(color="#eef3f9")), dragmode="pan")
+        hoverlabel=dict(bgcolor="#0f2238", font=dict(color="#eef3f9")), dragmode="pan",
+        uirevision="dpol_map")                  # the zoom stays when the map redraws every minute or at another time
     return fig
 
 
@@ -281,6 +282,7 @@ def _time_plot(ser: dict, picks: list[dict], t_now: datetime, t_sel: datetime) -
                                                " %{customdata[2]:.0f}°<extra></extra>"))
     fig.add_vline(x=t_now.astimezone(_local_tz()).replace(tzinfo=None), line=dict(color="#555", width=1, dash="dot"))
     fig.add_vline(x=t_sel.astimezone(_local_tz()).replace(tzinfo=None), line=dict(color="#e03131", width=1.5))
+    fig.update_layout(uirevision="dpol_timeplot")
     fig.update_layout(height=330, margin=dict(l=8, r=8, t=36, b=8),
                       title=dict(text=i18n.tr("Dpol durante il passaggio della Luna (ore locali, solo con la Luna da tutti e due)"),
                                  font=dict(size=14)),
@@ -290,8 +292,74 @@ def _time_plot(ser: dict, picks: list[dict], t_now: datetime, t_sel: datetime) -
 
 
 # ------------------------------------------------------------------ tab
-def tab(D):
+LIVE_REFRESH_S = 60
+
+
+def _pinned():
+    _st.session_state["dpol_follow"] = False
+
+
+def _follow_now():
+    _st.session_state["dpol_follow"] = True
+
+
+def _shift(minutes):
     S = _st.session_state
+    dt = datetime.combine(S["dpol_day"], S["dpol_time"]) + timedelta(minutes=minutes)
+    S["dpol_day"], S["dpol_time"], S["dpol_follow"] = dt.date(), dt.time(), False
+
+
+def _utc_of(day_l, time_l) -> datetime:
+    return datetime.combine(day_l, time_l).astimezone().astimezone(timezone.utc)
+
+
+def _from_utc():
+    """The UTC field was changed: same UTC day, new UTC time → local day and time."""
+    S = _st.session_state
+    u = datetime.combine(_utc_of(S["dpol_day"], S["dpol_time"]).date(), S["dpol_time_utc"], tzinfo=timezone.utc)
+    loc = u.astimezone().replace(tzinfo=None)
+    S["dpol_day"], S["dpol_time"], S["dpol_follow"] = loc.date(), loc.time(), False
+
+
+def _when(box, follow: bool) -> datetime:
+    """Day and time of the map, as in 🌌 Volta celeste: now (following the clock) until you change the day, the local or
+    UTC time or press −60/−10/+10/+60 min; «Adesso» goes back to real time. Any day works: a forecast."""
+    S = _st.session_state
+    if follow or "dpol_day" not in S:
+        now_l = datetime.now().astimezone().replace(second=0, microsecond=0, tzinfo=None)
+        S["dpol_day"], S["dpol_time"] = now_l.date(), now_l.time()
+    S["dpol_time_utc"] = _utc_of(S["dpol_day"], S["dpol_time"]).time()
+    cc = box.columns([1.3, 1, 1])
+    day_l = cc[0].date_input("Giorno", key="dpol_day", format="DD/MM/YYYY", on_change=_pinned)
+    time_l = cc[1].time_input("Ora (locale)", key="dpol_time", step=60, on_change=_pinned,
+                              help="ora del tuo PC: scrivila o sceglila dall'elenco; qualsiasi giorno, anche per una previsione")
+    cc[2].time_input("Ora (UTC)", key="dpol_time_utc", step=60, on_change=_from_utc,
+                     help="la stessa ora in UTC, come in WSJT-X e nei log: puoi scrivere anche qui")
+    b = box.columns(5)
+    for col, m in zip((b[0], b[1], b[3], b[4]), (-60, -10, 10, 60)):
+        col.button(f"{m:+d} min", key=f"dpol_dt{m}", on_click=_shift, args=(m,), width="stretch")
+    b[2].button("🕒 Adesso", key="dpol_now", on_click=_follow_now, width="stretch",
+                type="secondary" if follow else "primary",
+                help="torna alla Luna di adesso: la mappa si aggiorna da sola ogni minuto")
+    return _utc_of(day_l, time_l)
+
+
+def tab(D):
+    """Real time by default: the map is the Moon of this minute and redraws itself every minute; moving the time
+    cursor stops it on that moment, «🕒 Adesso» (red while not live) goes back to real time."""
+    follow = _st.session_state.get("dpol_follow", True)
+    frag = getattr(_st, "fragment", None)
+    if follow and frag:
+        frag(run_every=LIVE_REFRESH_S)(_body)(D, True)
+    else:
+        _body(D, False)
+
+
+def _body(D, live_built: bool):
+    S = _st.session_state
+    if S.get("dpol_follow", True) != live_built and getattr(_st, "fragment", None):
+        _st.rerun()                               # switched live on/off from inside the fragment: redraw the whole tab
+    follow = S.get("dpol_follow", True)
     stn = D.station()
     if not stn.get("lat"):
         st.info("Inserisci nominativo e locator nella scheda 🏠 Stazione: la mappa Dpol parte dalla tua posizione.")
@@ -307,14 +375,11 @@ def tab(D):
                "Faraday, enorme a 144 MHz, da 10 GHz in su è di centesimi di grado.")
 
     now = datetime.now(timezone.utc).replace(second=0, microsecond=0)
-    times = dpol.pass_times(me, now - timedelta(minutes=now.minute % 15), 30.0, 15.0)
-    if not times:
-        times = [now + timedelta(minutes=15 * i) for i in range(97)]
-    c = st.columns([3, 2.1, 0.9, 1.1])
-    labels = {t: _hhmm(t) for t in times}
-    t_sel = c[0].select_slider("Ora sulla mappa (locale)", options=times, value=min(times, key=lambda t: abs(t - now)),
-                               format_func=lambda t: labels[t], key="dpol_t",
-                               help="il tuo passaggio della Luna: da adesso (o dal prossimo sorgere) al tramonto, ogni 15 minuti")
+    c = st.columns([3.6, 2.1, 0.9, 1.1])
+    t_sel = _when(c[0], follow)
+    if follow:
+        t_sel = now
+    times = dpol.pass_around(me, t_sel) or [t_sel + timedelta(minutes=10 * i) for i in range(73)]
     mode = c[1].radio("Colore", ["dpol", "loss"], key="dpol_mode", horizontal=True,
                       format_func=lambda m: i18n.tr("Dpol geometrico") if m == "dpol" else i18n.tr("Con V/H usuali"),
                       help="«Con V/H usuali»: V in Europa e nel resto del mondo, H in Nord America; una stazione H e una V "
@@ -356,11 +421,14 @@ def tab(D):
         st.warning(i18n.tr("A quest'ora la Luna da te è sotto l'orizzonte: la mappa mostra comunque Dpol rispetto alla tua posizione."))
 
     title = ("Dpol " + i18n.tr("rispetto a") + f" {loc_txt} · {stations.band_label(band or f_mhz / 1000.0)} · "
-             + f"{t_sel.astimezone(_local_tz()):%d/%m %H:%M}")
+             + f"{t_sel.astimezone(_local_tz()):%d/%m %H:%M}"
+             + (" · 🟢 " + i18n.tr("in tempo reale") if follow else " · " + i18n.tr("previsione") if t_sel > now else ""))
     fig = _map(w, mode, my_pol, me, loc_txt, dxs if show_st else [], dx_now if show_st else [], title)
     st.plotly_chart(fig, width="stretch", key="dpol_map", theme=None,
-                    config={"displaylogo": False, "scrollZoom": True, "modeBarButtonsToRemove": ["select2d", "lasso2d"]})
-    st.caption("Grigio: da lì la Luna è sotto l'orizzonte. Linea chiara: la Luna sull'orizzonte. Linee tratteggiate: "
+                    config={"displaylogo": False, "scrollZoom": True, "doubleClick": "reset", "displayModeBar": True,
+                            "modeBarButtonsToRemove": ["select2d", "lasso2d", "autoScale2d"]})
+    st.caption("Zoom: rotella del mouse (o i tasti + e − in alto a destra), trascina per spostarti, doppio clic per "
+               "tornare a tutto il mondo. Grigio: da lì la Luna è sotto l'orizzonte. Linea chiara: la Luna sull'orizzonte. Linee tratteggiate: "
                "|Dpol| 15°, 30°, 45°, 60°, 75°. Perdita con due antenne lineari girate di Dpol: 30° → 1,2 dB, 45° → 3 dB, "
                "60° → 6 dB. Vicino al punto con la Luna allo zenit Dpol cambia in fretta da un posto all'altro.")
 
@@ -385,7 +453,7 @@ def tab(D):
         if sel:
             idx = [[s["call"] for s in dxs].index(c) for c in picks]
             ser = {"t": ser_all["t"], "el_me": ser_all["el_me"], "dpol": ser_all["dpol"][:, idx], "el_dx": ser_all["el_dx"][:, idx]}
-            c2[0].plotly_chart(_time_plot(ser, sel, now, t_sel), width="stretch", key="dpol_time")
+            c2[0].plotly_chart(_time_plot(ser, sel, now, t_sel), width="stretch", key="dpol_timeplot")
         rows = []
         for i in order[:40]:
             s, v = dxs[i], dx_now[i]

@@ -80,3 +80,11 @@ def test_pass_and_series():
 def test_land_mask():
     m = dpol.land_mask(360, 180)
     assert m[90 - 42, 180 + 13] and not m[90 - 30, 180 - 40]        # Italy is land, the mid-Atlantic is not
+
+
+def test_pass_around_holds_the_time_or_the_next_pass():
+    ts = dpol.pass_around(ME, T)
+    el = [dpol.moon_azel_pa(t, np.array([ME[0]]), np.array([ME[1]]))[1][0] for t in ts]
+    assert ts and min(el) > 0 and ts[0] <= T <= ts[-1]           # 22 UTC: the Moon is up at JN61PM
+    later = dpol.pass_around(ME, datetime(2026, 12, 15, 12, 0, tzinfo=timezone.utc))
+    assert later and all(dpol.moon_azel_pa(t, np.array([ME[0]]), np.array([ME[1]]))[1][0] > 0 for t in later[::6])

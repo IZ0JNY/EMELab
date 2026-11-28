@@ -183,6 +183,26 @@ def pass_times(me: tuple[float, float], start: datetime, hours: float = 30.0, st
     return out
 
 
+def pass_around(me: tuple[float, float], t: datetime, step_min: float = 10.0) -> list[datetime]:
+    """Times (every step) of our Moon pass that holds t, or of the next one when the Moon is down at t."""
+    t = astro.utc(t)
+    s = series(me, [], t - timedelta(hours=16), 46.0, step_min)
+    up = s["el_me"] > 0
+    k = min(range(len(s["t"])), key=lambda i: abs((s["t"][i] - t).total_seconds()))
+    if not up[k]:
+        nxt = [i for i in range(k, len(up)) if up[i]]
+        if not nxt:
+            return []
+        k = nxt[0]
+    a = k
+    while a > 0 and up[a - 1]:
+        a -= 1
+    b = k
+    while b < len(up) - 1 and up[b + 1]:
+        b += 1
+    return s["t"][a:b + 1]
+
+
 # ------------------------------------------------------------------ Faraday rotation (order of magnitude)
 def _dipole_b(p_km: np.ndarray) -> np.ndarray:
     """Geomagnetic dipole field (T) at an Earth-fixed position (km)."""
