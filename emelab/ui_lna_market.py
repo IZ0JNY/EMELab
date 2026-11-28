@@ -89,6 +89,8 @@ def box(D, setup: dict | None):
         with st.expander("🏭 Produttori"):
             st.markdown("\n".join(f"- **{m['maker']}**: {i18n.tr(m.get('note') or '')}" +
                                   (f" — {m['url']}" if m.get("url") else "") for m in sv["makers"]))
+    from emelab import literature, ui_literature
+    ui_literature.box(band, literature.LNA_TOPICS, key="lit_lna")
 
 
 def pa_box(band: float):
@@ -110,3 +112,9 @@ def pa_box(band: float):
                      column_config={"Fonte": _st.column_config.LinkColumn(i18n.tr("Fonte"), display_text="🔗")})
         st.caption(i18n.tr("Ricerca del") + f" {sv.get('date')}. " + i18n.tr(
             "Per usarne uno: aggiungilo nel Catalogo dispositivi qui sotto con i dati del datasheet."))
+
+
+def pa_literature(band: float):
+    """📚 Letteratura on power amplifiers for the band, under the market chips in ⚡ RF Power."""
+    from emelab import literature, ui_literature
+    ui_literature.box(band, literature.PA_TOPICS, key="lit_pa")

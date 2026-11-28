@@ -2902,4 +2902,16 @@ ENTRIES = [
     ('Pop-up e allarmi in pausa: premi «▶ Inizia sessione EME» quando vai in aria', 'Pop-ups and alarms paused: press «▶ Start EME session» when you go on the air'),
     ('🔔 avvisi attivi', '🔔 warnings on'),
     ('🔕 avvisi in pausa', '🔕 warnings paused'),
+    # 📚 Letteratura (LNA and RF Power tabs)
+    ('📚 Letteratura per', '📚 Literature for'),
+    ('Nessun articolo per questa banda nella raccolta.', 'No articles for this band in the collection.'),
+    ("Articoli e paper (IEEE, università, radioamatori) e libri: clicca un titolo per autori, rivista, DOI/ISBN/ISSN e la sintesi dell'abstract; l'abstract originale è nel documento.", 'Articles and papers (IEEE, universities, radio amateurs) and books: click a title for authors, journal, DOI/ISBN/ISSN and a summary of the abstract; the original abstract is in the document.'),
+    ('Raccolta del', 'Collection of'),
+    ('università / rivista', 'university / journal'),
+    ('radioamatori', 'radio amateurs'),
+    ('libro', 'book'),
+    ('Frequenze', 'Frequencies'),
+    ("Sintesi dell'abstract", 'Abstract in brief'),
+    ('Di cosa parla', 'What it covers'),
+    ('Apri il documento', 'Open the document'),
 ]
