@@ -292,7 +292,7 @@ with _st.sidebar:                                    # in the sidebar: no empty 
     _st.markdown(_MENU_CSS, unsafe_allow_html=True)
 with _st.container(key="main_menu"):          # one row after the other, each as full as the screen allows
     S["menu_tabs"] = _active
-    _st.pills("Schede", _shown_keys, selection_mode="single", key="menu_tabs", format_func=_lab.get,
+    _st.pills(i18n.tr("Schede"), _shown_keys, selection_mode="single", key="menu_tabs", format_func=_lab.get,
               label_visibility="collapsed", on_change=_menu_pick)
 # Only the open tab is drawn (before, with the tab bar, EMELab drew every tab at each click): pages open faster.
 if _active != "new" and S.get("em_af_was_open"):

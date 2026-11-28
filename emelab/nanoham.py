@@ -69,6 +69,7 @@ class Channel:
     on_text: str = "ON"                    # logic: words for the two states
     off_text: str = "OFF"
     alarm_state: str = ""                  # logic: "ON" / "OFF" = alarm in that state, "" = no alarm
+    live: bool = False                     # shown in the compact nanoHam strip of the 🔴 Live tab
 
     @property
     def logic(self) -> bool:
@@ -91,13 +92,13 @@ def nanoham_channels() -> list[Channel]:
     """The NanoHam channels (PROTOCOLLO.md): CH1..CH4 voltages, CH5/CH6 temperatures, CH7/CH8 logic inputs,
     CH9/CH10 currents (off until the fiber firmware sends them)."""
     return [
-        Channel(1, "V Helix", "kV", full_scale=10.0),                   # DFR1184: 0..10 V = 0..10 kV
+        Channel(1, "V Helix", "kV", full_scale=10.0, live=True),                   # DFR1184: 0..10 V = 0..10 kV
         Channel(2, "V Master", "V", full_scale=24.0),                   # NanoHam sends real volts (divider applied)
         Channel(3, "V Slave", "V", full_scale=24.0),
         Channel(4, "V Aux", "V", full_scale=24.0),
-        Channel(5, "T box", "°C", decimals=1, full_scale=100.0, alarm_max=60.0),      # LM35 on A6
-        Channel(6, "T heatsink", "°C", decimals=1, full_scale=100.0, alarm_max=70.0), # LM35 on A7
-        Channel(7, "PTT (In 1)", "", kind="logic", on_text="TX", off_text="RX"),     # GPIO 6, wiring assumed
+        Channel(5, "T box", "°C", decimals=1, full_scale=100.0, alarm_max=60.0, live=True),      # LM35 on A6
+        Channel(6, "T heatsink", "°C", decimals=1, full_scale=100.0, alarm_max=70.0, live=True), # LM35 on A7
+        Channel(7, "PTT (In 1)", "", kind="logic", on_text="TX", off_text="RX", live=True),     # GPIO 6, wiring assumed
         Channel(8, "In 2", "", kind="logic"),                                       # GPIO 7
         # the board also measures two currents (nanoHam_09: ACS712 on A0, INA219); the fiber firmware does not send
         # them yet, so they start switched off: tick «Attivo» once the reading board sends CH9/CH10
@@ -122,7 +123,9 @@ class Board:
 
     @classmethod
     def from_dict(cls, d: dict) -> "Board":
-        chans = [Channel(**{k: v for k, v in c.items() if k in Channel.__dataclass_fields__})
+        dflt = {c.n: c.live for c in nanoham_channels()}       # settings saved before «Nel Live»: default choice
+        chans = [Channel(**({"live": dflt.get(c.get("n"), False)} | {k: v for k, v in c.items()
+                                                                     if k in Channel.__dataclass_fields__}))
                  for c in d.get("channels") or []] or nanoham_channels()
         return cls(name=str(d.get("name") or "NanoHam"), port=str(d.get("port") or ""),
                    baud=int(d.get("baud") or BAUD), enabled=bool(d.get("enabled", True)), channels=chans)
@@ -137,6 +140,17 @@ class Board:
     @property
     def demo(self) -> bool:
         return self.port.strip().upper().startswith(DEMO_PORT)
+
+
+def band_key(name: str) -> str:
+    """«10G» for a board called «10GHz», «10 GHz» or «10G» (the board name is the band of its setup)."""
+    return str(name or "").replace(" ", "").upper().replace("GHZ", "G")
+
+
+def board_for_band(boards: list[Board], band: str) -> Board | None:
+    """The board of the band in use (Ivan runs one nanoHam at a time: the 10GHz one on 10GHz, and so on)."""
+    k = band_key(band)
+    return next((b for b in boards if band_key(b.name) == k), None)
 
 
 def default_boards() -> list[Board]:

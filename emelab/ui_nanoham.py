@@ -139,7 +139,47 @@ def _tile(c: nh.Channel, v, alarm, demo: bool) -> str:
               f"{html.escape(note)}</div></div>")
 
 
+def _live_choice(cfg: dict):
+    """Ivan: choose here which values the 🔴 Live tab shows (one row of chips per board; saved at once)."""
+    with st.expander("📌 Valori da mostrare nel 🔴 Live"):
+        st.caption("Il 🔴 Live mostra la scheda della banda in uso (WSJT-X o configurazione in uso), in una striscia "
+                   "compatta con gli stessi colori di allarme.")
+        for i, b in enumerate(cfg["boards"]):
+            chans = [c for c in b.channels if c.enabled]
+            lab = {c.n: f"CH{c.n} · {c.name}" for c in chans}
+            pick = st.pills(b.name, list(lab), selection_mode="multi", format_func=lab.get,
+                            default=[c.n for c in chans if c.live], key=f"nh_live_{i}_{b.name}")
+            if set(pick or []) != {c.n for c in chans if c.live}:
+                for c in b.channels:
+                    c.live = c.n in set(pick or [])
+                save_cfg(cfg)
+
+
+def live_items(boards: list, band: str, now: float | None = None, raw=None) -> tuple:
+    """(board, link state, [(label, value, state)]) of the compact strip in the 🔴 Live tab: the channels ticked
+    «Nel Live» of the board of the band in use. state: ok / bad (alarm) / demo (simulated) / none (no data).
+    raw(board, n) → received value or None (default: the board's reader); pure with raw given, for the tests."""
+    now = time.time() if now is None else now
+    b = nh.board_for_band(boards, band)
+    if b is None:
+        return None, "", []
+    rd = _rd(b) if raw is None else None
+    stt = nh.link_state(b, rd, now) if raw is None else "LINK"
+    items = []
+    for c in b.channels:
+        if not (c.enabled and c.live):
+            continue
+        r = (rd.raw(c.n, now) if rd else None) if raw is None else raw(b, c.n)
+        v = None if r is None else c.value(r)
+        a = nh.alarm_of(c, v)
+        state = "none" if v is None else ("bad" if a else ("demo" if b.demo else "ok"))
+        items.append((c.name, c.fmt(v) + (f" {c.unit}" if c.unit and not c.logic and v is not None else ""), state))
+    return b, stt, items
+
+
 def _measures(cfg: dict):
+    _live_choice(cfg)
+
     @_frag(0.5)
     def _live():
         now = time.time()
@@ -226,7 +266,7 @@ def _graphs(cfg: dict):
 CH_COLS = {"n": "CH", "name": "Nome", "kind": "Tipo", "unit": "Unità", "scale": "Rapporto (partitore)", "offset": "Offset",
            "decimals": "Decimali", "full_scale": "Fondo scala", "alarm_min": "Allarme sotto", "alarm_max": "Allarme sopra",
            "alarm_nodata": "Allarme NO DATA", "on_text": "Testo ON", "off_text": "Testo OFF",
-           "alarm_state": "Allarme se (logico)", "enabled": "Attivo"}
+           "alarm_state": "Allarme se (logico)", "enabled": "Attivo", "live": "Nel Live"}
 
 
 def channels_from_rows(rows) -> list[nh.Channel]:
@@ -298,7 +338,9 @@ def _board_editor(cfg: dict, i: int, b: nh.Board):
                                                                           required=True),
                                 "alarm_state": _st.column_config.SelectboxColumn(i18n.tr("Allarme se (logico)"),
                                                                                  options=["—", "ON", "OFF"]),
-                                "enabled": _st.column_config.CheckboxColumn(i18n.tr("Attivo"))})
+                                "enabled": _st.column_config.CheckboxColumn(i18n.tr("Attivo")),
+                                "live": _st.column_config.CheckboxColumn(i18n.tr("Nel Live"),
+                                                                         help=i18n.tr("mostra questo valore nel 🔴 Live"))})
         c = st.columns([1, 1, 1, 3])
         if c[0].button("💾 Salva", key=f"nh_save_{i}", type="primary"):
             name = name.strip() or b.name

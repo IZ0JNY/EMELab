@@ -157,6 +157,8 @@ _CSS = """<style>
 .lv .ok{border-color:#2ea04399;background:rgba(46,160,67,.08)}.lv .warn{border-color:#d29922;background:rgba(210,153,34,.12)}
 .lv .bad{border-color:#f85149;background:rgba(248,81,73,.12)}
 .lvc{gap:3px;font-size:12px}.lvc span{padding:1px 6px;white-space:nowrap}
+.lv .demo{border-color:#e8590c;background:rgba(232,89,12,.08)}.lv .demo b{color:#e8590c}
+.lv .bad b{color:#cf222e}.lv .nh{font-weight:700;border-width:1px 1px 1px 5px}
 </style>"""
 
 
@@ -574,6 +576,9 @@ def _clock_live():
           f"<div style='border-left:1px solid rgba(127,127,127,.35)'>"
           f"<span style='{mono};font-size:26px;line-height:1.0;white-space:nowrap'>{big_mhz(hz)}</span>"
           f"<div style='{mono};font-size:15px;color:#1f6feb'>{html.escape(mode)}</div></div></div>")
+    nh = nanoham_html(stt)                      # the nanoHam of the band in use, under the clock (Ivan: Live must not scroll)
+    if nh:
+        _html(_CSS + nh)
 
 
 def big_mhz(hz) -> str:
@@ -681,3 +686,34 @@ def _bottom_live():
     st.html(h) if hasattr(_st, "html") else _st.markdown(h, unsafe_allow_html=True)
     if not live:
         st.caption("WSJT-X non collegato: Sked, TX, RX, modo e F Tol arrivano via UDP; Split, 1st/2nd e Doppler da WSJT-X.ini.")
+
+
+_NH_STATE = {"LINK": "ok", "NO DATA": "warn", "ERRORE": "bad"}
+
+
+def nanoham_strip(board, link: str, items) -> str:
+    """One row of chips: the nanoHam of the band in use and the values ticked «Nel Live» (pure, tested)."""
+    if board is None or not items or link in ("NO PORTA", "SPENTA"):
+        return ""
+    from emelab import ui_nanoham
+    color = ui_nanoham._band_color(board.name)
+    lbl = html.escape(f"nanoHam {stations.band_label(board.name)}")
+    head = (f"<span class='nh {_NH_STATE.get(link, 'none')}' style='border-left-color:{color}' "
+            f"title='{html.escape(i18n.tr(link), quote=True)}'>{lbl}"
+            + ("" if link == "LINK" else f"<b>{html.escape(i18n.tr(link))}</b>") + "</span>")
+    cells = "".join(f"<span class='{state}'><i>{html.escape(lbl)}</i><b>{html.escape(val)}</b></span>"
+                    for lbl, val, state in items)
+    return f"<div class='lv lvc' style='margin-top:4px'>{head}{cells}</div>"
+
+
+def nanoham_html(status: dict | None) -> str:
+    """Ivan runs one nanoHam at a time: the board of the Live band (WSJT-X, else the setup in use), with the values
+    chosen in the nanoHam tab (📌 Valori da mostrare nel 🔴 Live). Nothing when the nanoHam tab is off."""
+    if "nanoham" not in (S.get("tabs_on") or []):
+        return ""
+    try:
+        from emelab import active, ui_nanoham
+        bkey, _ = active.live_band((status or {}).get("dial_hz"), None)
+        return nanoham_strip(*ui_nanoham.live_items(ui_nanoham.load_cfg()["boards"], bkey))
+    except Exception:
+        return ""

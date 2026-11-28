@@ -173,3 +173,32 @@ def test_demo_reader():
     assert r.status() == "LINK"
     assert 6.5 < r.raw(1) < 7.5
     assert r.raw(8) == 0.0
+
+
+def test_live_choice_defaults_and_band_board():
+    from emelab import nanoham as nh
+    chans = {c.n: c.live for c in nh.nanoham_channels()}
+    assert [n for n, v in chans.items() if v] == [1, 5, 6, 7]
+    # settings saved before «Nel Live»: the default choice; an explicit choice is kept
+    b = nh.Board.from_dict({"name": "24GHz", "channels": [{"n": 1, "name": "V Helix"}, {"n": 2, "name": "V M", "live": True},
+                                                          {"n": 5, "name": "T", "live": False}]})
+    assert [c.live for c in b.channels] == [True, True, False]
+    boards = nh.default_boards()
+    assert nh.board_for_band(boards, "24G").name == "24GHz"
+    assert nh.board_for_band(boards, "10GHz").name == "10GHz"
+    assert nh.board_for_band(boards, "134G") is None
+
+
+def test_live_items_and_strip():
+    from emelab import nanoham as nh, ui_live, ui_nanoham
+    boards = nh.default_boards()
+    boards[0].port = "COM7"
+    raw = {1: 6.9, 5: 72.0, 6: 40.0, 7: 1.0}
+    b, link, items = ui_nanoham.live_items(boards, "10G", 0.0, raw=lambda bd, n: raw.get(n))
+    assert b.name == "10GHz"
+    assert items == [("V Helix", "6.900 kV", "ok"), ("T box", "72.0 °C", "bad"), ("T heatsink", "40.0 °C", "ok"),
+                     ("PTT (In 1)", "TX", "ok")]
+    h = ui_live.nanoham_strip(b, link, items)
+    assert "nanoHam 10GHz" in h and "72.0 °C" in h and "class='bad'" in h
+    assert ui_live.nanoham_strip(b, "NO PORTA", items) == ""
+    assert ui_live.nanoham_strip(None, "", []) == ""
