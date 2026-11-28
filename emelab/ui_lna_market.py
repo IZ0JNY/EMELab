@@ -213,3 +213,11 @@ def ideas_box(setup: dict | None):
     with st.expander(i18n.tr("🛠️ Idee di progetto per") + f" {_bl(band)}", expanded=False):
         st.markdown("\n".join("- " + i18n.tr(x) for x in lna_market.ideas(band)))
     st.caption("Chip LNA, SSPA, driver e pre-driver in commercio: scheda 🛒 Market Survey.")
+    from emelab import literature, ui_literature
+    ui_literature.box(band, literature.LNA_TOPICS, key="lit_lna")
+
+
+def pa_literature(band: float):
+    """📚 Letteratura on power amplifiers for the band, under the market chips in ⚡ RF Power."""
+    from emelab import literature, ui_literature
+    ui_literature.box(band, literature.PA_TOPICS, key="lit_pa")

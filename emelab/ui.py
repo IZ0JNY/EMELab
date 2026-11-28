@@ -2771,6 +2771,8 @@ def _power_tab(D):
             f"**{_bl(float(b))}** {'SSPA' if v['kind'] == 'PA' else 'TWT'} {v.get('part') or ''}" for b, v in
             sorted(done.items(), key=lambda x: float(x[0]))))
     st.caption("SSPA, driver e pre-driver in commercio per questa banda: scheda 🛒 Market Survey.")
+    from emelab import ui_lna_market
+    ui_lna_market.pa_literature(band)
     st.divider()
     if kind == "PA":
         _sspa_tab(D)

@@ -1,0 +1,792 @@
+{
+ "date": "2026-11-28",
+ "notes": "Ogni voce è stata letta sulla sua pagina (url). Il testo di sintesi è scritto in parole nostre dall'abstract (from_abstract=true) o dal contenuto del documento; l'abstract originale è alla pagina.",
+ "entries": [
+  {
+   "id": "schleeh2013",
+   "kind": "ieee",
+   "bands": [
+    10,
+    24
+   ],
+   "topics": [
+    "lna"
+   ],
+   "year": 2013,
+   "title": "Cryogenic Broadband Ultra-Low-Noise MMIC LNAs for Radio Astronomy Applications",
+   "authors": "J. Schleeh, N. Wadefalk, P.-Å. Nilsson, P. Starski, J. Grahn",
+   "venue": "IEEE Transactions on Microwave Theory and Techniques, vol. 61, no. 2, pp. 871–877",
+   "doi": "10.1109/TMTT.2012.2235856",
+   "issn": "0018-9480",
+   "freq": "0.5–13 / 24–40 GHz",
+   "url": "https://research.chalmers.se/en/publication/174483",
+   "from_abstract": true,
+   "it": "Due LNA MMIC criogenici a banda larga in processo InP HEMT da 130 nm, misurati a 300 K e a 15 K. L'LNA 0.5–13 GHz arriva a 3 K di temperatura di rumore minima a 7 GHz; quello 24–40 GHz a 10 K minimi e 13.2 K medi, con 28 dB di guadagno.",
+   "en": "Two packaged broadband cryogenic MMIC LNAs in a 130 nm InP HEMT process, measured at 300 K and 15 K. The 0.5–13 GHz LNA reaches a minimum noise temperature of 3 K at 7 GHz; the 24–40 GHz LNA a minimum of 10 K and an average of 13.2 K, with 28 dB gain.",
+   "isbn": null,
+   "arxiv": null
+  },
+  {
+   "id": "mcculloch2013",
+   "kind": "academic",
+   "bands": [
+    24
+   ],
+   "topics": [
+    "lna"
+   ],
+   "year": 2013,
+   "title": "A Cryogenic Ultra-Low-Noise MMIC-based LNA with a discrete First Stage Transistor Suitable for Radio Astronomy Applications",
+   "authors": "M. A. McCulloch, S. J. Melhuish, L. Piccirillo",
+   "venue": "arXiv preprint (manuscript received 11 October 2013)",
+   "arxiv": "1310.3088",
+   "freq": "27–33 GHz",
+   "url": "https://arxiv.org/abs/1310.3088",
+   "from_abstract": true,
+   "it": "Schema «transistor davanti al MMIC»: un HEMT InP discreto da 100 nm messo prima di un LNA MMIC InP esistente. Oltre 40 dB di guadagno e 9.4 K di temperatura di rumore media contro 14.5 K del solo MMIC, misurati a 8 K. È la stessa idea del primo stadio discreto usata negli LNA amatoriali.",
+   "en": "A 'transistor in front of MMIC' scheme: a discrete 100 nm InP HEMT placed ahead of an existing InP MMIC LNA. Over 40 dB gain and 9.4 K average noise temperature versus 14.5 K for the MMIC alone, measured at 8 K. The same discrete-first-stage idea used in amateur LNAs.",
+   "doi": null,
+   "isbn": null,
+   "issn": null
+  },
+  {
+   "id": "galante2023",
+   "kind": "academic",
+   "bands": [
+    24
+   ],
+   "topics": [
+    "lna"
+   ],
+   "year": 2023,
+   "title": "A 2-V 1.4-dB NF GaAs MMIC LNA for K-Band Applications",
+   "authors": "D. Galante-Sempere, S. L. Khemchandani, J. del Pino",
+   "venue": "Sensors (MDPI), vol. 23, no. 2, art. 867",
+   "doi": "10.3390/s23020867",
+   "issn": "1424-8220",
+   "freq": "23–29 GHz",
+   "url": "https://www.mdpi.com/1424-8220/23/2/867",
+   "from_abstract": true,
+   "it": "LNA MMIC a quattro stadi in GaAs pHEMT UMS da 100 nm. In simulazione post-layout: NF minima 1.3 dB, guadagno massimo 34 dB, adattamento d'ingresso migliore di −10 dB da 23 a 29 GHz, 59 mA a 2 V. Descrive anche il metodo di scelta di polarizzazione e dimensione del transistor per il minimo rumore.",
+   "en": "Four-stage GaAs pHEMT MMIC LNA in UMS 100 nm technology. Post-layout simulations: minimum NF 1.3 dB, maximum gain 34 dB, input match better than −10 dB from 23 to 29 GHz, 59 mA at 2 V. It also describes how to choose bias and device size for minimum noise.",
+   "isbn": null,
+   "arxiv": null
+  },
+  {
+   "id": "uko2021",
+   "kind": "academic",
+   "bands": [
+    24
+   ],
+   "topics": [
+    "lna"
+   ],
+   "year": 2021,
+   "title": "A 23-28 GHz pHEMT MMIC Low-Noise Amplifier for Satellite-Cellular Convergence Applications",
+   "authors": "M. Uko, S. Ekpo",
+   "venue": "International Review of Aerospace Engineering (IREASE), vol. 14, no. 5, pp. 1–10",
+   "doi": "10.15866/irease.v14i5.20361",
+   "issn": "1973-7459",
+   "freq": "23–28 GHz",
+   "url": "https://e-space.mmu.ac.uk/627586/",
+   "from_abstract": true,
+   "it": "LNA MMIC a tre stadi a source comune in GaAs pHEMT da 0.15 µm: circa 30 dB di guadagno piatto, NF 1.70 dB, 43 mW di consumo, con un'analisi della sensibilità del ricevitore.",
+   "en": "Three-stage common-source MMIC LNA in 0.15 µm GaAs pHEMT: about 30 dB flat gain, 1.70 dB noise figure, 43 mW, with a receiver-sensitivity analysis.",
+   "isbn": null,
+   "arxiv": null
+  },
+  {
+   "id": "guan2004",
+   "kind": "ieee",
+   "bands": [
+    24
+   ],
+   "topics": [
+    "lna"
+   ],
+   "year": 2004,
+   "title": "A 24-GHz CMOS Front-End",
+   "authors": "X. Guan, A. Hajimiri",
+   "venue": "IEEE Journal of Solid-State Circuits, vol. 39, no. 2, pp. 368–373",
+   "doi": "10.1109/JSSC.2003.821783",
+   "freq": "24 GHz",
+   "url": "https://www.its.caltech.edu/~hajimiri/pdf/24frontend_final.pdf",
+   "from_abstract": true,
+   "it": "Primo front-end CMOS a 24 GHz (LNA più mixer verso una IF a 5 GHz): 27.5 dB di guadagno, NF complessiva 7.7 dB, 20 mA a 1.5 V; introduce un LNA a gate comune con retroazione resistiva. Utile come riferimento storico, non per l'EME.",
+   "en": "The first 24 GHz CMOS front-end (LNA plus mixer to a 5 GHz IF): 27.5 dB gain, 7.7 dB overall NF, 20 mA at 1.5 V; it introduces a common-gate LNA with resistive feedthrough. A historical reference, not an EME-grade LNA.",
+   "isbn": null,
+   "issn": null,
+   "arxiv": null
+  },
+  {
+   "id": "ims_16_50",
+   "kind": "ieee",
+   "bands": [
+    24,
+    47
+   ],
+   "topics": [
+    "lna"
+   ],
+   "year": null,
+   "title": "A 16–50GHz Cryogenic LNA MMIC With 11.2K Average Noise Temperature for Radio Astronomy",
+   "authors": null,
+   "venue": "IEEE MTT-S International Microwave Symposium (IMS)",
+   "freq": "16–50 GHz",
+   "url": "https://ims-ieee.org/paper_abstract/1281",
+   "from_abstract": true,
+   "it": "LNA MMIC criogenico a quattro stadi in mHEMT da 50 nm che copre le bande K, Ka e Q. A 10 K fisici: temperatura di rumore 8–16.6 K (11.2 K media), guadagno 39.8–46.4 dB, adattamento migliore di −10 dB su più del 100% di banda relativa.",
+   "en": "Four-stage cryogenic MMIC LNA in 50 nm mHEMT covering K, Ka and Q bands. At 10 K physical: noise temperature 8–16.6 K (11.2 K average), gain 39.8–46.4 dB, match better than −10 dB over more than 100% relative bandwidth.",
+   "doi": null,
+   "isbn": null,
+   "issn": null,
+   "arxiv": null
+  },
+  {
+   "id": "jiang2025",
+   "kind": "ieee",
+   "bands": [
+    47
+   ],
+   "topics": [
+    "lna"
+   ],
+   "year": 2025,
+   "title": "A Q Band MMIC Low Noise Amplifier Design Using 100 nm Gate Length GaAs pHEMT Technology",
+   "authors": "L. Jiang, W. McGenn, E. M. Franks, B. Ellison, G. A. Fuller, D. George",
+   "venue": "55th European Microwave Conference (EuMC 2025), Utrecht, pp. 342–345",
+   "doi": "10.23919/EuMC65286.2025.11234999",
+   "isbn": "9782874870811",
+   "freq": "30–50 GHz",
+   "url": "https://research.manchester.ac.uk/en/publications/a-q-band-mmic-low-noise-amplifier-design-using-100-nm-gate-length/",
+   "from_abstract": true,
+   "it": "LNA MMIC a quattro stadi 30–50 GHz nel processo GaAs pHEMT WIN PP10-20 (disponibile in fonderia): 27 dB di guadagno medio, NF sotto 2 dB sull'80% della banda a temperatura ambiente, 110 mW; funziona anche a 77 K con 21 mW.",
+   "en": "Four-stage 30–50 GHz MMIC LNA in WIN's GaAs pHEMT PP10-20 foundry process: 27 dB average gain, NF below 2 dB over 80% of the band at room temperature, 110 mW; also works at 77 K with 21 mW.",
+   "issn": null,
+   "arxiv": null
+  },
+  {
+   "id": "samoska2012",
+   "kind": "ieee",
+   "bands": [
+    76
+   ],
+   "topics": [
+    "lna"
+   ],
+   "year": 2012,
+   "title": "W-Band cryogenic InP MMIC LNAs with noise below 30K",
+   "authors": "L. Samoska, M. Varonen, R. Reeves, K. Cleary, R. Gawande, P. Kangaslahti, T. Gaier, R. Lai, S. Sarkozy",
+   "venue": "2012 IEEE MTT-S International Microwave Symposium Digest, Montréal, pp. 1–3",
+   "doi": "10.1109/MWSYM.2012.6258356",
+   "isbn": "978-1-4673-1088-8",
+   "freq": "75–109 GHz",
+   "url": "https://resolver.caltech.edu/CaltechAUTHORS:20120807-105516128",
+   "from_abstract": true,
+   "it": "Due LNA MMIC W-band in InP HEMT da 35 nm (NGC). Il due stadi: 20 dB di guadagno raffreddato, 25 K minimi a 95 GHz, sotto 40 K da 75 a 105 GHz. Il tre stadi: 29 dB, sotto 30 K da 94 a 109 GHz.",
+   "en": "Two W-band MMIC LNAs in NGC 35 nm InP HEMT. Two-stage: 20 dB cryogenic gain, 25 K minimum at 95 GHz, below 40 K over 75–105 GHz. Three-stage: 29 dB, below 30 K over 94–109 GHz.",
+   "issn": null,
+   "arxiv": null
+  },
+  {
+   "id": "varonen2013",
+   "kind": "ieee",
+   "bands": [
+    76
+   ],
+   "topics": [
+    "lna"
+   ],
+   "year": 2013,
+   "title": "A 75–116-GHz LNA with 23-K noise temperature at 108 GHz",
+   "authors": "M. Varonen, R. Reeves, P. Kangaslahti, L. Samoska, A. Akgiray, K. Cleary, R. Gawande, A. Fung, T. Gaier, S. Weinreb, A. C. S. Readhead, C. Lawrence, S. Sarkozy, R. Lai",
+   "venue": "2013 IEEE MTT-S International Microwave Symposium Digest, Seattle, pp. 1–3",
+   "doi": "10.1109/MWSYM.2013.6697595",
+   "isbn": "978-1-4673-6176-7",
+   "freq": "75–116 GHz",
+   "url": "https://authors.library.caltech.edu/records/qrff0-rzc34",
+   "from_abstract": true,
+   "it": "LNA MMIC W-band a tre stadi in InP HEMT da 35 nm, misurato su wafer e in modulo WR-10: 22–27 dB di guadagno da 75 a 116 GHz; raffreddato a 27 K arriva a 23 K di temperatura di rumore a 108 GHz.",
+   "en": "Three-stage W-band MMIC LNA in 35 nm InP HEMT, measured on-wafer and in a WR-10 module: 22–27 dB gain over 75–116 GHz; cooled to 27 K it reaches 23 K noise temperature at 108 GHz.",
+   "issn": null,
+   "arxiv": null
+  },
+  {
+   "id": "yebes2021",
+   "kind": "academic",
+   "bands": [
+    47,
+    76
+   ],
+   "topics": [
+    "lna"
+   ],
+   "year": null,
+   "title": "Yebes 40 m radio telescope and the broad band NANOCOSMOS receivers at 7 mm and 3 mm for line surveys",
+   "authors": "F. Tercero, J. A. López-Pérez, J. D. Gallego et al.",
+   "venue": "arXiv preprint",
+   "arxiv": "2010.16224",
+   "freq": "31.5–50 / 72–90.5 GHz",
+   "url": "https://arxiv.org/abs/2010.16224",
+   "from_abstract": true,
+   "it": "Il radiotelescopio di Yebes da 40 m e i suoi ricevitori criogenici in banda Q (31.5–50 GHz) e W (72–90.5 GHz): LNA, conversione, backend e calibrazione, con le sensibilità misurate. Un buon esempio di catena di ricezione completa a 47 e 76 GHz.",
+   "en": "The Yebes 40 m radio telescope and its cryogenic Q-band (31.5–50 GHz) and W-band (72–90.5 GHz) receivers: LNAs, downconversion, backends and calibration, with measured sensitivities. A good example of a full receive chain at 47 and 76 GHz.",
+   "doi": null,
+   "isbn": null,
+   "issn": null
+  },
+  {
+   "id": "ims_dband",
+   "kind": "ieee",
+   "bands": [
+    122,
+    134
+   ],
+   "topics": [
+    "lna"
+   ],
+   "year": null,
+   "title": "Extended D-Band Low-Noise-Amplifier MMICs Based on a 50-nm Metamorphic HEMT Technology",
+   "authors": null,
+   "venue": "IEEE MTT-S International Microwave Symposium (IMS)",
+   "freq": "96–170 GHz",
+   "url": "https://ims-ieee.org/paper_abstract/554",
+   "from_abstract": true,
+   "it": "Due LNA MMIC D-band in mHEMT da 50 nm, con lo studio delle reti d'adattamento per il minimo rumore. LNA1: 27.7 dB di guadagno medio da 96 a 168 GHz, NF media 3.4 dB. LNA2 (ingresso a perdita più bassa): 25.4 dB da 98 a 170 GHz, NF media 3.2 dB da 107 a 170 GHz.",
+   "en": "Two D-band MMIC LNAs in 50 nm mHEMT, studying matching networks for lowest noise. LNA1: 27.7 dB average gain over 96–168 GHz, 3.4 dB average NF. LNA2 (lower-loss input match): 25.4 dB over 98–170 GHz, 3.2 dB average NF over 107–170 GHz.",
+   "doi": null,
+   "isbn": null,
+   "issn": null,
+   "arxiv": null
+  },
+  {
+   "id": "ims2018_40g",
+   "kind": "ieee",
+   "bands": [
+    47
+   ],
+   "topics": [
+    "pa"
+   ],
+   "year": 2018,
+   "title": "12W, 30% PAE, 40GHz Power Amplifier MMIC Using a Commercially Available GaN/Si Process",
+   "authors": null,
+   "venue": "IEEE MTT-S International Microwave Symposium (IMS 2018)",
+   "freq": "40 GHz",
+   "url": "https://2018.ims-ieee.org/paper_abstract/589",
+   "from_abstract": true,
+   "it": "PA MMIC a 40 GHz in un processo GaN-su-Si di fonderia commerciale: oltre 20 dB di guadagno, 14 W a 4.5 dB di compressione, 30% di PAE; l'obiettivo di 10 W raggiunto con 3.2 W/mm dissipati.",
+   "en": "A 40 GHz PA MMIC in a commercial GaN-on-Si foundry process: over 20 dB gain, 14 W at 4.5 dB compression, 30% PAE; the 10 W target reached at 3.2 W/mm dissipated.",
+   "doi": null,
+   "isbn": null,
+   "issn": null,
+   "arxiv": null
+  },
+  {
+   "id": "ramella2025",
+   "kind": "ieee",
+   "bands": [
+    47
+   ],
+   "topics": [
+    "pa"
+   ],
+   "year": 2025,
+   "title": "Development of a Space-Grade Ka-Band MMIC Power Amplifier in GaN/Si Technology for SAR Applications",
+   "authors": "C. Ramella, C. Florian, M. del R. Garcia, I. Davies, M. Pirola, P. Colantonio",
+   "venue": "IEEE Transactions on Microwave Theory and Techniques, vol. 73, no. 2, February 2025",
+   "doi": "10.1109/TMTT.2024.3443607",
+   "freq": "34–36 GHz",
+   "url": "https://cris.unibo.it/retrieve/ee3f7e2a-84ee-4542-82a4-b43fa2dbc9b6/Development_of_a_Space-Grade_Ka-Band_MMIC_Power_Amplifier_in_GaN_Si_Technology_for_SAR_Applications.pdf",
+   "from_abstract": true,
+   "it": "PA MMIC in GaN/Si da 100 nm (OMMIC, ora MACOM) progettato con i limiti termici spaziali (giunzione 160 °C): a 36 GHz 10, 8.4 e 6.6 W a 11.25, 10 e 9 V con circa 20% di PAE e 20 dB di guadagno, da −10 a +80 °C. Sotto i 47 GHz, ma utile per il progetto termico di un SSPA mm-wave.",
+   "en": "A 100 nm GaN/Si PA MMIC (OMMIC, now MACOM) designed under space thermal derating (160 °C junction): at 36 GHz 10, 8.4 and 6.6 W at 11.25, 10 and 9 V with about 20% PAE and 20 dB gain, from −10 to +80 °C. Below 47 GHz, but useful for the thermal design of a mm-wave SSPA.",
+   "isbn": null,
+   "issn": null,
+   "arxiv": null
+  },
+  {
+   "id": "ims2018_wband",
+   "kind": "ieee",
+   "bands": [
+    76
+   ],
+   "topics": [
+    "pa"
+   ],
+   "year": 2018,
+   "title": "First Full W-Band GaN Power Amplifier MMICs with Novel Broadband Radial Stubs and 50GHz of Bandwidth",
+   "authors": null,
+   "venue": "IEEE MTT-S International Microwave Symposium (IMS 2018)",
+   "freq": "75–110 GHz",
+   "url": "https://2018.ims-ieee.org/paper_abstract/402",
+   "from_abstract": true,
+   "it": "I primi PA MMIC GaN che coprono tutta la banda W: più di 8 dB (3 stadi) e 11 dB (4 stadi) di guadagno su 50 GHz di banda, 26.2 e 26.6 dBm medi in uscita, PAE 6.5% e 5.2%. Presenta anche uno stub radiale a banda larga.",
+   "en": "The first GaN PA MMICs covering the full W-band: over 8 dB (3-stage) and 11 dB (4-stage) gain across 50 GHz, 26.2 and 26.6 dBm average output, 6.5% and 5.2% PAE. Also introduces a broadband radial stub.",
+   "doi": null,
+   "isbn": null,
+   "issn": null,
+   "arxiv": null
+  },
+  {
+   "id": "sonnenberg2023",
+   "kind": "ieee",
+   "bands": [
+    76
+   ],
+   "topics": [
+    "pa",
+    "lna"
+   ],
+   "year": 2023,
+   "title": "V- and W-Band Millimeter-Wave GaN MMICs",
+   "authors": "T. Sonnenberg, A. Romano, S. Verploegh, M. Pinto, Z. Popović",
+   "venue": "IEEE Journal of Microwaves, vol. 3, no. 1, pp. 453–465",
+   "doi": "10.1109/JMW.2022.3221281",
+   "freq": "> 60 GHz (75–110 GHz results)",
+   "url": "https://doaj.org/article/74dd58a40b534ad590939152bf9afa93",
+   "from_abstract": true,
+   "it": "Rassegna dei MMIC GaN pubblicati sopra i 60 GHz (PA, LNA, commutatori, sfasatori, moltiplicatori, oscillatori), poi metodi di progetto e risultati in banda W con GaN-su-SiC da 40 nm: PA 75–110 GHz, commutatori e sfasatori.",
+   "en": "Review of published GaN MMICs above 60 GHz (PAs, LNAs, switches, phase shifters, multipliers, oscillators), then design methods and W-band results in 40 nm GaN-on-SiC: 75–110 GHz PAs, switches and phase shifters.",
+   "isbn": null,
+   "issn": null,
+   "arxiv": null
+  },
+  {
+   "id": "ok2aq_lna10",
+   "kind": "amateur",
+   "bands": [
+    10
+   ],
+   "topics": [
+    "lna"
+   ],
+   "year": 2014,
+   "title": "Nízkošumové zesilovače pro 10 GHz a jejich měření",
+   "authors": "M. Kasal, OK2AQ",
+   "venue": "EME & MW seminar, Tři Studně, 11–13 April 2014 (slides, Czech)",
+   "freq": "10.368 GHz",
+   "url": "https://www.radio.feec.vutbr.cz/esl/files/EME/Doc/LNA%2010GHz.pdf",
+   "from_abstract": false,
+   "it": "LNA per 10 GHz e come misurarli: scelta del transistor, modello di un LNA a due stadi, accoppiamento in guida e layout del circuito stampato, misura della NF, simulazioni HFSS a 10.368 GHz e bilancio di rumore EME per parabole da 4.5 e 1.8 m.",
+   "en": "LNAs for 10 GHz and how to measure them: device choice, a two-stage LNA model, waveguide coupling and PCB layout, NF measurement, HFSS simulations at 10.368 GHz and an EME noise budget for 4.5 m and 1.8 m dishes.",
+   "doi": null,
+   "isbn": null,
+   "issn": null,
+   "arxiv": null
+  },
+  {
+   "id": "wb5lua_atf36077",
+   "kind": "amateur",
+   "bands": [
+    10
+   ],
+   "topics": [
+    "lna"
+   ],
+   "year": 1997,
+   "title": "Low Noise Amplifiers for 2304, 3456, 5760, and 10368 MHz using the ATF-36077 PHEMT",
+   "authors": "A. Ward, WB5LUA",
+   "venue": "qsl.net/w9sz",
+   "freq": "2.3–10.368 GHz",
+   "url": "https://www.qsl.net/w/w9sz/files/PDFs/Mw97lna1.pdf",
+   "from_abstract": false,
+   "it": "LNA a uno stadio per 2.3, 3.4 e 5.7 GHz e a due stadi per 10.368 GHz con il pHEMT ATF-36077 su laminato εr 2.2: polarizzazione, valori dei componenti, NF e guadagno misurati, e consigli sul contenitore (setti in ottone e assorbente contro i modi in guida).",
+   "en": "Single-stage LNAs for 2.3, 3.4 and 5.7 GHz and a two-stage LNA for 10.368 GHz with the ATF-36077 pHEMT on εr 2.2 board: bias, component values, measured NF and gain, and enclosure advice (brass dividers and absorber against waveguide modes).",
+   "doi": null,
+   "isbn": null,
+   "issn": null,
+   "arxiv": null
+  },
+  {
+   "id": "ka1gt_10rx",
+   "kind": "amateur",
+   "bands": [
+    10
+   ],
+   "topics": [
+    "lna",
+    "eme"
+   ],
+   "year": 2020,
+   "title": "Low cost 10GHz EME Rx System",
+   "authors": "B. Atkins, KA1GT",
+   "venue": "bobatkins.com",
+   "freq": "10.368 GHz",
+   "url": "https://bobatkins.com/radio/10Ghz_EME_rx.html",
+   "from_abstract": false,
+   "it": "Ricevitore EME a 10 GHz economico da un LNB modificato, in tre passi di complessità crescente, con riferimento esterno stabile contro la deriva; NF dell'LNB, scelta della IF e parabola da 90 cm puntata entro circa 0.5°.",
+   "en": "A low-cost 10 GHz EME receiver from a modified LNBF, in three steps of growing complexity, with an external stable reference against drift; LNBF noise figure, IF choice and a 90 cm dish pointed within about 0.5°.",
+   "doi": null,
+   "isbn": null,
+   "issn": null,
+   "arxiv": null
+  },
+  {
+   "id": "ok2aq_sspa10",
+   "kind": "amateur",
+   "bands": [
+    10
+   ],
+   "topics": [
+    "pa"
+   ],
+   "year": 2017,
+   "title": "50 W SSPA 10 GHz",
+   "authors": "M. Kasal, OK2AQ",
+   "venue": "EME & MW seminar, Tři Studně, 24–26 March 2017 (slides, English)",
+   "freq": "10.368 GHz",
+   "url": "https://www.radio.feec.vutbr.cz/esl/files/EME/Doc/50%20W%20SSPA%2010%20GHz_en.pdf",
+   "from_abstract": false,
+   "it": "SSPA da 50 W per l'EME a 10 GHz con il MMIC TGA2312FL: costruzione dello stadio finale e del pilota, alimentazione e controllo, calcolo termico, potenza, guadagno ed efficienza misurati, e costi.",
+   "en": "A 50 W SSPA for 10 GHz EME with the TGA2312FL MMIC: final and driver stage construction, supply and control, thermal design, measured power, gain and efficiency, and costs.",
+   "doi": null,
+   "isbn": null,
+   "issn": null,
+   "arxiv": null
+  },
+  {
+   "id": "w5lua_24eme_1",
+   "kind": "amateur",
+   "bands": [
+    10,
+    24
+   ],
+   "topics": [
+    "eme"
+   ],
+   "year": 2002,
+   "title": "The Journey to EME on 24 GHz, Part 1",
+   "authors": "A. Ward, W5LUA; B. Malowanchuk, VE4MA",
+   "venue": "QST, October 2002, pp. 28–32 (ARRL)",
+   "freq": "0.9–24 GHz",
+   "url": "https://www.arrl.org/files/file/Technology/tis/info/pdf/0210028.pdf",
+   "from_abstract": false,
+   "it": "Prima parte del racconto del primo QSO EME a 24 GHz: storia dell'EME e attività banda per banda fino ai 3 cm, dove trovare gli apparati e le difficoltà tecniche dell'EME in microonde.",
+   "en": "Part 1 of the story of the first 24 GHz EME QSO: EME history and band-by-band activity up to 3 cm, sourcing equipment and the technical challenges of microwave EME.",
+   "doi": null,
+   "isbn": null,
+   "issn": null,
+   "arxiv": null
+  },
+  {
+   "id": "w5lua_24eme_2",
+   "kind": "amateur",
+   "bands": [
+    24
+   ],
+   "topics": [
+    "eme",
+    "lna",
+    "pa"
+   ],
+   "year": 2002,
+   "title": "The Journey to EME on 24 GHz, Part 2",
+   "authors": "A. Ward, W5LUA; B. Malowanchuk, VE4MA",
+   "venue": "QST, November 2002, pp. 43–47 (ARRL)",
+   "freq": "24 GHz",
+   "url": "https://www.arrl.org/files/file/Technology/tis/info/pdf/0211043.pdf",
+   "from_abstract": false,
+   "it": "Parabola, illuminatore, transverter, LNA e TWT ad alta potenza di VE4MA e W5LUA e il primo QSO EME a 24 GHz del 18 agosto 2001; prime prove d'eco, spread del segnale e come stagione ed elevazione cambiano il rumore della Luna.",
+   "en": "Dish, feed, transverter, LNA and high-power TWT at VE4MA and W5LUA and the first 24 GHz EME QSO on 18 August 2001; early echo tests, signal spreading and how season and elevation change Moon noise.",
+   "doi": null,
+   "isbn": null,
+   "issn": null,
+   "arxiv": null
+  },
+  {
+   "id": "k2dh_24",
+   "kind": "amateur",
+   "bands": [
+    24
+   ],
+   "topics": [
+    "lna",
+    "pa"
+   ],
+   "year": null,
+   "title": "Getting on 24GHz – How I did it (and how you can, too!)",
+   "authors": "D. Hallidy, K2DH",
+   "venue": "qsl.net/k2ehf",
+   "freq": "24.048 GHz",
+   "url": "https://www.qsl.net/k2ehf/24G/GETTING%20ON%2024GHz%20-%20K2DH.pdf",
+   "from_abstract": false,
+   "it": "Come si mette insieme una stazione a 24 GHz con transverter, LNA, pilota e PA MMIC Kuhne (DB6NT), commutatore in guida e parabola da 33 cm: filtri dell'OL e d'immagine, scelta del relè, guide d'onda e risultati.",
+   "en": "Putting together a 24 GHz station from Kuhne (DB6NT) transverter, LNA, driver and MMIC PA, a waveguide switch and a 33 cm dish: LO and image filtering, relay choice, waveguide feedlines and results.",
+   "doi": null,
+   "isbn": null,
+   "issn": null,
+   "arxiv": null
+  },
+  {
+   "id": "dl7yc_47",
+   "kind": "amateur",
+   "bands": [
+    47
+   ],
+   "topics": [
+    "eme",
+    "lna",
+    "pa"
+   ],
+   "year": 2020,
+   "title": "47 GHz EME – „facts and findings“ [2020]",
+   "authors": "DL7YC, DC7KY (transl. OK1TEH)",
+   "venue": "42nd Microwave Conference, Dorsten, February 2020 (ok2kkw.com)",
+   "freq": "47.088 GHz",
+   "url": "https://ok2kkw.com/47g/47g_dl7yc2020eng.htm",
+   "from_abstract": false,
+   "it": "Lo stato dell'EME a 47 GHz: strumenti di misura, precisione della superficie della parabola (Ruze), inseguimento, illuminatori, commutatori in guida WR-22/WR-19, LNA e PA (TGA4046, CGY2651UH, APN318), stabilità degli oscillatori per i modi WSJT e potenza necessaria.",
+   "en": "The state of 47 GHz EME: test equipment, dish surface accuracy (Ruze), tracking, feeds, WR-22/WR-19 waveguide switches, LNAs and PAs (TGA4046, CGY2651UH, APN318), oscillator stability for WSJT modes and the power needed.",
+   "doi": null,
+   "isbn": null,
+   "issn": null,
+   "arxiv": null
+  },
+  {
+   "id": "arrl_47eme2020",
+   "kind": "amateur",
+   "bands": [
+    47
+   ],
+   "topics": [
+    "eme"
+   ],
+   "year": 2020,
+   "title": "Successful 47 GHz Amateur Radio Moonbounce Test Reported",
+   "authors": null,
+   "venue": "ARRL News, 12 February 2020",
+   "freq": "47 GHz",
+   "url": "https://www.arrl.org/news/successful-47-ghz-amateur-radio-moonbounce-test-reported",
+   "from_abstract": false,
+   "it": "JA1WQF ha decodificato via Luna il segnale a 47 GHz di W5LUA (prove in una sola direzione, febbraio 2020), con altre prove previste con DL7YC; il primo QSO EME a 47 GHz risale all'inizio del 2005.",
+   "en": "JA1WQF decoded W5LUA's 47 GHz signal via the Moon (one-way tests, February 2020), with more tests planned with DL7YC; the first 47 GHz EME QSO dates from early 2005.",
+   "doi": null,
+   "isbn": null,
+   "issn": null,
+   "arxiv": null
+  },
+  {
+   "id": "wa1zms_47",
+   "kind": "amateur",
+   "bands": [
+    47
+   ],
+   "topics": [
+    "eme"
+   ],
+   "year": 1998,
+   "title": "A New First for 47GHz – VUCC #1 and 114km N.A. Distance Record",
+   "authors": "B. Justin, WA1ZMS; D. Sharp, K2AD",
+   "venue": "mgef.org",
+   "freq": "47 GHz",
+   "url": "https://mgef.org/47ghz.html",
+   "from_abstract": false,
+   "it": "Collegamento terrestre a 47 GHz del 5 aprile 1998 su circa 107 km (record nordamericano) e primo VUCC: stazioni autocostruite con parabole da 30–60 cm e l'effetto dell'assorbimento di ossigeno e vapore sul percorso.",
+   "en": "A terrestrial 47 GHz contact on 5 April 1998 over about 107 km (North American record) and the first VUCC: home-built stations with 1–2 ft dishes and the effect of oxygen and water absorption on the path.",
+   "doi": null,
+   "isbn": null,
+   "issn": null,
+   "arxiv": null
+  },
+  {
+   "id": "arrl_10record2017",
+   "kind": "amateur",
+   "bands": [
+    10
+   ],
+   "topics": [
+    "eme"
+   ],
+   "year": 2017,
+   "title": "New 10-GHz Earth-Moon-Earth World Record Set",
+   "authors": "R. Moncur, VK7MO; J. Malone, WA3LBI",
+   "venue": "ARRL News, 15 September 2017",
+   "freq": "10 GHz",
+   "url": "https://www.arrl.org/news/new-10-ghz-earth-moon-earth-world-record-set",
+   "from_abstract": false,
+   "it": "Record mondiale EME a 10 GHz: VK7MO e WA3LBI, 18 949 km il 9 settembre 2017 in QRA64D con stazioni portatili; perdite di polarizzazione e depolarizzazione e scelta della finestra lunare.",
+   "en": "10 GHz EME world record: VK7MO and WA3LBI, 18,949 km on 9 September 2017 in QRA64D with portable stations; polarization and depolarization losses and the choice of Moon window.",
+   "doi": null,
+   "isbn": null,
+   "issn": null,
+   "arxiv": null
+  },
+  {
+   "id": "w6yx_2019",
+   "kind": "amateur",
+   "bands": [
+    10
+   ],
+   "topics": [
+    "eme"
+   ],
+   "year": 2020,
+   "title": "W6YX 2018 & 2019 Moon Bounce Adventures",
+   "authors": "Team W6YX (Stanford)",
+   "venue": "W6YX News, 13 January 2020",
+   "freq": "0.144–10.368 GHz",
+   "url": "https://w6yx.stanford.edu/news/37-2018-2019-moon-bounce-adventures.html",
+   "from_abstract": false,
+   "it": "I contest EME ARRL 2018 e 2019 di W6YX a 10 GHz, 1.2 GHz e 144 MHz: misura del diagramma della parabola a 10 GHz, danni all'illuminatore e ai cavi, guasti ai motori di elevazione e azimut.",
+   "en": "W6YX's 2018 and 2019 ARRL EME contests on 10 GHz, 1.2 GHz and 144 MHz: 10 GHz dish pattern measurements, feed and cable damage, elevation and azimuth drive failures.",
+   "doi": null,
+   "isbn": null,
+   "issn": null,
+   "arxiv": null
+  },
+  {
+   "id": "k1jt_libration2010",
+   "kind": "amateur",
+   "bands": [
+    10
+   ],
+   "topics": [
+    "eme"
+   ],
+   "year": 2010,
+   "title": "Frequency-Dependent Characteristics of the EME Path",
+   "authors": "J. Taylor, K1JT",
+   "venue": "14th International EME Conference, 2010 (also at dxmaps.com/emelibration.html)",
+   "freq": "0.144–10.368 GHz",
+   "url": "https://wsjt.sourceforge.io/EME2010_K1JT.pdf",
+   "from_abstract": false,
+   "it": "I risultati dei radar lunari professionali utili ai radioamatori, soprattutto la librazione: misure amatoriali che mostrano come spread Doppler e fading da multipercorso si possano prevedere per ogni ora, frequenza e luogo, con lo spread mediano banda per banda.",
+   "en": "The professional lunar-radar results that matter to amateurs, above all libration: amateur measurements showing that Doppler spread and multipath fading can be predicted for any time, frequency and place, with median spread band by band.",
+   "doi": null,
+   "isbn": null,
+   "issn": null,
+   "arxiv": null
+  },
+  {
+   "id": "q65_quickstart",
+   "kind": "amateur",
+   "bands": [
+    10,
+    24,
+    47,
+    76,
+    122,
+    134
+   ],
+   "topics": [
+    "eme"
+   ],
+   "year": 2021,
+   "title": "Quick-Start Guide to Q65",
+   "authors": "J. Taylor, K1JT; B. Somerville, G4WJS; S. Franke, K9AN; N. Palermo, IV3NWV",
+   "venue": "WSJT-X 2.4.0 documentation",
+   "freq": "0.05–24 GHz",
+   "url": "https://wsjt.sourceforge.io/Q65_Quick_Start.pdf",
+   "from_abstract": false,
+   "it": "Guida rapida al Q65, il modo FSK a 65 toni di WSJT-X per segnali deboli e fading veloce, EME compreso: sottomodi e loro sensibilità, sottomodo consigliato per ogni uso e un esercizio passo passo con file d'esempio.",
+   "en": "Quick-start guide to Q65, WSJT-X's 65-tone FSK mode for weak signals and fast fading, EME included: submodes and their sensitivity, the recommended submode for each use and a step-by-step tutorial with sample files.",
+   "doi": null,
+   "isbn": null,
+   "issn": null,
+   "arxiv": null
+  },
+  {
+   "id": "oe2igl_triband",
+   "kind": "amateur",
+   "bands": [
+    122,
+    134
+   ],
+   "topics": [
+    "lna",
+    "pa"
+   ],
+   "year": null,
+   "title": "241.920 & (134.928 & 122.250) GHz triband transverter",
+   "authors": "Gerald, OE2IGL",
+   "venue": "wettersat.bplaced.net",
+   "freq": "122.25, 134.928, 241.92 GHz",
+   "url": "https://wettersat.bplaced.net/241ghz.html",
+   "from_abstract": false,
+   "it": "Transverter a tre bande 122/134/241 GHz su progetto DB6NT con sintetizzatore ADF5355 e mixer DB6NT: parabole e illuminatori con le perdite di Ruze, riferimento GPS e QSO di prova del novembre 2019.",
+   "en": "A 122/134/241 GHz triband transverter on a DB6NT design with ADF5355 synthesizer and DB6NT mixer: dishes and feeds with Ruze losses, GPS reference and test QSOs in November 2019.",
+   "doi": null,
+   "isbn": null,
+   "issn": null,
+   "arxiv": null
+  },
+  {
+   "id": "hbk2010_ch30",
+   "kind": "book",
+   "bands": [
+    10,
+    24
+   ],
+   "topics": [
+    "eme",
+    "book"
+   ],
+   "year": null,
+   "title": "Space Communications (Chapter 30) – EME section",
+   "authors": "S. Ford, WB8IMY (satellites); J. Taylor, K1JT (EME)",
+   "venue": "Chapter 30 (file Hbk_2010_Ch30_EME.pdf on wsjt.sourceforge.io)",
+   "freq": "50 MHz–24 GHz",
+   "url": "https://wsjt.sourceforge.io/Hbk_2010_Ch30_EME.pdf",
+   "from_abstract": false,
+   "it": "Capitolo sulle comunicazioni spaziali; la parte EME di K1JT spiega attenuazione del percorso, Doppler e fading da librazione, temperatura di rumore del sistema e antenne e potenze necessarie banda per banda.",
+   "en": "Chapter on space communications; K1JT's EME section explains path loss, Doppler and libration fading, system noise temperature and the antennas and power needed band by band.",
+   "doi": null,
+   "isbn": null,
+   "issn": null,
+   "arxiv": null
+  },
+  {
+   "id": "imh2",
+   "kind": "book",
+   "bands": [
+    10,
+    24,
+    47,
+    76,
+    122,
+    134
+   ],
+   "topics": [
+    "book"
+   ],
+   "year": null,
+   "title": "International Microwave Handbook – 2nd Edition",
+   "authors": "A. Barter, G8ATD (ed.)",
+   "venue": "RSGB / ARRL, 544 pp.",
+   "isbn": "978-1-9050-8644-3",
+   "freq": "1.3–24+ GHz",
+   "url": "https://nrrl.no/nettbutikk/produkt/international-microwave-handbook-2nd-edition/",
+   "from_abstract": false,
+   "it": "Il manuale di riferimento delle bande amatoriali in microonde, erede del Microwave Handbook RSGB in tre volumi: tecniche operative, analisi di sistema e propagazione, antenne, linee e componenti, semiconduttori e tubi, costruzione e strumenti, con progetti da RadCom, QST e QEX.",
+   "en": "The reference handbook for the amateur microwave bands, successor of the three-volume RSGB Microwave Handbook: operating, system analysis and propagation, antennas, lines and components, semiconductors and valves, construction and test gear, with designs from RadCom, QST and QEX.",
+   "doi": null,
+   "issn": null,
+   "arxiv": null
+  },
+  {
+   "id": "arrl_uhfmw",
+   "kind": "book",
+   "bands": [
+    10,
+    24
+   ],
+   "topics": [
+    "book"
+   ],
+   "year": 1990,
+   "title": "The ARRL UHF/Microwave Experimenter's Manual",
+   "authors": "ARRL",
+   "venue": "American Radio Relay League",
+   "isbn": "9780872593121",
+   "freq": "UHF / microwave",
+   "url": "https://test.blackwells.co.uk/bookshop/product/The-ARRL-UHFMicrowave-Experimenters-Manual-by-American-Radio-Relay-League/9780872593121",
+   "from_abstract": false,
+   "it": "Manuale ARRL di sperimentazione UHF / microwave: antenne, componenti e progetto (scheda del libraio senza descrizione: ne riportiamo solo i dati bibliografici).",
+   "en": "ARRL experimenter's manual for UHF and microwaves: antennas, components and design (the bookseller page has no description: only the bibliographic data is given).",
+   "doi": null,
+   "issn": null,
+   "arxiv": null
+  }
+ ]
+}
