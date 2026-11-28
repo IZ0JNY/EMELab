@@ -2882,4 +2882,7 @@ ENTRIES = [
     ('WSJT-X sulla IF', 'WSJT-X on the IF'),
     ('WSJT-X spento', 'WSJT-X off'),
     ('configurazione in uso', 'setup in use'),
+    ('🔕 Avvisi in pausa', '🔕 Alerts paused'),
+    ('pop-up e allarmi attivi', 'pop-ups and alarms on'),
+    ('pop-up e allarmi partono solo con la sessione EME', 'pop-ups and alarms start only with the EME session'),
 ]

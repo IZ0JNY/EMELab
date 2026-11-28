@@ -3845,9 +3845,19 @@ def _active_banner(D):
     s = active.setup(D)
     col = logbook.BAND_COLORS.get(active.band(D), "#888")
     with st.container(border=True):
-        c = st.columns([2, 3])
+        c = st.columns([2, 2.2, 1.3])
         with c[0]:
             active.selector(D, st, "as_wizard", big=True)
+        with c[2]:                       # Ivan: start the EME session (pop-ups and alarms) from here too
+            from emelab import session
+            t = session.started(openems_local.load_settings())
+            st.markdown("### " + (i18n.tr("🟢 Sessione EME in corso") if t is not None else i18n.tr("🔕 Avvisi in pausa")))
+            if t is not None:
+                st.caption(i18n.tr("dalle") + f" {t:%H:%M} UTC ({session.elapsed(t)}) · " +
+                           i18n.tr("pop-up e allarmi attivi"))
+            else:
+                st.caption("pop-up e allarmi partono solo con la sessione EME")
+            session.button(st, "ses_wz", full_width=True)
         with c[1]:
             if s:
                 st.markdown(f"<div style='font-size:2.6em;font-weight:700;line-height:1.1;color:{col}'>"
