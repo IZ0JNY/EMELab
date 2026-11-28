@@ -160,8 +160,12 @@ def _plot(hz, track, manual, title, dx_hz=None, height=560, peaks=None, sun_trac
                              hovertemplate="AZ %{x:.0f}° · EL %{y:.1f}° · %{customdata[0]:.1f} km · "
                                            "%{customdata[1]:.0f} m<extra></extra>"))
     if manual:
-        a = list(range(0, 361))
-        fig.add_trace(go.Scatter(x=a, y=[min(wizard.el_min(manual, x), 45) for x in a], mode="lines",
+        a = [x / 2 for x in range(0, 721)]
+        lim = [min(wizard.el_min(manual, x), 90.0) for x in a]
+        fig.add_trace(go.Scatter(x=a, y=lim, mode="lines", line=dict(width=0, shape="hv"), fill="tozeroy",
+                                 fillcolor="rgba(90,90,110,0.16)", hoverinfo="skip",
+                                 name=i18n.tr("Fuori dal tuo orizzonte libero (Assistente)")))
+        fig.add_trace(go.Scatter(x=a, y=[min(v, 45) for v in lim], mode="lines",
                                  line=dict(color="#555", dash="dash", width=1.5),
                                  name=i18n.tr("Orizzonte libero salvato")))
     _draw_track(fig, track, "m", i18n.tr("Luna, prossime 24 ore"), "#9e9e9e", "#757575", "🌙", "#f5f0d0", i18n.tr("Luna adesso"))
@@ -184,7 +188,7 @@ def _plot(hz, track, manual, title, dx_hz=None, height=560, peaks=None, sun_trac
                                  ticktext=[f"{a}°" for a in range(0, 361, 15)], title="Azimut (°)",
                                  showgrid=True, gridcolor="rgba(0,0,0,0.12)", tickfont=dict(size=10)),
                       yaxis=dict(range=[min(0.0, min(hz["el"]) - 1), min(ymax, 90)], title="Elevazione (°)"),
-                      legend=dict(orientation="h", y=-0.12))
+                      legend=dict(orientation="h", y=-0.17))
     return i18n.translate_plotly(fig)
 
 
