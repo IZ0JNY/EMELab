@@ -15,9 +15,13 @@ from pathlib import Path
 from . import analysis
 
 PATH = Path(__file__).parent / "data" / "lna_market.json"
+OLD_DAYS = 21                       # after this the survey is shown as old (the research runs every week)
+BASELINE = "2026-11-26"             # first survey: its parts are not «new»
+RAW_URL = "https://raw.githubusercontent.com/IZ0JNY/EMELab/main/emelab/data/lna_market.json"
+REFRESH_H = 12                      # the newest survey is downloaded from GitHub at most every 12 hours
 IT_PATH = Path(__file__).parent / "data" / "lna_market_it.json"   # Italian of the English texts of the survey
+RAW_IT_URL = RAW_URL.replace("lna_market.json", "lna_market_it.json")
 TEXT_FIELDS = ("note", "format", "status_detail", "tech")          # texts of a part shown to the user
-OLD_DAYS = 120                      # after this the survey is shown as old
 
 # design ideas per band (keys as stations.band_label of the band)
 IDEAS = {
@@ -45,13 +49,139 @@ IDEAS = {
 }
 
 
-def load(path: Path | None = None, lang: str | None = None) -> dict:
-    """The survey, with its texts in the interface language (see localize)."""
+def _read(path: Path) -> dict | None:
     try:
-        sv = json.loads((path or PATH).read_text(encoding="utf-8"))
+        d = json.loads(path.read_text(encoding="utf-8"))
+        return d if isinstance(d, dict) and d.get("date") and isinstance(d.get("parts"), list) else None
     except Exception:
-        return {"date": None, "makers": [], "parts": []}
-    return localize(sv, lang)
+        return None
+
+
+def cache_path() -> Path:
+    from .settings import config_dir
+    return config_dir() / "lna_market.json"
+
+
+def load(path: Path | None = None, lang: str | None = None) -> dict:
+    """The survey: the one shipped with EMELab or, if newer, the one downloaded from GitHub (see refresh), with its
+    texts in the interface language (see localize)."""
+    if path is not None:
+        return localize(_read(path) or {"date": None, "makers": [], "parts": [], "pa_parts": []}, lang)
+    best = _read(PATH)
+    try:
+        dl = _read(cache_path())
+    except Exception:
+        dl = None
+    if dl and (not best or str(dl["date"]) > str(best["date"])):
+        best = dl
+    return localize(best or {"date": None, "makers": [], "parts": [], "pa_parts": []}, lang)
+
+
+def refresh(timeout: float = 8.0, force: bool = False) -> bool:
+    """Downloads the newest survey from the main branch on GitHub (the weekly research lands there), so the new
+    products show without waiting for a new EMELab version. At most every REFRESH_H hours; silent on any error;
+    off with EMELAB_NO_UPDATE_CHECK=1. True when a newer survey was saved."""
+    import os
+    import time
+    from . import settings
+    if os.environ.get("EMELAB_NO_UPDATE_CHECK"):
+        return False
+    st = settings.load_settings()
+    if not force and time.time() - float(st.get("market_checked_ts") or 0) < REFRESH_H * 3600:
+        return False
+    settings.save_settings(market_checked_ts=time.time())
+    data = _get_json(RAW_URL, timeout)
+    if not (isinstance(data, dict) and data.get("date") and isinstance(data.get("parts"), list)):
+        return False
+    if str(data["date"]) <= str(load().get("date") or ""):
+        return False
+    it = _get_json(RAW_IT_URL, timeout)                # Italian of the new English texts
+    if isinstance(it, dict):
+        _cache_it().write_text(json.dumps(it, ensure_ascii=False, indent=1), encoding="utf-8")
+    cache_path().write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+    global _IT
+    _IT = None
+    return True
+
+
+def _get_json(url: str, timeout: float):
+    import urllib.request
+    from . import updates
+    req = urllib.request.Request(url, headers={"User-Agent": "EMELab-market-survey"})
+    for _, ctx in updates._contexts():
+        try:
+            with urllib.request.urlopen(req, timeout=timeout, context=ctx) as r:
+                return json.loads(r.read().decode("utf-8"))
+        except Exception:
+            continue
+    try:
+        return updates._powershell_json(url, timeout)
+    except Exception:
+        return None
+
+
+def refresh_in_background():
+    """refresh() in a thread, once per EMELab start: the app never waits for GitHub."""
+    import threading
+    global _started
+    if _started:
+        return
+    _started = True
+    threading.Thread(target=lambda: _safe(refresh), daemon=True, name="emelab-market-refresh").start()
+
+
+_started = False
+
+
+def _safe(fn):
+    try:
+        fn()
+    except Exception:
+        pass
+
+
+def link(p: dict) -> str:
+    """The datasheet of a part (its product page when the research found no direct datasheet)."""
+    return p.get("datasheet") or p.get("source") or ""
+
+
+def price(p: dict) -> str:
+    """price as found by the research: «€ 85 (1 pz, Mouser, 2026-11-28)»; empty when not read on a page"""
+    v = p.get("price")
+    if v is None:
+        return ""
+    cur = {"EUR": "€", "USD": "$", "GBP": "£", "CNY": "¥"}.get(str(p.get("price_currency") or "").upper(),
+                                                              p.get("price_currency") or "")
+    det = ", ".join(str(x) for x in (f"{p.get('price_qty') or 1} pz", p.get("price_seller"), p.get("price_date")) if x)
+    num = f"{v:,.0f}" if float(v) == int(v) else f"{v:,.2f}"
+    return f"{cur} {num.replace(',', ' ')} ({det})"
+
+
+def is_new(p: dict, seen: str | None) -> bool:
+    """A part is new when the research first found it after the user last looked (or after the first survey)."""
+    fs = p.get("first_seen")
+    return bool(fs) and str(fs) > str(seen or BASELINE)
+
+
+def seen_date() -> str:
+    from . import settings
+    return settings.load_settings().get("market_seen") or BASELINE
+
+
+def mark_seen(survey: dict | None = None):
+    from . import settings
+    sv = survey or load()
+    days = [str(p.get("first_seen")) for p in sv.get("parts", []) + sv.get("pa_parts", []) if p.get("first_seen")]
+    settings.save_settings(market_seen=max(days + [str(sv.get("date") or BASELINE)]))
+
+
+def new_parts(survey: dict, seen: str | None = None) -> list[dict]:
+    """New parts since `seen`, newest first, each with kind 'LNA' or 'SSPA'."""
+    seen = seen or BASELINE
+    out = [dict(p, kind="LNA") for p in survey.get("parts", []) if is_new(p, seen)] + \
+          [dict(p, kind="SSPA") for p in survey.get("pa_parts", []) if is_new(p, seen)]
+    out.sort(key=lambda p: (str(p.get("first_seen")), p["kind"], p["part"]), reverse=True)
+    return out
 
 
 _IT: dict | None = None
@@ -61,11 +191,20 @@ def it_texts() -> dict:
     """English text of the survey → Italian (data/lna_market_it.json). A new research run adds its new texts here."""
     global _IT
     if _IT is None:
-        try:
-            _IT = json.loads(IT_PATH.read_text(encoding="utf-8"))
-        except Exception:
-            _IT = {}
+        _IT = {}
+        for f in (IT_PATH, _cache_it()):          # the downloaded survey brings the Italian of its new texts
+            try:
+                _IT.update(json.loads(f.read_text(encoding="utf-8")))
+            except Exception:
+                pass
     return _IT
+
+
+def _cache_it() -> Path:
+    try:
+        return cache_path().with_name("lna_market_it.json")
+    except Exception:
+        return Path("/nonexistent")
 
 
 def survey_texts(sv: dict) -> set[str]:

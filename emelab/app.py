@@ -9,7 +9,7 @@ import os
 import streamlit as _st
 
 import emelab
-from emelab import coach, i18n, nav, tab_order, ui, ui_camera, ui_chain, ui_gpsdo, ui_live, ui_horizon, ui_moon, ui_mycat, ui_nanoham, ui_q65lab, ui_radio, ui_skydome, ui_wsjtx_panel
+from emelab import coach, i18n, nav, tab_order, ui, ui_camera, ui_chain, ui_gpsdo, ui_live, ui_lna_market, ui_horizon, ui_moon, ui_mycat, ui_nanoham, ui_q65lab, ui_radio, ui_skydome, ui_wsjtx_panel
 from emelab import settings as openems_local
 from emelab import charts, dismiss, session, stallwatch, wsqueue
 
@@ -94,6 +94,7 @@ def _show_counters():
 _show_counters()
 with st.sidebar:
     session.sidebar(st, ui._wsjtx_service())  # Ivan: pop-ups only during «▶ Inizia sessione EME»; else one quiet line
+    ui_lna_market.sidebar_notice()                   # 🆕 new LNA/SSPA of the weekly market research (downloaded in background)
     st.divider()
     st.caption(f"Versione {emelab.__version__} · © Ivan De Cesaris IZ0JNY")
     st.selectbox("Lingua / Language", list(i18n.LANGS), key="lang", format_func=lambda k: i18n.LANGS[k],
@@ -126,7 +127,7 @@ TABS = [  # key, label, function — "wizard" and "station" are always shown
     ("planner", "🗓️ Pianificatore", ui._planner_tab), ("log", "📡 Log QSO", ui._logbook_tab), ("wsjtx", "📻 WSJT-X", ui._wsjtx_tab), ("radio", "📟 Radio", ui_radio.tab), ("q65lab", "🧪 Q65 Lab", ui_q65lab.tab), ("gpsdo", "🛰️ GPSDO", ui_gpsdo.tab), ("nanoham", ":material/developer_board: nanoHam", ui_nanoham.tab), ("stations", "👥 Stazioni EME", ui._stations_tab),
     ("new", "➕ Nuova misura", ui._new), ("diary", "📒 Diario misure", ui._log), ("analysis", "📊 Analisi", ui._analysis),
     ("charts", "📈 Grafici", ui._charts_tab), ("stats", "📉 Statistiche QSO", ui._qso_stats_tab),
-    ("pointing", "🎯 Tracking", ui._pointing_tab), ("camera", "📷 Telecamera Astronomica", ui_camera.tab), ("lna", "▷ LNA", ui._lna_tab), ("power", "⚡ RF Power", ui._power_tab),
+    ("pointing", "🎯 Tracking", ui._pointing_tab), ("camera", "📷 Telecamera Astronomica", ui_camera.tab), ("lna", "▷ LNA", ui._lna_tab), ("power", "⚡ RF Power", ui._power_tab), ("market", "🛒 Market Survey", ui_lna_market.tab),
     ("mycat", "📚 My Device Catalogue", ui_mycat.tab),
      ("design", "🔧 Chain Design", ui_chain.tab), ("prints", "🖨️ Stampa PDF", ui._prints_tab),
     ("database", "🗄️ Database", ui._database_tab), ("guide", "📖 Guida alle misure", None)]
@@ -140,7 +141,7 @@ if "tabs_on" not in S and _saved is not None and not openems_local.load_settings
     openems_local.save_settings(tabs=_saved, tabs_order=DEFAULT_ORDER, tabs_defaults_0110=True,
                                 tabs_gpsdo_offered=True, tabs_moon_offered=True, tabs_q65lab_offered=True,
                                 tabs_nanoham_offered=True, tabs_radio_offered=True, tabs_horizon_offered=True,
-                                tabs_skydome_offered=True, tabs_mycat_offered=True)
+                                tabs_skydome_offered=True, tabs_mycat_offered=True, tabs_market_offered=True)
 if "tabs_on" not in S:
     if _saved is not None and ({"sspa", "twt"} & set(_saved)):       # 0.1.1 had SSPA and TWT as two tabs
         _saved = [k for k in _saved if k not in ("sspa", "twt")] + ["power"]
@@ -161,7 +162,7 @@ if "tabs_on" not in S:
     if _saved is not None and "radio" not in _saved and not openems_local.load_settings().get("tabs_radio_offered"):
         _saved = list(_saved) + ["radio"]                             # 0.1.20: new Radio tab shown once (Ivan asked for it)
         openems_local.save_settings(tabs=_saved, tabs_radio_offered=True)
-    for _k in ("horizon", "skydome", "mycat"):                        # 0.1.23 / 0.1.29: new tabs shown once (Ivan asked for them)
+    for _k in ("horizon", "skydome", "mycat", "market"):              # 0.1.23 / 0.1.29: new tabs shown once (Ivan asked for them)
         if _saved is not None and _k not in _saved and not openems_local.load_settings().get(f"tabs_{_k}_offered"):
             _saved = list(_saved) + [_k]
             openems_local.save_settings(tabs=_saved, **{f"tabs_{_k}_offered": True})
@@ -180,7 +181,7 @@ def _save_tabs():
                                     tabs_gpsdo_offered=True, tabs_moon_offered=True,
                                     tabs_q65lab_offered=True, tabs_nanoham_offered=True,
                                     tabs_radio_offered=True, tabs_horizon_offered=True,
-                                    tabs_skydome_offered=True, tabs_mycat_offered=True)  # a choice: no more offers
+                                    tabs_skydome_offered=True, tabs_mycat_offered=True, tabs_market_offered=True)  # a choice: no more offers
     except Exception:
         pass
 
