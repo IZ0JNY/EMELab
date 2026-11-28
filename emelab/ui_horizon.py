@@ -139,7 +139,7 @@ def _az_range(tracks, margin=10.0):
     return max(0.0, 5.0 * math.floor((lo - margin) / 5)), min(360.0, 5.0 * math.ceil((hi + margin) / 5))
 
 
-def _plot(hz, track, manual, title, dx_hz=None, height=440, peaks=None, sun_track=None):
+def _plot(hz, track, manual, title, dx_hz=None, height=620, peaks=None, sun_track=None):
     fig = go.Figure()
     az, el = hz["az"] + [360.0], hz["el"] + [hz["el"][0]]
     cols, snow = _terrain_colors(hz)
@@ -184,7 +184,7 @@ def _plot(hz, track, manual, title, dx_hz=None, height=440, peaks=None, sun_trac
                                  ticktext=[f"{a}°" for a in range(0, 361, 15)], title="Azimut (°)",
                                  showgrid=True, gridcolor="rgba(0,0,0,0.12)", tickfont=dict(size=10)),
                       yaxis=dict(range=[min(0.0, min(hz["el"]) - 1), min(ymax, 90)], title="Elevazione (°)"),
-                      legend=dict(orientation="h", y=-0.25))
+                      legend=dict(orientation="h", y=-0.12))
     return i18n.translate_plotly(fig)
 
 
