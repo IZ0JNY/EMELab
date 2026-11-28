@@ -174,11 +174,13 @@ def tab(D):
                "un'alternativa 🅱️ e vedi quanto migliori: ΔNF, ΔTsys, ΔG/T, potenza al feed, calore e il totale sulla "
                "tua eco. I 💡 suggerimenti uniscono la catena con le tue misure e i QSO.")
     tg = _targets(D)
-    act = _settings.load_settings().get("active_setup_id")
+    from emelab import active                       # starts from the «Configurazione in uso», follows it when it changes
+    act = (active.setup(D) or {}).get("id")
     ids = [t["id"] for t in tg]
     c = st.columns([3, 1.4, 1.4, 4])
+    active.follow("cd_target", act if act in ids else ids[0], D)
     if ss.get("cd_target") not in ids:
-        ss["cd_target"] = act if act in ids else ids[0]
+        ss["cd_target"] = ids[0]
     tid = c[0].selectbox("Configurazione / banda", ids, key="cd_target", format_func=lambda k: tg[ids.index(k)]["label"])
     t = tg[ids.index(tid)]
     band, setup = t["band"], t["setup"]

@@ -77,7 +77,8 @@ def options(D, band: float, role: str, survey: dict | None = None) -> list[dict]
     if role == "cable":
         for r in parts.all_parts(D, kind="cable"):
             if catalog.in_band({"f_lo": r.get("f_lo_ghz"), "f_hi": r.get("f_hi_ghz")}, band, margin=0.0):
-                out.append({"key": _key("mine", r["part"], r["maker"]), "origin": "mine", "part": r["part"], "maker": r["maker"],
+                org = "catalog" if r.get("verified") == 0 else "mine"      # common EME parts added by EMELab: ⚠️ to check
+                out.append({"key": _key("mine", r["part"], r["maker"]), "origin": org, "part": r["part"], "maker": r["maker"],
                             "values": _cable_values(parts.extra(r), r), "source": r.get("datasheet")})
     elif role in KIND:
         for d in parts.devices(D, band, KIND[role]):
@@ -85,7 +86,8 @@ def options(D, band: float, role: str, survey: dict | None = None) -> list[dict]
             ex = d.get("extra") or {}
             if role == "switch":
                 v = {"loss_db": ex.get("il_db")}
-            out.append({"key": _key(d.get("origin", "catalog"), d["part"], d["maker"]), "origin": d.get("origin", "catalog"),
+            org = d.get("origin", "catalog") if d.get("verified") is not False else "catalog"
+            out.append({"key": _key(d.get("origin", "catalog"), d["part"], d["maker"]), "origin": org,
                         "part": d["part"], "maker": d["maker"], "values": v, "source": d.get("source"),
                         "cryo": bool(d.get("cryo_k"))})
         if survey and role in ("lna", "pa", "driver", "predriver"):
