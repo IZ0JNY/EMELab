@@ -134,7 +134,7 @@ def parse_tiff_header(buf: bytes) -> dict:
     predictor and where the tile offsets/byte counts are (as (count, type, value-or-offset))."""
     import struct
     if buf[:4] != b"II*\x00":
-        raise ValueError("not a little-endian classic TIFF")
+        raise ValueError("non è un TIFF classico little-endian")
     ifd = struct.unpack_from("<I", buf, 4)[0]
     n = struct.unpack_from("<H", buf, ifd)[0]
     tags = {}
