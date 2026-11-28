@@ -3119,4 +3119,5 @@ ENTRIES = [
     ('DriverDish ha chiuso la connessione', 'DriverDish closed the connection'),
     ('nessuna quota nella risposta', 'no elevation in the answer'),
     ('non è un TIFF classico little-endian', 'not a little-endian classic TIFF'),
+    ('Guida', 'Waveguide'),
 ]
