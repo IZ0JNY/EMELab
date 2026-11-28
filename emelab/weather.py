@@ -87,6 +87,39 @@ def open_meteo_series(lat: float, lon: float, start: datetime, days: int, timeou
              "wind_ms": g("wind_speed_10m", i), "gust_ms": g("wind_gusts_10m", i)} for i, t in enumerate(h["time"])]
 
 
+PATH_HOURLY = ["temperature_2m", "relative_humidity_2m", "surface_pressure", "cloud_cover", "cloud_cover_low",
+               "cloud_cover_mid", "precipitation", "precipitation_probability", "freezing_level_height",
+               "wind_speed_10m", "wind_gusts_10m"]
+
+
+def open_meteo_path(lat: float, lon: float, start: datetime, days: int, timeout: float = 10.0) -> dict:
+    """Hourly forecast for the weather along the path to the Moon (🌧️ Meteo e pioggia): the planner's values plus
+    low/middle cloud cover and the freezing level (rain height). {hour (UTC): values}."""
+    start = _utc(start)
+    q = {"latitude": f"{lat:.2f}", "longitude": f"{lon:.2f}", "hourly": ",".join(PATH_HOURLY), "timezone": "UTC",
+         "wind_speed_unit": "ms", "start_date": str(start.date()),
+         "end_date": str((start + timedelta(days=max(min(days, 16) - 1, 0))).date())}
+    js = json.loads(_get("https://api.open-meteo.com/v1/forecast?" + urllib.parse.urlencode(q), timeout))
+    if js.get("error"):
+        raise RuntimeError(js.get("reason", "Open-Meteo"))
+    return path_from_json(js)
+
+
+def path_from_json(js: dict) -> dict:
+    h = js["hourly"]
+    n = len(h["time"])
+    g = lambda k, i: (h.get(k) or [None] * n)[i]
+    out = {}
+    for i, t in enumerate(h["time"]):
+        u = datetime.fromisoformat(t).replace(tzinfo=timezone.utc)
+        out[u] = {"utc": u, "t_c": g("temperature_2m", i), "rh": g("relative_humidity_2m", i),
+                  "p_hpa": g("surface_pressure", i), "cloud_pct": g("cloud_cover", i), "cloud_low": g("cloud_cover_low", i),
+                  "cloud_mid": g("cloud_cover_mid", i), "rain_mmh": g("precipitation", i),
+                  "rain_prob": g("precipitation_probability", i), "freezing_m": g("freezing_level_height", i),
+                  "wind_ms": g("wind_speed_10m", i), "gust_ms": g("wind_gusts_10m", i)}
+    return out
+
+
 # ------------------------------------------------------------------ personal station
 def _num(x):
     try:
