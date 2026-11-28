@@ -9,6 +9,10 @@ def test_defaults_add_wheel_zoom_and_keep_own_config():
     cfg = charts.defaults(fig, {"displayModeBar": False}, "k")
     assert cfg["scrollZoom"] is True and cfg["displayModeBar"] is False
     assert fig.layout.uirevision == "k|Banda 10GHz"
+    assert fig.layout.dragmode == "pan"
+    own = go.Figure(layout=dict(dragmode="select"))
+    charts.defaults(own)
+    assert own.layout.dragmode == "select"
 
 
 def test_defaults_keep_existing_uirevision():
