@@ -5,7 +5,9 @@
 Specific attenuation of dry air (oxygen) and water vapour with the approximate formulas of ITU-R P.676
 (Annex 2, valid 1–350 GHz), equivalent heights for the zenith path, slant path with a curved-earth air-mass
 for low elevations, and the sky brightness temperature with the mean radiating temperature of ITU-R P.618
-(Tm ≈ 1.12·T − 50 K). At 24 GHz water vapour dominates (22.235 GHz line): humidity counts a lot.
+(Tm ≈ 1.12·T − 50 K). At 24 GHz water vapour dominates (22.235 GHz line): humidity counts a lot. At 76 GHz oxygen (wing of the 60 GHz
+complex) and vapour weigh about the same (~0.4 + 0.45 dB at the zenith, 7.5 g/m³); at 134 GHz vapour dominates
+(~1.5 dB, wing of the 183 GHz line) and dry air adds ~0.1 dB.
 Clouds and rain are not included (a liquid-water term can be added with cloud_lwc_kg_m2, ITU-R P.840).
 """
 from __future__ import annotations
@@ -31,15 +33,30 @@ def _phi(rp, rt, a, b, c, d):
 
 
 def gamma_oxygen(f: float, p_hpa: float = 1013.25, t_c: float = 15.0) -> float:
-    """Dry-air specific attenuation (dB/km), ITU-R P.676 Annex 2, f ≤ 54 GHz."""
+    """Dry-air specific attenuation (dB/km), ITU-R P.676-10 Annex 2 (approximate formulas):
+    f ≤ 54 GHz (10, 24, 47 GHz), 66–120 GHz (76 GHz, on the wing of the 60 GHz O₂ complex and below the 118.75 GHz
+    line) and 120–350 GHz (122 and 134 GHz, above the 118.75 GHz line). 54–66 GHz (inside the O₂ complex) is not
+    covered: no EME band there."""
     rp, rt = p_hpa / 1013.25, 288.0 / (273.15 + t_c)
-    if f > 54:
-        raise ValueError("f ≤ 54 GHz")
-    x1 = _phi(rp, rt, 0.0717, -1.8132, 0.0156, -1.6515)
-    x2 = _phi(rp, rt, 0.5146, -4.6368, -0.1921, -5.7416)
-    x3 = _phi(rp, rt, 0.3414, -6.5851, 0.2130, -8.5854)
-    return (7.2 * rt ** 2.8 / (f ** 2 + 0.34 * rp ** 2 * rt ** 1.6)
-            + 0.62 * x3 / ((54 - f) ** (1.16 * x1) + 0.83 * x2)) * f ** 2 * rp ** 2 * 1e-3
+    if f <= 54:
+        x1 = _phi(rp, rt, 0.0717, -1.8132, 0.0156, -1.6515)
+        x2 = _phi(rp, rt, 0.5146, -4.6368, -0.1921, -5.7416)
+        x3 = _phi(rp, rt, 0.3414, -6.5851, 0.2130, -8.5854)
+        return (7.2 * rt ** 2.8 / (f ** 2 + 0.34 * rp ** 2 * rt ** 1.6)
+                + 0.62 * x3 / ((54 - f) ** (1.16 * x1) + 0.83 * x2)) * f ** 2 * rp ** 2 * 1e-3
+    if 66 < f <= 120:
+        x4 = _phi(rp, rt, -0.0112, 0.0092, -0.1033, -0.0009)
+        x5 = _phi(rp, rt, 0.2705, -2.7192, -0.3016, -4.1033)
+        x6 = _phi(rp, rt, 0.2445, -5.9191, 0.0422, -8.0719)
+        x7 = _phi(rp, rt, -0.1833, 6.5589, -0.2402, 6.131)
+        return (3.02e-4 * rt ** 3.5 + 0.283 * rt ** 3.8 / ((f - 118.75) ** 2 + 2.91 * rp ** 2 * rt ** 1.6)
+                + 0.502 * x6 * (1 - 0.0163 * x7 * (f - 66)) / ((f - 66) ** (1.4346 * x4) + 1.15 * x5)) \
+            * f ** 2 * rp ** 2 * 1e-3
+    if 120 < f <= 350:
+        delta = -0.00306 * _phi(rp, rt, 3.211, -14.94, 1.583, -16.37)
+        return (3.02e-4 / (1 + 1.9e-5 * f ** 1.5) + 0.283 * rt ** 0.3 / ((f - 118.75) ** 2 + 2.91 * rp ** 2 * rt ** 1.6)) \
+            * f ** 2 * rp ** 2 * rt ** 3.5 * 1e-3 + delta
+    raise ValueError("f ≤ 54 GHz or 66–350 GHz")
 
 
 def gamma_vapour(f: float, rho: float, p_hpa: float = 1013.25, t_c: float = 15.0) -> float:

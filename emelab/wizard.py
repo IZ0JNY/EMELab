@@ -52,7 +52,7 @@ def date_it(t: datetime) -> str:
 
 
 def moon_windows(lat: float, lon: float, h_m: float, horizon: list[dict], start: datetime, days: int = 7,
-                 step_min: int = 10, bands_ghz: tuple = (10.3682, 24.0482, 47.0882)) -> list[dict]:
+                 step_min: int = 10, bands_ghz: tuple = (10.3682, 24.0482, 47.0882, 76.0322, 134.9282)) -> list[dict]:
     """Periods with the Moon above the free horizon: start, end, culmination, distance (and dB from perigee),
     own-echo spread at each band, Sun–Moon angle."""
     out, cur = [], None
@@ -88,7 +88,8 @@ def window_score(w: dict, f_ghz: float, wx: dict | None = None) -> tuple[int, st
     """0–100: Moon height, distance, spread (narrow is better for weak signals), Sun far from the Moon, weather."""
     sc = 40.0 + min(w["best_el"], 60) / 60 * 30            # height above the horizon (atmosphere, ground noise)
     sc += 10 + w["perigee_db"] * 8                            # +10 at perigee, about −8 at apogee
-    lo, hi = w["spread"].get(f_ghz, (0, 0))
+    near = min(w["spread"], key=lambda f: abs(f - f_ghz)) if w["spread"] else None   # setup 76.032 ↔ 76.0322
+    lo, hi = w["spread"][near] if near is not None and abs(near - f_ghz) < 1 else (0, 0)
     sc -= 10 * min(max(((lo + hi) / 2 - 4 * f_ghz) / (15 * f_ghz), 0), 1)   # wide spread hurts weak signals
     if w["sun_moon_min"] < 5:
         sc -= 25
@@ -119,7 +120,7 @@ def window_weather(series: list[dict] | None, w: dict, f_ghz: float) -> dict | N
     return {"label": lab, "rain_prob": pp, "gust_ms": gust, "rh": rh, "t_c": t_c, "cloud": cloud, "atm_db": a}
 
 
-def sky_now_text(lat, lon, h_m, horizon, bands=(10.3682, 24.0482, 47.0882)) -> dict:
+def sky_now_text(lat, lon, h_m, horizon, bands=(10.3682, 24.0482, 47.0882, 76.0322, 134.9282)) -> dict:
     now = datetime.now(timezone.utc)
     s = astro.sky(now, lat, lon, h_m)
     geo = astro.moon_geocentric_km(now)
@@ -130,7 +131,7 @@ def sky_now_text(lat, lon, h_m, horizon, bands=(10.3682, 24.0482, 47.0882)) -> d
 
 
 # ------------------------------------------------------------------ sked proposal
-MODES_FREQ = {"10G": "10368.200", "24G": "24048.200", "47G": "47088.200", "76G": "76032.200"}
+MODES_FREQ = {"10G": "10368.200", "24G": "24048.200", "47G": "47088.200", "76G": "76032.200", "134G": "134928.200"}
 
 
 def sked_text(lang: str, my_call: str, my_loc: str, dx_call: str, dx_name: str | None, band: str, t0: datetime,
