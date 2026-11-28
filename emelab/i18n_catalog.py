@@ -2859,4 +2859,16 @@ ENTRIES = [
     ('entra dietro le montagne', 'goes behind the mountains'),
     ('minuti persi', 'minutes lost'),
     ('Sole: già sopra le montagne', 'Sun: already above the mountains'),
+    # EME session (pop-ups only while operating)
+    ('▶ Inizia sessione EME', '▶ Start EME session'),
+    ('■ Termina sessione', '■ End session'),
+    ("fine dell'attività EME: gli avvisi tornano silenziosi (solo la riga nella barra laterale)", 'end of EME operation: the warnings go quiet again (only the line in the sidebar)'),
+    ('da adesso EMELab apre i pop-up e gli allarmi (WSJT-X, DriverDish, GPSDO, orologio, telecamera)', 'from now on EMELab opens the pop-ups and alarms (WSJT-X, DriverDish, GPSDO, clock, camera)'),
+    ('🟢 Sessione EME in corso', '🟢 EME session in progress'),
+    ('🔕 Avvisi in pausa: nessuna sessione EME', '🔕 Warnings paused: no EME session'),
+    ('da controllare', 'to check'),
+    ('Pop-up e allarmi attivi', 'Pop-ups and alarms on'),
+    ('Pop-up e allarmi in pausa: premi «▶ Inizia sessione EME» quando vai in aria', 'Pop-ups and alarms paused: press «▶ Start EME session» when you go on the air'),
+    ('🔔 avvisi attivi', '🔔 warnings on'),
+    ('🔕 avvisi in pausa', '🔕 warnings paused'),
 ]

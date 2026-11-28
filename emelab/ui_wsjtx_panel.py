@@ -20,7 +20,7 @@ import streamlit as _st
 import os
 import time
 
-from emelab import dismiss, gpsdo, i18n, refspec, stations, timesync, wsjtx_check, wsjtx_ini
+from emelab import dismiss, gpsdo, i18n, refspec, session, stations, timesync, wsjtx_check, wsjtx_ini
 from emelab import settings as openems_local
 
 st = i18n.wrap(_st)
@@ -390,7 +390,7 @@ def _live_fragment(svc):
                + (" · " + i18n.tr("Doppler, Split, Tx even/1st, Max Drift e Auto Seq da WSJT-X.ini salvato alle")
                   + f" {ini['saved']:%H:%M} UTC" if ini.get("saved") else ""))
     keys = sorted(a["key"] for a in to_show(svc, sets))
-    if keys and keys != S.get("wj_alert_keys"):    # a new problem: rerun the whole page to open the pop-up
+    if keys and keys != S.get("wj_alert_keys") and session.active():    # a new problem: full rerun opens the pop-up
         S["wj_alert_keys"] = keys
         _st.rerun(scope="app")
 
