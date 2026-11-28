@@ -2722,7 +2722,7 @@ ENTRIES = [
     ('Quota del terreno qui', 'Ground height here'),
     ('Luna sopra 0° (24 h)', 'Moon above 0° (24 h)'),
     ('Persa dietro le montagne', 'Lost behind the mountains'),
-    ('Fuori dal tuo orizzonte libero (Assistente)', 'Outside your free horizon (Assistant)'),
+    ('Dove puoi puntare la parabola (Assistente)', 'Where you can point the dish (Assistant)'),
     ('già sopra 0°', 'already above 0°'),
     ('la stessa ora in UTC, come in WSJT-X e nei log: puoi scrivere anche qui', 'the same time in UTC, as in WSJT-X and the logs: you can type here too'),
     ('🌙 Luna fuori dalle montagne', '🌙 Moon clear of the mountains'),
