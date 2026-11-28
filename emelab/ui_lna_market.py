@@ -42,7 +42,9 @@ def box(D, setup: dict | None):
         st.info(i18n.tr("La ricerca ha") + f" {age} " + i18n.tr("giorni: la prossima ricerca mensile la aggiornerà."))
     c = st.columns([1, 3])
     b0 = float(setup["band_ghz"]) if setup else 10.368
-    band = c[0].selectbox("Banda", BANDS, index=min(range(len(BANDS)), key=lambda i: abs(BANDS[i] - b0)), key="lm_band",
+    from emelab import active
+    active.follow("lm_band", min(BANDS, key=lambda x: abs(x - b0)), D)
+    band = c[0].selectbox("Banda", BANDS, key="lm_band",
                           format_func=_bl)
     mine = setup if setup and abs(float(setup["band_ghz"]) - band) < 1 else \
         next((s for s in D.setups() if abs(float(s["band_ghz"]) - band) < 1), None)
@@ -55,8 +57,8 @@ def box(D, setup: dict | None):
     if not rows:
         st.info("La ricerca non ha trovato LNA per questa banda: guarda le idee di progetto qui sotto.")
     else:
-        st.dataframe([{"Sigla": p["part"], "Produttore": p["maker"], "Da GHz": _n(p.get("f_lo_ghz")),
-                       "A GHz": _n(p.get("f_hi_ghz")), "NF (dB)": _n(p.get("nf_db")), "Guadagno (dB)": _n(p.get("gain_db")),
+        st.dataframe([{"Tipo": i18n.tr(lna_market.lna_kind(p)), "Sigla": p["part"], "Produttore": p["maker"],
+                       "Da GHz": _n(p.get("f_lo_ghz")), "A GHz": _n(p.get("f_hi_ghz")), "NF (dB)": _n(p.get("nf_db")), "Guadagno (dB)": _n(p.get("gain_db")),
                        "Formato": _fmt(p.get("format")), "Tecnologia": p.get("tech") or "",
                        "Stato": i18n.tr(p.get("status") or ""),
                        "ΔG/T se sostituisce il tuo (dB)": _n(p.get("d_gt_db"), "{:+.2f}"),
@@ -94,23 +96,35 @@ def box(D, setup: dict | None):
 
 
 def pa_box(band: float):
-    """⚡ RF Power: power amplifier chips of the market survey for the band, strongest first."""
+    """⚡ RF Power: power chips and modules of the market survey for the band, split into final power amplifiers,
+    drivers and pre-drivers (by Psat at the band, see lna_market.pa_role), strongest first."""
     sv = lna_market.load()
     rows = sorted([p for p in sv.get("pa_parts", []) if lna_market.in_band(p, band)],
-                  key=lambda p: -(p.get("psat_dbm") or -99))
-    with st.expander(i18n.tr("💡 Chip di potenza dalla ricerca di mercato") + f" ({_bl(band)}, {len(rows)})"):
+                  key=lambda p: -(p.get("psat_dbm") if p.get("psat_dbm") is not None else (p.get("p1db_dbm") or -99)))
+    with st.expander(i18n.tr("💡 Chip di potenza dalla ricerca di mercato") + f" ({_bl(band)}, {len(rows)})", expanded=True):
         if not rows:
             st.caption("Nessun chip di potenza per questa banda nella ricerca di mercato.")
             return
-        st.dataframe([{"Sigla": p["part"], "Produttore": p["maker"], "Da GHz": _n(p.get("f_lo_ghz")),
-                       "A GHz": _n(p.get("f_hi_ghz")), "Psat (dBm)": _n(p.get("psat_dbm")),
-                       "Psat (W)": _n(None if p.get("psat_dbm") is None else round(10 ** ((p["psat_dbm"] - 30) / 10), 1)),
-                       "Guadagno (dB)": _n(p.get("gain_db")), "Formato": _fmt(p.get("format")),
-                       "Tecnologia": p.get("tech") or "", "Stato": i18n.tr(p.get("status") or ""),
-                       "Fonte": p.get("source") or ""} for p in rows],
-                     hide_index=True, width="stretch",
-                     column_config={"Fonte": _st.column_config.LinkColumn(i18n.tr("Fonte"), display_text="🔗")})
-        st.caption(i18n.tr("Ricerca del") + f" {sv.get('date')}. " + i18n.tr(
+        pa, drv = next((a, b) for fm, a, b in lna_market.ROLE_LIMITS if band <= fm)
+        for role, title in lna_market.ROLES.items():
+            sel = [p for p in rows if lna_market.pa_role(p, band) == role]
+            if not sel:
+                continue
+            st.markdown(f"**{i18n.tr(title)}** ({len(sel)})")
+            st.dataframe([{"Tipo": i18n.tr(title), "Sigla": p["part"], "Produttore": p["maker"],
+                           "Da GHz": _n(p.get("f_lo_ghz")), "A GHz": _n(p.get("f_hi_ghz")),
+                           "Psat (dBm)": _n(p.get("psat_dbm")), "P1dB (dBm)": _n(p.get("p1db_dbm")),
+                           "Psat (W)": _n(None if p.get("psat_dbm") is None else round(10 ** ((p["psat_dbm"] - 30) / 10), 2)),
+                           "Guadagno (dB)": _n(p.get("gain_db")), "Formato": _fmt(p.get("format")),
+                           "Tecnologia": p.get("tech") or "", "Stato": i18n.tr(p.get("status") or ""),
+                           "Nota": p.get("note") or "", "Fonte": p.get("source") or ""} for p in sel],
+                         hide_index=True, width="stretch",
+                         column_config={"Fonte": _st.column_config.LinkColumn(i18n.tr("Fonte"), display_text="🔗")})
+        st.caption(i18n.tr("Categorie a") + f" {_bl(band)}: " + i18n.tr("stadio finale") + f" Psat ≥ {pa:g} dBm · "
+                   + i18n.tr("driver") + f" {drv:g}–{pa:g} dBm · " + i18n.tr("pre-driver") + f" < {drv:g} dBm " +
+                   i18n.tr("(le soglie scendono con la frequenza: a 134GHz un finale da 0,3–1 W è già il massimo).") + " " +
+                   i18n.tr("Ricerca del") + f" {sv.get('date')}" + (f" ({i18n.tr('76 e 134GHz')}: {sv['pa_date_76_134']})"
+                                                                     if sv.get("pa_date_76_134") else "") + ". " + i18n.tr(
             "Per usarne uno: aggiungilo nel Catalogo dispositivi qui sotto con i dati del datasheet."))
 
 

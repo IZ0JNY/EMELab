@@ -80,6 +80,8 @@ with st.sidebar:
     stn = D.station()
     if stn.get("callsign") or stn.get("locator"):
         st.markdown(f"**{i18n.tr('Stazione')}:** {stn.get('callsign') or ''} · {stn.get('locator') or ''}")
+    from emelab import active as _active
+    _active.selector(D, st, "as_sidebar")
     c = st.columns(2)
     _counters = (c[0].empty(), c[1].empty())      # filled again after the tabs: an import must show at once
 

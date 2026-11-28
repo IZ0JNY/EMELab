@@ -12,7 +12,7 @@ import numpy as np
 import plotly.graph_objects as go
 import streamlit as _st
 
-from emelab import analysis, astro, atmos, bridge, db as edb, i18n, planner, weather
+from emelab import active, analysis, astro, atmos, bridge, db as edb, i18n, planner, weather
 from emelab import settings as openems_local   # same interface: load_settings / save_settings
 
 st = i18n.wrap(_st)
@@ -32,7 +32,7 @@ def _bands_text(bands) -> str:
     return ", ".join(sorted((_bl(b) for b in bands), key=_bsk))
 
 
-BANDS = {"10GHz": 10.368, "24GHz": 24.048, "47GHz": 47.088}
+BANDS = {"10GHz": 10.368, "24GHz": 24.048, "47GHz": 47.088, "76GHz": 76.032, "134GHz": 134.928}
 
 
 def _db():
@@ -254,7 +254,10 @@ def _setups(D):
     st.caption("Una configurazione per ogni banda: parabola, feed, perdite, preamplificatore/transverter e potenza. Il pulsante "
                "«Carica file di progetto FeedLab» prende parabola, feed e risultati (guadagno, efficienza, spillover, taper) "
                "dal file salvato da FeedLab, senza ricalcolarli.")
+    active.selector(D, st, "as_setups")
+    st.divider()
     c = st.columns(4)
+    active.follow("em_setup_band", active.nearest(BANDS, D, BANDS.get), D)
     band_l = c[0].selectbox("Banda", list(BANDS), key="em_setup_band")
     band = BANDS[band_l]
     name = c[1].text_input("Nome della configurazione", f"{band_l} — 2.4 m", key="em_setup_name")
@@ -367,6 +370,7 @@ def _history_editor(D):
     st.caption("Quale parabola, potenza e ricevitore hai usato su ogni banda e da quando. EMELab usa il periodo giusto per "
                "ogni QSO quando confronta i rapporti con la teoria e impara la correzione della tua stazione periodo per "
                "periodo. Ogni riga vale dalla sua data fino alla riga successiva.")
+    active.follow("hist_band", active.nearest(dx.BAND_GHZ, D, dx.BAND_GHZ.get), D)
     band = st.selectbox("Banda", list(dx.BAND_GHZ), key="hist_band", format_func=_bl)
     rows = D.history(band)
     df = pd.DataFrame([{"Dal (data)": (r["from_utc"] or "")[:10], "Parabola (m)": r.get("dish_m"),
@@ -711,6 +715,7 @@ def _new(D, tab_open: bool | None = None):
                 _autofill_cb(D)
     now = datetime.now(timezone.utc)
     c = st.columns(4)
+    active.follow("em_n_setup", active.setup(D)["id"] if active.setup(D) else None, D)
     sid = c[0].selectbox("Configurazione", [s["id"] for s in sets], key="em_n_setup",
                          format_func=lambda i: next(s["name"] for s in sets if s["id"] == i))
     setup = next(s for s in sets if s["id"] == sid)
@@ -913,6 +918,7 @@ def _analysis(D):
     if not sets:
         st.info("Nessuna configurazione.")
         return
+    active.follow("em_a_setup", active.setup(D)["id"] if active.setup(D) else None, D)
     sid = st.selectbox("Configurazione", [s["id"] for s in sets], key="em_a_setup",
                        format_func=lambda i: next(s["name"] for s in sets if s["id"] == i))
     setup = next(s for s in sets if s["id"] == sid)
@@ -984,6 +990,7 @@ def _planner_tab(D):
         st.info("Servono stazione e configurazione.")
         return
     c = st.columns([3, 2, 3, 2])
+    active.follow("em_p_setup", active.setup(D)["id"] if active.setup(D) else None, D)
     sid = c[0].selectbox("Configurazione", [s["id"] for s in sets], key="em_p_setup",
                          format_func=lambda i: next(f"{s['name']} ({_bl(s['band_ghz'])})" for s in sets if s["id"] == i))
     setup = next(s for s in sets if s["id"] == sid)
@@ -1929,6 +1936,7 @@ def _logbook_tab(D):
         known = D.station_of(call) if call else None
         loc = c[3].text_input("Locator", (known or {}).get("locator") or "", key=f"q_loc_{call}")
         c = st.columns(5)
+        active.follow("q_band", active.band(D) if active.band(D) in lb.BAND_F else "10G", D)
         band = c[0].selectbox("Banda", list(lb.BAND_F), key="q_band", format_func=_bl)
         freq = c[1].number_input("Frequenza (MHz)", 1000.0, 300000.0, lb.BAND_F[band] * 1000, 0.001, format="%.3f", key=f"q_f_{band}")
         mode = c[2].selectbox("Modo", ["Q65", "JT65", "JT4", "CW", "SSB", "FST4", "Altro"], key="q_mode")
@@ -1944,6 +1952,8 @@ def _logbook_tab(D):
         rs = c[0].text_input("Rapporto inviato", "", key="q_rs")
         rr = c[1].text_input("Rapporto ricevuto", "", key="q_rr")
         sets = D.setups()
+        _as = active.setup(D)
+        active.follow("q_setup", _as["id"] if _as and abs(float(_as["band_ghz"]) - lb.BAND_F.get(band, 0)) < 1.5 else None, D)
         sid = c[2].selectbox("Configurazione", [None] + [s["id"] for s in sets], key="q_setup",
                              format_func=lambda i: "—" if i is None else next(s["name"] for s in sets if s["id"] == i))
         name = c[3].text_input("Nome", (known or {}).get("name") or "", key=f"q_name_{call}")
@@ -2542,6 +2552,7 @@ def _setup_pick(D, key):
     sets = D.setups()
     if not sets:
         return None
+    active.follow(key, active.setup(D)["id"], D)
     sid = st.selectbox("Configurazione", [s["id"] for s in sets], key=key,
                        format_func=lambda i: next(f"{s['name']} ({_bl(s['band_ghz'])})" for s in sets if s["id"] == i))
     return next(s for s in sets if s["id"] == sid)
@@ -2710,6 +2721,7 @@ def _power_tab(D):
     allp = _power_devices()
     ss = _st.session_state
     c = st.columns([1, 1, 2])
+    active.follow("pw_band", active.nearest(POWER_BANDS, D), D)
     band = c[0].selectbox("Banda", POWER_BANDS, key="pw_band", format_func=_bl)
     cur = allp.get(f"{band:g}", {})
     if ss.get("pw_band_prev") != band:                   # new band: show what was saved for it
@@ -3214,6 +3226,17 @@ _PDF_LABEL = {"f_range": "Da/A GHz", "gain_db": "Guadagno", "nf_db": "NF", "p1db
               "vdc": "Tensione", "idc_a": "Corrente", "rth_jc": "R giunzione–case", "tj_max": "Tj max", "pae_pct": "PAE"}
 
 
+def _datasheet_url(r: dict) -> str:
+    """The web page of a device: the address in its source (or datasheet) if there is one, else a datasheet search."""
+    import re
+    from emelab import catalog
+    for t in (r.get("datasheet"), r.get("source")):
+        m = re.search(r"https?://\S+", str(t or ""))
+        if m:
+            return m.group(0).rstrip(").,;")
+    return catalog.search_links(r.get("part") or "", r.get("maker") or "")["Datasheet (web)"]
+
+
 def _catalog_box(D, kinds, key):
     """Devices for the band from EMELab's catalogue (with the user's corrections) and the user's library; every
     device can be corrected by hand or from its datasheet PDF, and the correction can be undone."""
@@ -3224,6 +3247,7 @@ def _catalog_box(D, kinds, key):
     for kind_msg, msg in ss.pop(f"{key}_flash", None) or []:
         getattr(st, kind_msg)(msg)
     c = st.columns(3)
+    active.follow(f"{key}_cb", active.nearest(CAT_BANDS, D), D)
     band = c[0].selectbox("Banda", CAT_BANDS, key=f"{key}_cb", format_func=_bl)
     kind_lbl = {k: catalog.TYPES[k] for k in kinds}
     kind = c[1].selectbox("Tipo", list(kinds), format_func=lambda k: kind_lbl[k], key=f"{key}_ck")
@@ -3238,6 +3262,7 @@ def _catalog_box(D, kinds, key):
                              "A GHz": _num_cell(r.get("f_hi")), "Guadagno (dB)": _num_cell(r.get("gain_db")),
                              "NF (dB)": _num_cell(r.get("nf_db")), "Psat (dBm)": _num_cell(r.get("psat_dbm")),
                              "Note": i18n.tr(r.get("notes")) if r.get("notes") else "", "Fonte": source(r),
+                             "Datasheet": _datasheet_url(r),
                              "Verificato": "✅" if r.get("verified") else "⚠️" if r.get("check") else ""} for r in rows])
         tab.columns = [i18n.tr(x) for x in tab.columns]
         st.dataframe(tab, hide_index=True, width="stretch")
@@ -3827,6 +3852,36 @@ def _horizon_editor(key="wz_hz"):
     return rows or hz
 
 
+def _active_banner(D):
+    """🧭 Assistente: the «Configurazione in uso» selector, large, at the top: every tab follows its band."""
+    from emelab import logbook
+    s = active.setup(D)
+    col = logbook.BAND_COLORS.get(active.band(D), "#888")
+    with st.container(border=True):
+        c = st.columns([2, 2.2, 1.3])
+        with c[0]:
+            active.selector(D, st, "as_wizard", big=True)
+        with c[2]:                       # Ivan: start the EME session (pop-ups and alarms) from here too
+            from emelab import session
+            t = session.started(openems_local.load_settings())
+            st.markdown("### " + (i18n.tr("🟢 Sessione EME in corso") if t is not None else i18n.tr("🔕 Avvisi in pausa")))
+            if t is not None:
+                st.caption(i18n.tr("dalle") + f" {t:%H:%M} UTC ({session.elapsed(t)}) · " +
+                           i18n.tr("pop-up e allarmi attivi"))
+            else:
+                st.caption("pop-up e allarmi partono solo con la sessione EME")
+            session.button(st, "ses_wz", full_width=True)
+        with c[1]:
+            if s:
+                st.markdown(f"<div style='font-size:2.6em;font-weight:700;line-height:1.1;color:{col}'>"
+                            f"{_bl(active.band(D))}</div>", unsafe_allow_html=True)
+                bits = [f"{i18n.tr('parabola')} {s['D_m']:g} m" if s.get("D_m") else None,
+                        f"NF {s['nf_db']:g} dB" if s.get("nf_db") is not None else None,
+                        f"TX {s['tx_w']:g} W" if s.get("tx_w") else None]
+                st.caption(" · ".join(b for b in bits if b) + " — " +
+                           i18n.tr("tutte le schede partono da questa banda; nel Live comanda WSJT-X quando è acceso su una banda EME."))
+
+
 def _wizard(D):
     from emelab import coach, dx, weather, wizard
     S = _st.session_state
@@ -3834,6 +3889,7 @@ def _wizard(D):
     if not stn.get("lat"):
         st.info("Benvenuto in EMELab! Per cominciare inserisci nominativo e locator nella scheda Stazione.")
         return
+    _active_banner(D)
     hz = _horizon_editor()
     now = wizard.sky_now_text(stn["lat"], stn["lon"], stn.get("height_m") or 0.0, hz)
     st.markdown(f"### 🧭 {i18n.tr('Oggi è')} {i18n.tr(wizard.date_it(now['now']))}, " + i18n.tr("sono le") +
@@ -3866,7 +3922,7 @@ def _wizard(D):
                     f"{now['dist_km']:,.0f} km ({now['perigee_db']:+.1f} dB " + i18n.tr("rispetto al perigeo") + "), " +
                     i18n.tr("illuminata al") + f" {100 * now['illum']:.0f} %")
         st.markdown(f"**{i18n.tr('Spread delle eco proprie')}:** " +
-                    " · ".join(f"{f:.0f} GHz {v:.0f} Hz" for f, v in now["spread"].items()) +
+                    " · ".join(f"{_bl(f)} {v:.0f} Hz" for f, v in now["spread"].items()) +
                     f" · **{i18n.tr('Sole–Luna')}** {now['sun_moon']:.0f}°")
     st.divider()
     goals = {"plan": "📡 Pianificare un QSO", "chain": "🔧 Migliorare la catena (LNA, SSPA, TWT)",
@@ -3900,6 +3956,7 @@ def _wz_plan(D, stn, hz, fc):
         st.info("Crea prima una configurazione (scheda Configurazioni) per la banda che vuoi usare.")
         return
     c = st.columns(3)
+    active.follow("wz_setup", active.setup(D)["id"], D)
     sid = c[0].selectbox("Con quale configurazione?", [s["id"] for s in sets], key="wz_setup",
                          format_func=lambda i: next(f"{s['name']} ({_bl(s['band_ghz'])})" for s in sets if s["id"] == i))
     setup = next(s for s in sets if s["id"] == sid)
