@@ -184,7 +184,51 @@ def _tr_data(data):
     return data
 
 
+LINK_COLS = {"Fonte", "Datasheet", "Link", "URL", "Sito", "Pagina"}      # Italian names; English via tr()
+
+
+def _cols_values(data):
+    """{column: [values]} of the data given to st.dataframe (list of dicts, dict of lists or a pandas DataFrame)."""
+    try:
+        if isinstance(data, list) and data and all(isinstance(r, dict) for r in data):
+            return {k: [r.get(k) for r in data] for k in data[0]}
+        if isinstance(data, dict):
+            return {k: (v if isinstance(v, list) else [v]) for k, v in data.items()}
+        if hasattr(data, "columns"):
+            return {k: list(data[k]) for k in data.columns}
+    except Exception:
+        pass
+    return {}
+
+
+def _link_columns(data, kw):
+    """Every table: a «Fonte»/«Datasheet»/«Link» column whose cells are web addresses becomes a clickable link
+    (🔗) that opens the page; in the desktop window (WebView2) it opens in the system browser. Column names in the
+    column_config follow the language of the table."""
+    cfg = dict(kw.get("column_config") or {})
+    if _lang != "it" and cfg:
+        cfg = {tr(k) if isinstance(k, str) else k: v for k, v in cfg.items()}
+    names = LINK_COLS | {tr(x) for x in LINK_COLS}
+    for col, vals in _cols_values(data).items():
+        if col in cfg or col not in names:
+            continue
+        v = [x for x in vals if isinstance(x, str) and x.strip()]
+        if v and all(x.strip().startswith(("http://", "https://")) for x in v):
+            try:
+                import streamlit as _st
+                cfg[col] = _st.column_config.LinkColumn(col, display_text="🔗")
+            except Exception:
+                pass
+    if cfg:
+        kw["column_config"] = cfg
+    return kw
+
+
 def _call(fn, name, *args, **kw):
+    if name in ("dataframe", "table") and (args or "data" in kw):
+        data0 = args[0] if args else kw["data"]
+        if name == "dataframe":
+            kw = _link_columns(_tr_data(data0), kw)
     if _lang != "it":
         args = list(args)
         if name in _ARG0 and args and isinstance(args[0], str):
