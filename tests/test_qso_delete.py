@@ -103,7 +103,10 @@ def test_qrz_people_for_the_log(tmp_path):
 def test_editable_tables_show_blanks_not_none():
     import pandas as pd
     from emelab import ui
-    df, cfg = ui._blank_cols(pd.DataFrame(ui._TX_DEFAULT))
+    rows = [{"Stadio": "Driver", "Tipo": "attivo", "Guadagno (dB)": 20.0, "Psat (dBm)": 33.0, "P1dB (dBm)": 31.0, "V": 6.0, "A": 0.8},
+            {"Stadio": "SSPA", "Tipo": "attivo", "Guadagno (dB)": 15.0, "Psat (dBm)": 43.0, "P1dB (dBm)": 41.0, "V": 24.0, "A": 4.0},
+            {"Stadio": "Guida + relè", "Tipo": "passivo", "Guadagno (dB)": -0.5, "Psat (dBm)": None, "P1dB (dBm)": None, "V": None, "A": None}]
+    df, cfg = ui._blank_cols(pd.DataFrame(rows))
     assert list(df["Psat (dBm)"]) == ["33", "43", ""] and set(cfg) == {"Psat (dBm)", "P1dB (dBm)", "V", "A"}
     assert df["Guadagno (dB)"].dtype == float                       # full number columns stay numbers
     assert [ui._num(x) for x in ("33", "", None, "0,8", float("nan"), "abc", 2.5)] == [33.0, None, None, 0.8, None, None, 2.5]
