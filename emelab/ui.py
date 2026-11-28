@@ -2711,6 +2711,16 @@ def _power_tab(D):
             if rows and (cur.get("kind") == k or (not cur.get("kind") and
                                                   k == {"SSPA": "PA", "TWT": "TWT"}.get(ss["pw_kind"]))):
                 _power_apply(rows[idx], k)
+    pick = ss.pop("pw_pick", None)                       # a chip of the market survey just added: use it on this band
+    if pick:
+        prow = _power_rows(D, band, "PA")
+        j = next((j for j, r in enumerate(prow) if (r["part"], r["maker"]) == pick), None)
+        if j is not None:
+            ss["pw_kind"], ss["pw_dev_PA"] = "SSPA", j
+            _power_save_cb(D, band)
+            cur = _power_devices().get(f"{band:g}", {})
+    for kind_msg, msg in ss.pop("pw_flash", None) or []:
+        getattr(st, kind_msg)(msg)
     kind_l = c[1].radio("Tipo di amplificatore", ["SSPA", "TWT"], key="pw_kind", horizontal=True,
                         on_change=_power_save_cb, args=(D, band))
     kind = "PA" if kind_l == "SSPA" else "TWT"
@@ -2836,6 +2846,8 @@ def _sspa_tab(D):
     st.caption("Lavora 1–2 dB sotto la saturazione: Q65 è a inviluppo costante, ma un margine protegge i transistor e "
                "riduce il calore.")
     st.divider()
+    from emelab import ui_mycat
+    ui_mycat.market_pick(D, float(ss.get("pw_band") or 10.368))
     dev = _catalog_box(D, ("PA",), "sp")
     dev = ss.get("pw_dev_obj") or dev                     # the device of the band chosen in ⚡ RF Power
     _heatsink_box(dev, w(one), eff, "sp", int(n), p_dc_w=dc_one,
@@ -3353,6 +3365,13 @@ def _heatsink_box(dev, p_out_w, pae_default, key, n_dev=1, p_dc_w=None, extra_w=
                "tempo: un grosso dissipatore passivo fa la media su molti minuti, una piastra ad acqua segue ogni periodo. "
                "Resistenza termica giunzione–case dal datasheet del dispositivo.")
     th = cooling.device_thermal(dev)
+    if dev and dev.get("part"):
+        from emelab import ui_mycat
+        miss = [m for m in ui_mycat.missing_for_sim(dev) if not m.startswith("Psat")]
+        if miss:
+            st.warning(i18n.tr("Dati mancanti per") + f" {dev['part']}: " + ", ".join(i18n.tr(m) for m in miss) +
+                       ". " + i18n.tr("uso i valori tipici della tecnologia (in arancione). Per simulare con i dati veri "
+                                      "carica il suo datasheet PDF in «✏️ Correggi a mano» qui sopra o nel 📚 My Device Catalogue."))
     dk = f"{key}_{(dev or {}).get('part') or 'x'}".replace(" ", "_")          # new device → its own defaults
     c = st.columns(4)
     techs = list(cooling.LIFE)

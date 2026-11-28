@@ -150,7 +150,70 @@ def test_tab_adds_a_cable_by_hand(tmp_path, monkeypatch):
     assert r["type"] == "cable" and r["f_hi_ghz"] == 26.5 and r["verified"] == 1
     assert parts.extra(r)["conn_a"] == "2.92 mm (K)" and parts.extra(r)["loss_db_m"] == 1.25
     tab = [d.value for d in at.dataframe if "Connettori" in d.value.columns][0]
-    assert tab.iloc[0]["Connettori"] == "2.92 mm (K) ↔ SMA" and "1.25 dB/m" in tab.iloc[0]["Perdita"]
+    assert tab.iloc[0]["Connettori"] == "2.92 mm (K) ↔ SMA" and "1.25 dB/m" in tab.iloc[0]["Dato chiave"]
     at.button(key="mc_edit_b").click().run()                     # edit: the form shows the saved values
     assert not at.exception, [e.value for e in at.exception]
     assert at.number_input(key="mc_2_none_cable_loss_db_m").value == 1.25
+
+
+SCRIPT_MARKET = """
+import sys
+sys.path.insert(0, {root!r})
+from emelab import ui, db
+ui._power_tab(db.DB())
+"""
+
+
+def test_market_chip_used_in_the_sspa_simulation(tmp_path, monkeypatch):
+    """a power chip of the market survey: the missing thermal data are asked for, then one click adds it to
+    My Device Catalogue and selects it for the band in ⚡ RF Power"""
+    pytest.importorskip("streamlit")
+    monkeypatch.setenv("EMELAB_CONFIG", str(tmp_path))
+    from streamlit.testing.v1 import AppTest
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    at = AppTest.from_string(SCRIPT_MARKET.format(root=root), default_timeout=120)
+    at.run()
+    assert not at.exception, [e.value for e in at.exception]
+    from emelab import lna_market
+    rows = sorted([p for p in lna_market.load()["pa_parts"] if lna_market.in_band(p, 10.368)],
+                  key=lambda p: -(p.get("psat_dbm") or -99))
+    at.selectbox(key="mkp_10.368").set_value(next(i for i, p in enumerate(rows) if p["part"] == "TGA2238")).run()
+    assert not at.exception, [e.value for e in at.exception]
+    assert any("R giunzione–case" in w.value and "PAE" in w.value for w in at.warning)      # asks for the datasheet
+    k = "mku_TGA2238_Qorvo_none"
+    assert at.number_input(key=f"{k}_psat_dbm").value == 47.78
+    at.number_input(key=f"{k}_rth_jc").set_value(1.2).run()
+    at.number_input(key=f"{k}_pae_pct").set_value(30.0).run()
+    at.button(key=f"{k}_use").click().run()
+    assert not at.exception, [e.value for e in at.exception]
+    from emelab import db
+    r = parts.find(db.DB(), "TGA2238", "Qorvo")
+    assert r["type"] == "pa" and r["verified"] == 1 and parts.extra(r)["rth_jc"] == 1.2 and r["tech"] == "GaN"
+    rows = parts.devices(db.DB(), 10.368, "PA")
+    i = at.session_state["pw_dev_PA"]
+    assert rows[i]["part"] == "TGA2238" and rows[i]["rth_jc"] == 1.2 and rows[i]["pae_pct"] == 30.0
+    assert at.session_state["sp_psat"] == 47.78 and at.session_state["sp_eff"] == 30.0
+    assert any("TGA2238" in s.value for s in at.success)
+
+
+def test_common_components_of_eme_setups():
+    """waveguides with the copper loss computed from the size, connectors up to their rated frequency, cables and the
+    catalogue devices of the band; added to the library as ⚠️ to be checked"""
+    from emelab import starter
+    assert starter.wg_loss_db_m(0.900, 0.400, 10.368) == pytest.approx(0.105, abs=0.005)    # WR-90, ~0.11 dB/m
+    assert starter.wg_loss_db_m(0.420, 0.170, 10.368) is None                               # WR-42 below cut-off
+    r24 = starter.items(24.048)
+    names = [r["part"] for r in r24]
+    assert "Guida WR-42" in names and "Connettore 2.92 mm (K)" in names and "Connettore SMA" not in names
+    assert "RW1136" in names and "Commutatore WR-42" in names                                # catalogue devices
+    assert {r["category"] for r in r24} >= {"waveguide", "transition", "connector", "cable", "lna", "twt", "passive"}
+    assert any(r["part"] == "Guida WR-12" for r in starter.items(76.032))
+    D = _D()
+    w = next(r for r in r24 if r["part"] == "Guida WR-42")
+    parts.save(D, part=w["part"], maker=w["maker"], type="waveguide", verified=0, extra=w["extra"],
+               f_lo_ghz=w["f_lo_ghz"], f_hi_ghz=w["f_hi_ghz"])
+    h = next(r for r in starter.items(24.048) if r["part"] == "HMC751")
+    parts.save(D, part=h["part"], maker=h["maker"], type="lna", verified=0, gain_db=h["gain_db"], nf_db=h["nf_db"])
+    d = next(r for r in parts.devices(D, 24.048, "LNA") if r["part"] == "HMC751")
+    assert d["check"] and not d["verified"]                                                  # still to be checked
+    assert parts.extra(parts.find(D, "Guida WR-42", "—"))["loss_db_m"] == pytest.approx(0.34, abs=0.01)

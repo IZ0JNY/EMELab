@@ -53,6 +53,7 @@ def tab(D):
     with st.container(border=True):
         st.markdown(f"#### {title}")
         form(D, "mc", edit)
+    _starter_box(D)
     st.divider()
     _library(D, rows)
     st.divider()
@@ -61,6 +62,67 @@ def tab(D):
                "da confermare ⚠️) con le tue correzioni ✅: è da qui che le schede RF Power, TWT e LNA prendono i "
                "dispositivi. I tuoi componenti LNA, switch, power device e TWT ci compaiono anche loro.")
     ui._catalog_box(D, ("LNA", "SW", "PA", "TWT", "TRV"), "mcc")
+
+
+def _key_value(r: dict, ex: dict) -> str:
+    """the number that says most about a component that is not an amplifier"""
+    if ex.get("loss_db_m") is not None:
+        return f"{ex['loss_db_m']:g} dB/m" + (f" @ {ex['loss_f_ghz']:g} GHz" if ex.get("loss_f_ghz") else "")
+    if ex.get("rth_sa") is not None:
+        return f"{ex['rth_sa']:g} °C/W"
+    if ex.get("att_db") is not None:
+        return f"{ex['att_db']:g} dB"
+    if ex.get("il_db") is not None:
+        return f"IL {ex['il_db']:g} dB"
+    if r.get("type") == "psu" and r.get("vdc") is not None:
+        return f"{r['vdc']:g} V" + (f" {r['idc_a']:g} A" if r.get("idc_a") is not None else "")
+    if ex.get("rth_jc") is not None:
+        return f"Rjc {ex['rth_jc']:g} °C/W"
+    return ""
+
+
+def _starter_box(D):
+    """🧰 the most common components of EME setups for a band, by category: tick them and add them to your own"""
+    import pandas as pd
+    from emelab import starter
+    from emelab.stations import band_label
+    ss = _st.session_state
+    with st.expander("🧰 Componenti comuni nei setup EME: scegli quelli che hai"):
+        st.caption("Guide d'onda (perdita del rame ideale calcolata dalle dimensioni), transizioni guida–coassiale, "
+                   "connettori, cavi semirigidi e i dispositivi del catalogo EMELab (SSPA, LNA, switch, TWT, transverter). "
+                   "Spunta quelli che hai e aggiungili: entrano come ⚠️ da controllare sul tuo datasheet.")
+        c = st.columns([1, 3])
+        band = c[0].selectbox("Banda", starter.BANDS, key="mc_st_band", format_func=band_label)
+        allr = starter.items(band)
+        cats = list(dict.fromkeys(r["category"] for r in allr))
+        sel_c = c[1].multiselect("Categorie", cats, cats, format_func=_cat_label, key=f"mc_st_cats_{band:g}")
+        rows = [r for r in allr if r["category"] in sel_c]
+        if not rows:
+            return
+        have = {parts._key(r["part"], r["maker"]) for r in parts.all_parts(D)}
+        tab = pd.DataFrame([{"Categoria": _cat_label(r["category"]), "Sigla": i18n.tr(r["part"]),
+                             "Produttore": i18n.tr(r["maker"]), "Da GHz": _n(r.get("f_lo_ghz")), "A GHz": _n(r.get("f_hi_ghz")),
+                             "Guadagno (dB)": _n(r.get("gain_db")), "NF (dB)": _n(r.get("nf_db")),
+                             "Psat (dBm)": _n(r.get("psat_dbm")), "Dato chiave": _key_value(r, r.get("extra") or {}),
+                             "Note": i18n.tr(r.get("notes") or ""),
+                             "Già tuo": "✅" if parts._key(r["part"], r["maker"]) in have else ""} for r in rows])
+        tab.columns = [i18n.tr(x) for x in tab.columns]
+        ev = st.dataframe(tab, hide_index=True, width="stretch", key=f"mc_st_tab_{band:g}", on_select="rerun",
+                          selection_mode="multi-row")
+        picked = [rows[i] for i in (getattr(getattr(ev, "selection", None), "rows", None) or []) if 0 <= i < len(rows)]
+        if st.button(f"➕ {i18n.tr('Aggiungi ai miei componenti')} ({len(picked)})", key="mc_st_add", type="primary",
+                     disabled=not picked):
+            for r in picked:
+                if parts._key(r["part"], r["maker"]) in have:
+                    continue
+                parts.save(D, part=r["part"], maker=r["maker"], type=pp.CATEGORIES[r["category"]][0],
+                           tech=r.get("tech"), datasheet=r.get("source"), notes=r.get("notes"), verified=0,
+                           extra=dict(r.get("extra") or {}),
+                           **{k: r.get(k) for k in ("f_lo_ghz", "f_hi_ghz", "gain_db", "nf_db", "p1db_dbm", "psat_dbm",
+                                                    "vdc", "idc_a")})
+            ss["mc_flash"] = [("success", i18n.tr("Aggiunti ai tuoi componenti") + ": " +
+                               ", ".join(i18n.tr(r["part"]) for r in picked))]
+            _st.rerun()
 
 
 def _library(D, rows):
@@ -78,19 +140,20 @@ def _library(D, rows):
     for r in show:
         ex = parts.extra(r)
         conn = " ↔ ".join(x for x in (ex.get("conn_a"), ex.get("conn_b")) if x)
-        loss = (f"{ex['loss_db_m']:g} dB/m" + (f" @ {ex['loss_f_ghz']:g} GHz" if ex.get("loss_f_ghz") else "")
-                if ex.get("loss_db_m") is not None else (f"IL {ex['il_db']:g} dB" if ex.get("il_db") is not None else ""))
+        loss = _key_value(r, ex)
         table.append({"Categoria": _cat_label(_cat_of(r)), "Sigla": r["part"], "Produttore": r["maker"],
                       "Tecnologia": r.get("tech") or "", "Da GHz": _n(r.get("f_lo_ghz")), "A GHz": _n(r.get("f_hi_ghz")),
                       "Guadagno (dB)": _n(r.get("gain_db")), "NF (dB)": _n(r.get("nf_db")),
-                      "Psat (dBm)": _n(r.get("psat_dbm")), "Perdita": loss,
+                      "Psat (dBm)": _n(r.get("psat_dbm")), "Dato chiave": loss,
                       "Connettori": i18n.tr(conn) if conn else (ex.get("waveguide") or ""),
                       "Dove": ", ".join(ex.get("where") or []) + (f" ×{ex['qty']:g}" if ex.get("qty") else ""),
-                      "PDF": "📄" if r.get("pdf_path") else "", "Verificato": "✅" if r.get("verified") else ""})
+                      "PDF": "📄" if r.get("pdf_path") else "",
+                      "Verificato": "⚠️" if r.get("verified") == 0 else "✅"})
     tab = pd.DataFrame(table)
     tab.columns = [i18n.tr(x) for x in tab.columns]
     st.dataframe(tab, hide_index=True, width="stretch")
-    st.caption("📄 = datasheet salvato su questo PC. ✅ = valori controllati e salvati da te.")
+    st.caption("📄 = datasheet salvato su questo PC. ✅ = valori controllati e salvati da te. ⚠️ = preso dai componenti "
+               "comuni: controllalo sul tuo datasheet («✏️ Modifica», poi salva).")
     if not show:
         return
     c = st.columns([3, 1.2, 1.2, 1.2])
@@ -187,15 +250,15 @@ def form(D, key: str, init: dict | None = None, kind: str | None = None):
             v, o = pre(k, bex.get(k))
             any_pdf |= o
             lab = pp.TEXT_LABELS[k]
-            if k.startswith("conn_"):
-                opts = [""] + [i18n.tr(x) for x in pp.CONNECTORS]
+            if k.startswith("conn_") or k == "cooling":
+                opts = [""] + [i18n.tr(x) for x in (pp.COOLING if k == "cooling" else pp.CONNECTORS)]
                 cur = i18n.tr(v) if v else ""
                 opts = opts if cur in opts else opts + [cur]
                 texts[k] = col.selectbox(f":orange[{i18n.tr(lab)}]" if o else lab, opts, index=opts.index(cur),
                                          key=f"{stamp}_{cat}_{k}", accept_new_options=True)
             else:
                 texts[k] = col.text_input(f":orange[{i18n.tr(lab)}]" if o else lab, v or "", key=f"{stamp}_{cat}_{k}",
-                                          placeholder="WR-42")
+                                          placeholder="WR-42" if k == "waveguide" else "100 × 80 × 40")
     c = st.columns([3, 1, 4])
     wopts = _where_options(D)
     w0 = [w for w in (bex.get("where") or []) if w in wopts] + [w for w in (bex.get("where") or []) if w not in wopts]
@@ -244,3 +307,105 @@ def form(D, key: str, init: dict | None = None, kind: str | None = None):
         ss.pop(f"{key}_edit", None)
         ss[f"{key}_gen"] = gen + 1
         _st.rerun()
+
+
+# ------------------------------------------------------------------ a power chip of the market survey in the simulation
+NEED_SIM = [("psat_dbm", "Psat (dBm)"), ("rth_jc", "R giunzione–case (°C/W)"), ("pae_pct", "PAE (%)")]
+_MK_FIELDS = [("psat_dbm", "Psat (dBm)"), ("gain_db", "Guadagno (dB)"), ("rth_jc", "R giunzione–case (°C/W)"),
+              ("pae_pct", "PAE (%)"), ("tj_max", "Tj max (°C)"), ("vdc", "Tensione (V)"), ("idc_a", "Corrente (A)")]
+
+
+def missing_for_sim(dev: dict | None) -> list[str]:
+    """labels of the values the heat sink and thermal cycle need and the device does not have"""
+    from emelab import cooling
+    th = cooling.device_thermal(dev)
+    have = {"psat_dbm": (dev or {}).get("psat_dbm"), "rth_jc": th["rth_jc"], "pae_pct": th["pae_pct"]}
+    return [lab for k, lab in NEED_SIM if have.get(k) is None]
+
+
+def market_pick(D, band: float):
+    """⚡ RF Power → SSPA: pick a power chip of the Market Survey for the heat sink and thermal cycle simulation"""
+    from emelab import lna_market
+    from emelab.stations import band_label
+    rows = sorted([p for p in lna_market.load().get("pa_parts", []) if lna_market.in_band(p, band)],
+                  key=lambda p: -(p.get("psat_dbm") or -99))
+    key = f"mkp_{band:g}"
+    chosen = _st.session_state.get(key)
+    with st.expander(i18n.tr("🛒 Simula con un chip della Market Survey") + f" ({band_label(band)}, {len(rows)})",
+                     expanded=bool(chosen)):
+        if not rows:
+            st.caption("Nessun chip di potenza per questa banda nella Market Survey.")
+            return
+        i = st.selectbox("Chip di potenza", [None] + list(range(len(rows))), key=key,
+                         format_func=lambda i: "—" if i is None else
+                         f"{rows[i]['part']} — {rows[i]['maker']}" +
+                         (f" · Psat {rows[i]['psat_dbm']:g} dBm ({10 ** ((rows[i]['psat_dbm'] - 30) / 10):.0f} W)"
+                          if rows[i].get("psat_dbm") is not None else ""))
+        if i is None or not isinstance(i, int) or not 0 <= i < len(rows):
+            st.caption("Scegli un chip: se mancano i dati per la simulazione ti chiedo il suo datasheet PDF.")
+            return
+        market_use(D, rows[i], band)
+
+
+def market_use(D, p: dict, band: float):
+    """A power chip clicked in the market survey: its values, what the simulation still needs (and the datasheet PDF to
+    read it from), then one click puts it in My Device Catalogue and selects it in ⚡ RF Power."""
+    from emelab import stations as stn
+    ss = _st.session_state
+    key = "mku_" + "".join(ch if ch.isalnum() else "_" for ch in f"{p['part']}_{p['maker']}")
+    mine = parts.find(D, p["part"], p["maker"]) or {}
+    mex = parts.extra(mine)
+    with st.container(border=True):
+        st.markdown(f"**⚡ {p['part']}** — {p['maker']}" + (" · ✅ " + i18n.tr("già nel tuo My Device Catalogue") if mine else ""))
+        up = st.file_uploader("📄 Datasheet PDF del chip: EMELab legge i valori che mancano", type=["pdf"], key=f"{key}_up")
+        found, lines = {}, {}
+        if up is not None:
+            cache = ss.get(f"{key}_parsed")
+            if not cache or cache[0] != up.file_id:
+                try:
+                    cache = (up.file_id, pp.read(stn.pdf_text(up.getvalue()), up.name))
+                except Exception as e:
+                    cache = (up.file_id, {"_lines": {}, "_error": str(e)})
+                ss[f"{key}_parsed"] = cache
+            found = dict(cache[1])
+            if found.get("_error"):
+                st.error(f"PDF: {found.pop('_error')}")
+            lines = found.pop("_lines", {})
+        stamp = f"{key}_{up.file_id if up else 'none'}"
+        cc = st.columns(len(_MK_FIELDS))
+        vals, any_pdf = {}, False
+        for col, (k, lab) in zip(cc, _MK_FIELDS):
+            v0 = mine.get(k) if k in ("psat_dbm", "gain_db", "vdc", "idc_a") and mine.get(k) is not None else mex.get(k)
+            if v0 is None:
+                v0 = p.get(k)
+            o = k in found
+            any_pdf |= o
+            v = found[k] if o else v0
+            vals[k] = col.number_input(f":orange[{i18n.tr(lab)}]" if o else lab, value=None if v is None else float(v),
+                                       key=f"{stamp}_{k}", format="%g",
+                                       help=(i18n.tr("letto nel PDF") + f": «{lines[k]}»") if o and k in lines else None)
+        if any_pdf:
+            st.markdown(":orange[■] " + i18n.tr("presunto: valore letto nel PDF, controllalo sul datasheet. Diventa ✅ "
+                                                "verificato quando salvi."))
+        tech = pp.guess_tech(p.get("tech") or "") or found.get("tech") or mine.get("tech")
+        miss = missing_for_sim({**vals, "tech": tech})
+        if miss:
+            st.warning(i18n.tr("Per simulare dissipazione e ciclo termico mancano") + ": " +
+                       ", ".join(i18n.tr(m) for m in miss) + ". " +
+                       i18n.tr("Carica il datasheet PDF qui sopra (EMELab legge i valori) oppure scrivili a mano: "
+                               "senza, uso i valori tipici della tecnologia, in arancione «presunto»."))
+        b = st.columns([3, 4])
+        if b[0].button("➕ Aggiungi al My Device Catalogue e usalo nella simulazione", key=f"{stamp}_use", type="primary",
+                       disabled=vals.get("psat_dbm") is None, width="stretch"):
+            pdf_path = pp.store(up.getvalue(), p["part"], p["maker"]) if up is not None else mine.get("pdf_path")
+            ex = {**mex, **{k: vals[k] for k in ("rth_jc", "pae_pct", "tj_max") if vals[k] is not None}}
+            parts.save(D, part=p["part"], maker=p["maker"], type=mine.get("type") or "pa", tech=tech,
+                       f_lo_ghz=p.get("f_lo_ghz"), f_hi_ghz=p.get("f_hi_ghz"), psat_dbm=vals["psat_dbm"],
+                       gain_db=vals["gain_db"], vdc=vals["vdc"], idc_a=vals["idc_a"], verified=1, pdf_path=pdf_path,
+                       datasheet=p.get("source") or mine.get("datasheet"), notes=mine.get("notes") or p.get("note"), extra=ex)
+            ss["pw_pick"] = (p["part"], p["maker"])
+            ss["pw_flash"] = [("success", i18n.tr("Aggiunto al My Device Catalogue e scelto per questa banda") +
+                               f": {p['part']}" + (" · 📄 " + i18n.tr("PDF salvato") if pdf_path else ""))]
+            _st.rerun()
+        b[1].caption("Fonte: Market Survey. Salvando, i valori diventano ✅ verificati da te e il chip compare "
+                     "nel selettore «Il tuo dispositivo» qui sopra e nel 📚 My Device Catalogue.")

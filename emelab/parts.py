@@ -23,7 +23,8 @@ COLS = ["part", "maker", "type", "f_lo_ghz", "f_hi_ghz", "gain_db", "nf_db", "p1
 # columns added after the first release; pdf_path = the datasheet PDF kept on this PC, extra = JSON of the values of
 # one category (insertion loss and isolation of a switch, helix voltage of a TWT, PAE and R_th of a power device…)
 _ADDED = {"tech": "TEXT", "verified": "INTEGER", "updated": "TEXT", "pdf_path": "TEXT", "extra": "TEXT"}
-_KEEP = ("pdf_path", "extra")              # kept when a device is saved again without them
+_KEEP = ("pdf_path", "extra")
+_THERMAL = ("rth_jc", "pae_pct", "tj_max")           # extra values the heat sink and thermal cycle read from a device              # kept when a device is saved again without them
 # catalogue type (catalog.TYPES) -> library type; a TWT saved before "twt" existed is a "pa"
 KIND_TO_TYPE = {"PA": "pa", "LNA": "lna", "SW": "passive", "TWT": "twt", "TRV": "mixer"}
 KIND_LIB_TYPES = {"PA": ("pa", "driver", "predriver"), "LNA": ("lna",), "SW": ("passive",), "TWT": ("twt", "pa"), "TRV": ("mixer",)}
@@ -120,8 +121,9 @@ def devices(D, band: float, kind: str) -> list[dict]:
             continue
         r = dict(d, **{ck: mine.get(lk) for lk, ck in NUM_FIELDS})
         r.update(notes=mine.get("notes"), source=mine.get("datasheet") or d.get("source"), tech=mine.get("tech") or d.get("tech"),
-                 check=False, origin="edited", verified=True, updated=mine.get("updated"), catalog=dict(d), id=mine["id"],
+                 check=mine.get("verified") == 0, origin="edited", verified=mine.get("verified") != 0, updated=mine.get("updated"), catalog=dict(d), id=mine["id"],
                  pdf_path=mine.get("pdf_path"), extra=extra(mine), role=mine.get("type"))
+        r.update({k: v for k, v in extra(mine).items() if k in _THERMAL and v is not None})
         if catalog.in_band(r, band):
             rows.append(r)
     for k, p in lib.items():
@@ -129,8 +131,9 @@ def devices(D, band: float, kind: str) -> list[dict]:
             continue
         r = {ck: p.get(lk) for lk, ck in NUM_FIELDS}
         r.update(part=p["part"], maker=p["maker"], type=kind, notes=p.get("notes"), source=p.get("datasheet"), tech=p.get("tech"),
-                 check=False, origin="mine", verified=True, updated=p.get("updated"), id=p["id"],
+                 check=p.get("verified") == 0, origin="mine", verified=p.get("verified") != 0, updated=p.get("updated"), id=p["id"],
                  pdf_path=p.get("pdf_path"), extra=extra(p), role=p.get("type"))
+        r.update({k: v for k, v in extra(p).items() if k in _THERMAL and v is not None})
         if catalog.in_band(r, band, margin=0.0):
             rows.append(r)
     return rows
