@@ -12,17 +12,21 @@ from __future__ import annotations
 import json
 import urllib.request
 
-TYPES = {"lna": "LNA", "pa": "SSPA / PA", "twt": "TWT", "driver": "Driver", "mixer": "Mixer / transverter", "passive": "Guida, cavo, relè",
-         "other": "Altro"}
+TYPES = {"lna": "LNA", "pa": "SSPA / PA", "twt": "TWT", "driver": "Driver", "predriver": "Pre-driver",
+         "mixer": "Mixer / transverter", "passive": "Guida, cavo, relè", "isolator": "Circolatore / isolatore",
+         "filter": "Filtro", "other": "Altro"}
 SCHEMA = """CREATE TABLE IF NOT EXISTS parts (id INTEGER PRIMARY KEY AUTOINCREMENT, part TEXT, maker TEXT, type TEXT,
     f_lo_ghz REAL, f_hi_ghz REAL, gain_db REAL, nf_db REAL, p1db_dbm REAL, psat_dbm REAL, vdc REAL, idc_a REAL,
     datasheet TEXT, notes TEXT, UNIQUE(part, maker));"""
 COLS = ["part", "maker", "type", "f_lo_ghz", "f_hi_ghz", "gain_db", "nf_db", "p1db_dbm", "psat_dbm", "vdc", "idc_a",
-        "datasheet", "notes", "tech", "verified", "updated"]
-_ADDED = {"tech": "TEXT", "verified": "INTEGER", "updated": "TEXT"}        # columns added after the first release
+        "datasheet", "notes", "tech", "verified", "updated", "pdf_path", "extra"]
+# columns added after the first release; pdf_path = the datasheet PDF kept on this PC, extra = JSON of the values of
+# one category (insertion loss and isolation of a switch, helix voltage of a TWT, PAE and R_th of a power device…)
+_ADDED = {"tech": "TEXT", "verified": "INTEGER", "updated": "TEXT", "pdf_path": "TEXT", "extra": "TEXT"}
+_KEEP = ("pdf_path", "extra")              # kept when a device is saved again without them
 # catalogue type (catalog.TYPES) -> library type; a TWT saved before "twt" existed is a "pa"
 KIND_TO_TYPE = {"PA": "pa", "LNA": "lna", "SW": "passive", "TWT": "twt", "TRV": "mixer"}
-KIND_LIB_TYPES = {"PA": ("pa",), "LNA": ("lna",), "SW": ("passive",), "TWT": ("twt", "pa"), "TRV": ("mixer",)}
+KIND_LIB_TYPES = {"PA": ("pa", "driver", "predriver"), "LNA": ("lna",), "SW": ("passive",), "TWT": ("twt", "pa"), "TRV": ("mixer",)}
 # editable numbers of a device: library column, catalogue key
 NUM_FIELDS = [("f_lo_ghz", "f_lo"), ("f_hi_ghz", "f_hi"), ("gain_db", "gain_db"), ("nf_db", "nf_db"),
               ("p1db_dbm", "p1db_dbm"), ("psat_dbm", "psat_dbm"), ("vdc", "vdc"), ("idc_a", "idc_a")]
@@ -45,6 +49,12 @@ def save(D, **p):
     ensure(D)
     from datetime import datetime, timezone
     p.setdefault("updated", datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M"))
+    old = find(D, p.get("part"), p.get("maker"))
+    for k in _KEEP:
+        if k not in p and old and old.get(k):
+            p[k] = old[k]
+    if isinstance(p.get("extra"), dict):
+        p["extra"] = json.dumps({k: v for k, v in p["extra"].items() if v not in (None, "")}) or None
     keys = [k for k in COLS if k in p]
     D.con.execute(f"INSERT OR REPLACE INTO parts ({','.join(keys)}) VALUES ({','.join('?' * len(keys))})", [p[k] for k in keys])
     D.con.commit()
@@ -60,6 +70,14 @@ def all_parts(D, f_ghz: float | None = None, kind: str | None = None) -> list[di
         q += " AND type = ?"
         a.append(kind)
     return [dict(r) for r in D.con.execute(q + " ORDER BY type, part", a)]
+
+
+def extra(row: dict | None) -> dict:
+    """the category values of a library row (JSON column), {} when there are none"""
+    try:
+        return json.loads((row or {}).get("extra") or "{}")
+    except Exception:
+        return {}
 
 
 def delete(D, pid: int):
@@ -102,7 +120,8 @@ def devices(D, band: float, kind: str) -> list[dict]:
             continue
         r = dict(d, **{ck: mine.get(lk) for lk, ck in NUM_FIELDS})
         r.update(notes=mine.get("notes"), source=mine.get("datasheet") or d.get("source"), tech=mine.get("tech") or d.get("tech"),
-                 check=False, origin="edited", verified=True, updated=mine.get("updated"), catalog=dict(d), id=mine["id"])
+                 check=False, origin="edited", verified=True, updated=mine.get("updated"), catalog=dict(d), id=mine["id"],
+                 pdf_path=mine.get("pdf_path"), extra=extra(mine), role=mine.get("type"))
         if catalog.in_band(r, band):
             rows.append(r)
     for k, p in lib.items():
@@ -110,7 +129,8 @@ def devices(D, band: float, kind: str) -> list[dict]:
             continue
         r = {ck: p.get(lk) for lk, ck in NUM_FIELDS}
         r.update(part=p["part"], maker=p["maker"], type=kind, notes=p.get("notes"), source=p.get("datasheet"), tech=p.get("tech"),
-                 check=False, origin="mine", verified=True, updated=p.get("updated"), id=p["id"])
+                 check=False, origin="mine", verified=True, updated=p.get("updated"), id=p["id"],
+                 pdf_path=p.get("pdf_path"), extra=extra(p), role=p.get("type"))
         if catalog.in_band(r, band, margin=0.0):
             rows.append(r)
     return rows

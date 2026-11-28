@@ -2383,21 +2383,9 @@ def _design_tab(D):
                "link al datasheet. EMELab non inventa i valori: controlla sempre il datasheet alla tua frequenza.")
     rows = parts.all_parts(D)
     if rows:
-        lib = pd.DataFrame(rows).drop(columns=["id", "verified"], errors="ignore")
+        lib = pd.DataFrame(rows).drop(columns=["id", "verified", "extra", "pdf_path"], errors="ignore")
         st.dataframe(lib.astype(object).where(lib.notna(), ""), hide_index=True, width="stretch")
-    with st.expander("➕ Aggiungi un componente dal datasheet"):
-        c = st.columns(4)
-        p_part = c[0].text_input("Sigla", key="pt_part")
-        p_maker = c[1].text_input("Produttore", key="pt_maker")
-        p_type = c[2].selectbox("Tipo", list(parts.TYPES), format_func=lambda k: parts.TYPES[k], key="pt_type")
-        p_ds = c[3].text_input("Link al datasheet", key="pt_ds")
-        c = st.columns(8)
-        vals = {k: c[i].number_input(lab, value=None, key=f"pt_{k}") for i, (k, lab) in enumerate(
-            [("f_lo_ghz", "Da GHz"), ("f_hi_ghz", "A GHz"), ("gain_db", "Guadagno dB"), ("nf_db", "NF dB"),
-             ("p1db_dbm", "P1dB dBm"), ("psat_dbm", "Psat dBm"), ("vdc", "V"), ("idc_a", "A")])}
-        if st.button("💾 Salva componente", key="pt_save", disabled=not (p_part and p_maker)):
-            parts.save(D, part=p_part, maker=p_maker, type=p_type, datasheet=p_ds or None, **vals)
-            st.rerun()
+    st.info("➕ I componenti si aggiungono (anche caricando il datasheet PDF) nella scheda «📚 My Device Catalogue».")
     with st.expander("🔎 Cerca nel catalogo Mouser (chiave API personale)"):
         sets = openems_local.load_settings()
         c = st.columns(3)
@@ -2646,7 +2634,8 @@ def _lna_tab(D):
     from emelab import ui_lna_market
     ui_lna_market.box(D, s)
     st.divider()
-    _catalog_box(D, ("LNA", "SW"), "ln")
+    st.info("📚 Il catalogo dei dispositivi (i tuoi LNA, switch, cavi… con i datasheet PDF) ora ha una scheda tutta sua: "
+            "«📚 My Device Catalogue».")
 
 
 POWER_BANDS = [10.368, 24.048, 47.088, 76.032, 122.25, 134.928]
@@ -3207,6 +3196,7 @@ def _num_cell(v) -> str:
 
 
 CAT_BANDS = [10.368, 24.048, 47.088, 76.032, 122.25, 134.928]
+_ROLE = {"driver": "Driver", "predriver": "Pre-driver"}           # power devices of the user's library that are not a PA
 _EDIT_FIELDS = [("f_lo", "Da GHz"), ("f_hi", "A GHz"), ("gain_db", "Guadagno (dB)"), ("nf_db", "NF (dB)"),
                 ("p1db_dbm", "P1dB (dBm)"), ("psat_dbm", "Psat (dBm)"), ("vdc", "Tensione (V)"), ("idc_a", "Corrente (A)")]
 _PDF_LABEL = {"f_range": "Da/A GHz", "gain_db": "Guadagno", "nf_db": "NF", "p1db_dbm": "P1dB", "psat_dbm": "Psat",
@@ -3220,6 +3210,8 @@ def _catalog_box(D, kinds, key):
     from emelab import catalog, parts
     ss = _st.session_state
     st.subheader("📚 Catalogo dispositivi")
+    if key != "mcc":
+        st.caption("I tuoi componenti, con i datasheet PDF, si aggiungono nella scheda «📚 My Device Catalogue».")
     for kind_msg, msg in ss.pop(f"{key}_flash", None) or []:
         getattr(st, kind_msg)(msg)
     c = st.columns(3)
@@ -3236,7 +3228,9 @@ def _catalog_box(D, kinds, key):
         tab = pd.DataFrame([{"Sigla": r["part"], "Produttore": i18n.tr(r["maker"]), "Da GHz": _num_cell(r.get("f_lo")),
                              "A GHz": _num_cell(r.get("f_hi")), "Guadagno (dB)": _num_cell(r.get("gain_db")),
                              "NF (dB)": _num_cell(r.get("nf_db")), "Psat (dBm)": _num_cell(r.get("psat_dbm")),
-                             "Note": i18n.tr(r.get("notes")) if r.get("notes") else "", "Fonte": source(r),
+                             "Note": " · ".join(x for x in (i18n.tr(_ROLE.get(r.get("role"), "")),
+                                                             i18n.tr(r.get("notes")) if r.get("notes") else "") if x),
+                             "Fonte": source(r),
                              "Verificato": "✅" if r.get("verified") else "⚠️" if r.get("check") else ""} for r in rows])
         tab.columns = [i18n.tr(x) for x in tab.columns]
         st.dataframe(tab, hide_index=True, width="stretch")
@@ -3286,6 +3280,11 @@ def _device_editor(D, key, kind, sel):
                        "  \n".join(f"**{i18n.tr(_PDF_LABEL.get(k, k))}** ← «{v}»" for k, v in lines.items()))
         elif not found:
             st.warning("Nel PDF non ho trovato valori leggibili (forse è una scansione): inseriscili a mano qui sotto.")
+    if sel and sel.get("pdf_path"):
+        from emelab import parts_pdf
+        if st.button("📄 Apri il PDF", key=f"{key}_open_{sel['part']}"):
+            if not parts_pdf.open_file(sel["pdf_path"]):
+                st.warning(i18n.tr("Non riesco ad aprire il PDF") + f": {sel['pdf_path']}")
     base = sel or {}
     stamp = f"{key}_{abs(hash((base.get('part'), base.get('maker'), base.get('origin'), base.get('updated'), up.file_id if up else '')))}"
     c = st.columns([2, 2, 3])
