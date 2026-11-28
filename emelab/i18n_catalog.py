@@ -3113,6 +3113,11 @@ ENTRIES = [
     ('LNA MMIC in package', 'Packaged LNA MMIC'),
     ('Modulo LNA', 'LNA module'),
     ('Transistor a basso rumore (primo stadio)', 'Low-noise transistor (first stage)'),
+    ('Nel Live', 'In Live'),
+    ('mostra questo valore nel 🔴 Live', 'show this value in 🔴 Live'),
+    ('📌 Valori da mostrare nel 🔴 Live', '📌 Values to show in 🔴 Live'),
+    ('Il 🔴 Live mostra la scheda della banda in uso (WSJT-X o configurazione in uso), in una striscia compatta con gli stessi colori di allarme.',
+     'The 🔴 Live tab shows the board of the band in use (WSJT-X or setup in use) in a compact strip with the same alarm colours.'),
 
     # ---- untranslated texts found by the sweep of 2026-11-28 (tests/test_i18n_sweep.py)
     ('✏️ Correggi a mano', '✏️ Correct by hand'),
