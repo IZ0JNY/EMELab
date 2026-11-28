@@ -6,7 +6,7 @@ Every registered user of the logger lists the equipment per band in the profile,
 ``10xxx MHz - 1.8M offset dish - 60W``. The user reads those profiles with his own login and saves them in a CSV file
 (columns ``call, band, antenna, power_w, hb9q``); EMELab compares the file with the EME stations table and, only for
 the rows the user ticks, writes the values as corrections by hand (✏️), which can be taken away again.
-Only the bands from 10 GHz up that EMELab follows are kept: 10, 24, 47 and 76 GHz."""
+Only the bands from 10 GHz up that EMELab follows are kept: 10, 24, 47, 76 and 134 GHz."""
 from __future__ import annotations
 
 import csv
@@ -15,7 +15,7 @@ import re
 
 from emelab.stations import band_of
 
-BANDS = ("10G", "24G", "47G", "76G")
+BANDS = ("10G", "24G", "47G", "76G", "134G")
 CSV_COLUMNS = ("call", "band", "antenna", "power_w", "hb9q")
 
 _FREQ = re.compile(r"^\s*(\d+)\s*([xX]*)\s*(?:MHz)?\s*$")
@@ -67,7 +67,7 @@ def antenna(text: str) -> str:
 
 
 def parse_equipment(text: str) -> dict[str, dict]:
-    """The «Equipment» lines of a profile → {band: {"antenna", "power_w", "hb9q"}}, only 10/24/47/76 GHz."""
+    """The «Equipment» lines of a profile → {band: {"antenna", "power_w", "hb9q"}}, only 10/24/47/76/134 GHz."""
     out = {}
     for line in (text or "").splitlines():
         parts = [p.strip() for p in line.split(" - ")]
@@ -94,7 +94,7 @@ def to_csv(profiles: dict[str, str]) -> str:
 
 
 def parse_csv(text: str) -> list[dict]:
-    """The CSV file → rows {call, band, antenna, power_w, hb9q}; bands also as «10GHz», only 10/24/47/76 GHz."""
+    """The CSV file → rows {call, band, antenna, power_w, hb9q}; bands also as «10GHz», only 10/24/47/76/134 GHz."""
     rows = []
     for r in csv.DictReader(io.StringIO(text.lstrip("﻿"))):
         call = (r.get("call") or "").strip().upper()

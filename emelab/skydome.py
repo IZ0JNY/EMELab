@@ -81,13 +81,14 @@ STARS = [("Sirio", 101.287, -16.716, -1.46), ("Canopo", 95.988, -52.696, -0.74),
          ("Shaula", 263.402, -37.104, 1.62), ("Kaus Australis", 276.043, -34.385, 1.85), ("Nunki", 283.816, -26.297, 2.05)]
 
 
-# planets: erfa.plan94 number, radius (km), disk brightness temperature (K) at 10 / 24 / 47 GHz (indicative,
-# de Pater 1990; Venus from the cm-wave spectrum, Jupiter thermal without the synchrotron belts)
+# planets: erfa.plan94 number, radius (km), disk brightness temperature (K) at 10 / 24 / 47 / 76 / 134 GHz (indicative,
+# de Pater 1990; Venus from the cm–mm spectrum, Jupiter thermal without the synchrotron belts; 76 and 134 GHz from
+# the 3 mm and 2 mm measurements, rounded)
 PLANETS = [
-    {"name": "Venere", "n": 2, "r_km": 6052.0, "tb": {10: 650.0, 24: 500.0, 47: 450.0}},
-    {"name": "Marte", "n": 4, "r_km": 3390.0, "tb": {10: 200.0, 24: 200.0, 47: 200.0}},
-    {"name": "Giove", "n": 5, "r_km": 71492.0, "tb": {10: 180.0, 24: 150.0, 47: 160.0}},
-    {"name": "Saturno", "n": 6, "r_km": 60268.0, "tb": {10: 150.0, 24: 140.0, 47: 140.0}},
+    {"name": "Venere", "n": 2, "r_km": 6052.0, "tb": {10: 650.0, 24: 500.0, 47: 450.0, 76: 380.0, 134: 340.0}},
+    {"name": "Marte", "n": 4, "r_km": 3390.0, "tb": {10: 200.0, 24: 200.0, 47: 200.0, 76: 200.0, 134: 200.0}},
+    {"name": "Giove", "n": 5, "r_km": 71492.0, "tb": {10: 180.0, 24: 150.0, 47: 160.0, 76: 170.0, 134: 170.0}},
+    {"name": "Saturno", "n": 6, "r_km": 60268.0, "tb": {10: 150.0, 24: 140.0, 47: 140.0, 76: 145.0, 134: 145.0}},
 ]
 QUIET_SUN_SFU_15G4 = 600.0          # typical 15.4 GHz flux of the quiet Sun near solar maximum (assumed)
 
@@ -134,7 +135,7 @@ def bodies(dt: datetime, lat: float, lon: float, h_m: float = 0.0, f_ghz: float 
                     "diam_deg": math.degrees(2 * math.asin(min(1.0, r_km / d))), "u": _unit(v), "dist_km": d})
     pvh, _ = erfa.epv00(tt[0], tt[1])
     earth = np.asarray(pvh["p"])
-    band = min((10, 24, 47), key=lambda b: abs(b - f_ghz))
+    band = min((10, 24, 47, 76, 134), key=lambda b: abs(b - f_ghz))
     for p in PLANETS:
         pv = erfa.plan94(tt[0], tt[1], p["n"])
         g = (np.asarray(pv["p"]) - earth) * AU_KM

@@ -515,7 +515,10 @@ def _moon_live(D):
     stn = D.station() or {}
     svc = _svc()
     hz = ((svc.status or {}).get("dial_hz") if _wsjtx_live(svc) else None)
-    f_ghz = hz / 1e9 if hz else float(openems_local.load_settings().get("cam_band_ghz", 24.048))
+    from emelab import active
+    bkey, bsrc = active.live_band(hz, D)       # WSJT-X on an EME band, else (off or on the 144 MHz IF) the setup in use
+    f_ghz = hz / 1e9 if bsrc == "wsjtx" else active.band_ghz(D)
+    src_txt = "WSJT-X" if bsrc == "wsjtx" else i18n.tr("configurazione in uso")
     call, grid = dx_of(svc, D)
     if not stn.get("lat"):
         st.info("Inserisci il locator nella scheda 🏠 Stazione per vedere la Luna.")
@@ -529,7 +532,7 @@ def _moon_live(D):
             other = None
     v = station_view(now, me, other, f_ghz, stn.get("height_m") or 0.0)
     band = stations.band_label(f_ghz)
-    _panel(f"{stn.get('callsign') or '—'} · {(stn.get('locator') or '').upper()}", "#1f6feb",
+    _panel(f"{stn.get('callsign') or '—'} · {(stn.get('locator') or '').upper()} · {band} ({src_txt})", "#1f6feb",
            v, me, now, band, towards=call or "DX")
     if other:
         vo = station_view(now, other, me, f_ghz)
