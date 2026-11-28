@@ -1,6 +1,6 @@
 {
- "date": "2026-11-26",
- "notes": "Numbers only as read on maker/distributor pages; null where not stated. bands_covered_ghz is computed from f_lo/f_hi. Discrete transistors have no range; their NF/gain are at the test frequency in note. MACOM/OMMIC (MESC) table lists format implicitly (UH = chip).",
+ "date": "2026-11-28",
+ "notes": "Numbers only as read on maker/distributor pages; null where not stated. bands_covered_ghz is computed from f_lo/f_hi. Discrete transistors have no range; their NF/gain are at the test frequency in note. MACOM/OMMIC (MESC) table lists format implicitly (UH = chip). first_seen = date the research first found the part (newer than the user's last look → «🆕 nuovo»); datasheet = direct PDF when found, else source. role = pa / driver / predriver for power parts (else lna_market.pa_role from Psat at the band). Optional per power part when read on a page: pae_pct, vdc, idc_a, rth_jc (°C/W), tj_max (°C) — used by the SSPA thermal simulation.",
  "makers": [
   {
    "maker": "Qorvo",
@@ -141,7 +141,8 @@
    "status": "attivo",
    "source": "https://www.qorvo.com/products/p/CMD319C3",
    "note": "NF 0.92 dB read at 10 GHz; process not named on page (ex-Custom MMIC GaAs line)",
-   "status_detail": "active (Production)"
+   "status_detail": "active (Production)",
+   "first_seen": "2026-11-26"
   },
   {
    "part": "HMC903LP3E",
@@ -155,7 +156,8 @@
    "status": "attivo",
    "source": "https://www.analog.com/en/products/hmc903lp3e.html",
    "note": "NF/gain typ over 6-16 GHz",
-   "status_detail": "active (Production)"
+   "status_detail": "active (Production)",
+   "first_seen": "2026-11-26"
   },
   {
    "part": "CGY2124UH/C1",
@@ -168,7 +170,8 @@
    "tech": null,
    "status": "attivo",
    "source": "https://macom.com/european-semiconductor-center/mesc-products",
-   "status_detail": "active (listed)"
+   "status_detail": "active (listed)",
+   "first_seen": "2026-11-26"
   },
   {
    "part": "CGY2221UH/C1",
@@ -181,7 +184,8 @@
    "tech": null,
    "status": "attivo",
    "source": "https://macom.com/european-semiconductor-center/mesc-products",
-   "status_detail": "active (listed)"
+   "status_detail": "active (listed)",
+   "first_seen": "2026-11-26"
   },
   {
    "part": "CHA3666-99F / -QAG / -FAB",
@@ -194,7 +198,8 @@
    "tech": "GaAs (per flyer, LNAs are GaAs)",
    "status": "attivo",
    "source": "https://www.ums-rf.com/wp-content/uploads/2025/07/Flyer_Satcom.pdf",
-   "status_detail": "active (2025 satcom flyer)"
+   "status_detail": "active (2025 satcom flyer)",
+   "first_seen": "2026-11-26"
   },
   {
    "part": "YLN166-0812A3",
@@ -207,7 +212,8 @@
    "tech": null,
    "status": "attivo",
    "source": "https://www.yifengelectronics.com/cms/index/getpdf.html?id=20334",
-   "status_detail": "active (listed)"
+   "status_detail": "active (listed)",
+   "first_seen": "2026-11-26"
   },
   {
    "part": "YLN36-0812C1",
@@ -221,7 +227,8 @@
    "status": "attivo",
    "source": "https://www.yifengelectronics.com/cms/index/getpdf.html?id=20332",
    "note": "C1-suffix YiFeng parts checked (YLN75/YLN76) are bare dies",
-   "status_detail": "active (listed)"
+   "status_detail": "active (listed)",
+   "first_seen": "2026-11-26"
   },
   {
    "part": "LNF-LNR4_14C_SV",
@@ -235,7 +242,8 @@
    "status": "attivo",
    "source": "https://akmetron.ru/upload/iblock/0ae/rbj16x6x6225f4o0f8jt2lwynwb5j8hw/lnf_lnr4_14c_sv.pdf",
    "note": "room-temp; 57 K headline (frequency not stated); datasheet via distributor Akmetron",
-   "status_detail": "active"
+   "status_detail": "active",
+   "first_seen": "2026-11-26"
   },
   {
    "part": "CE3512K2",
@@ -249,7 +257,8 @@
    "status": "attivo",
    "source": "https://www.cel.com/documents/2023_RF_GaAs_FETs_product_brief.pdf",
    "note": "NF/Ga at 12 GHz; classic 10 GHz ham LNA device",
-   "status_detail": "active (CEL drop-in for discontinued Renesas NE3210S01/NE3511S02 etc.)"
+   "status_detail": "active (CEL drop-in for discontinued Renesas NE3210S01/NE3511S02 etc.)",
+   "first_seen": "2026-11-26"
   },
   {
    "part": "CE3522K2",
@@ -263,7 +272,8 @@
    "status": "attivo",
    "source": "https://www.cel.com/documents/2023_RF_GaAs_FETs_product_brief.pdf",
    "note": "at 12 GHz",
-   "status_detail": "active"
+   "status_detail": "active",
+   "first_seen": "2026-11-26"
   },
   {
    "part": "CE7613M4",
@@ -277,7 +287,8 @@
    "status": "attivo",
    "source": "https://www.cel.com/documents/2023_RF_GaAs_FETs_product_brief.pdf",
    "note": "at 12 GHz",
-   "status_detail": "active"
+   "status_detail": "active",
+   "first_seen": "2026-11-26"
   },
   {
    "part": "CE3514M4",
@@ -291,7 +302,8 @@
    "status": "attivo",
    "source": "https://www.cel.com/documents/2023_RF_GaAs_FETs_product_brief.pdf",
    "note": "at 12 GHz; replaces NE3503M04/NE3513M04",
-   "status_detail": "active"
+   "status_detail": "active",
+   "first_seen": "2026-11-26"
   },
   {
    "part": "NE3210S01",
@@ -304,7 +316,8 @@
    "tech": "GaAs HJ-FET",
    "status": "obsoleto",
    "source": "https://www.cel.com/documents/2023_RF_GaAs_FETs_product_brief.pdf",
-   "status_detail": "obsolete (CEL brief lists it as discontinued; replaced by CE3512K2)"
+   "status_detail": "obsolete (CEL brief lists it as discontinued; replaced by CE3512K2)",
+   "first_seen": "2026-11-26"
   },
   {
    "part": "FHX35LG",
@@ -318,7 +331,8 @@
    "status": "sconosciuto",
    "source": "https://www.qsl.net/sv1bsx/uhflna-bsx/FHX35LG.pdf",
    "note": "NF/Ga at 12 GHz; datasheet copy hosted on qsl.net, not maker site",
-   "status_detail": "unknown (legacy; not confirmed on SEDI site)"
+   "status_detail": "unknown (legacy; not confirmed on SEDI site)",
+   "first_seen": "2026-11-26"
   },
   {
    "part": "HMC1040LP3CE",
@@ -332,7 +346,8 @@
    "status": "attivo",
    "source": "https://analog.com/en/products/hmc1040lp3ce.html",
    "note": "also as HMC1040 die",
-   "status_detail": "active (Production)"
+   "status_detail": "active (Production)",
+   "first_seen": "2026-11-26"
   },
   {
    "part": "HMC-ALH369-DIE",
@@ -345,7 +360,8 @@
    "tech": "GaAs HEMT",
    "status": "attivo",
    "source": "https://www.analog.com/en/products/hmc-alh369-die.html",
-   "status_detail": "active (Recommended for new designs)"
+   "status_detail": "active (Recommended for new designs)",
+   "first_seen": "2026-11-26"
   },
   {
    "part": "HMC-ALH445-DIE",
@@ -359,7 +375,8 @@
    "status": "attivo",
    "source": "https://www.analog.com/en/products/hmc-alh445-die.html",
    "note": "NF at 28 GHz",
-   "status_detail": "active (Recommended for new designs)"
+   "status_detail": "active (Recommended for new designs)",
+   "first_seen": "2026-11-26"
   },
   {
    "part": "CMD299",
@@ -373,7 +390,8 @@
    "status": "attivo",
    "source": "https://www.qorvo.com/products/p/CMD299",
    "note": "gain >17 dB",
-   "status_detail": "active (Production)"
+   "status_detail": "active (Production)",
+   "first_seen": "2026-11-26"
   },
   {
    "part": "CGY2121XUH/C2",
@@ -386,7 +404,8 @@
    "tech": null,
    "status": "attivo",
    "source": "https://macom.com/european-semiconductor-center/mesc-products",
-   "status_detail": "active (listed)"
+   "status_detail": "active (listed)",
+   "first_seen": "2026-11-26"
   },
   {
    "part": "CGY2128UH/C2",
@@ -400,7 +419,8 @@
    "status": "attivo",
    "source": "https://macom.com/european-semiconductor-center/mesc-products",
    "note": "24.048 GHz at band edge",
-   "status_detail": "active (listed)"
+   "status_detail": "active (listed)",
+   "first_seen": "2026-11-26"
   },
   {
    "part": "ENGLA00096C",
@@ -414,7 +434,8 @@
    "status": "attivo",
    "source": "https://macom.com/products/product-detail/ENGLA00096C",
    "note": "covers both 24 and 47 GHz",
-   "status_detail": "active (orderable)"
+   "status_detail": "active (orderable)",
+   "first_seen": "2026-11-26"
   },
   {
    "part": "CHA1351-QAG",
@@ -428,7 +449,8 @@
    "status": "attivo",
    "source": "https://www.ums-rf.com/wp-content/uploads/2025/07/Flyer_Satcom.pdf",
    "note": "24.048 GHz at band edge",
-   "status_detail": "active (2025 flyer)"
+   "status_detail": "active (2025 flyer)",
+   "first_seen": "2026-11-26"
   },
   {
    "part": "CHA3688aQDG",
@@ -441,7 +463,8 @@
    "tech": "GaAs",
    "status": "attivo",
    "source": "https://www.ums-rf.com/wp-content/uploads/2025/07/Flyer_Satcom.pdf",
-   "status_detail": "active (2025 flyer)"
+   "status_detail": "active (2025 flyer)",
+   "first_seen": "2026-11-26"
   },
   {
    "part": "CHA2069-FAB / -QDG",
@@ -455,7 +478,8 @@
    "status": "attivo",
    "source": "https://www.ums-rf.com/wp-content/uploads/2025/07/Flyer_Satcom.pdf",
    "note": "QDG datasheet says 18-31 GHz, NF 3-4.5 dB, gain 20 dB",
-   "status_detail": "active (2025 flyer)"
+   "status_detail": "active (2025 flyer)",
+   "first_seen": "2026-11-26"
   },
   {
    "part": "PMA3-24323LN+",
@@ -469,7 +493,8 @@
    "status": "attivo",
    "source": "https://www.minicircuits.com/pdfs/PMA3-24323LN+.pdf",
    "note": "at 24 GHz; gain given as 14.7-16.1 dB, midpoint stored",
-   "status_detail": "active"
+   "status_detail": "active",
+   "first_seen": "2026-11-26"
   },
   {
    "part": "YLN227-1726B1",
@@ -482,7 +507,8 @@
    "tech": null,
    "status": "attivo",
    "source": "https://www.yifengelectronics.com/cms/index/getpdf.html?id=20346",
-   "status_detail": "active (listed)"
+   "status_detail": "active (listed)",
+   "first_seen": "2026-11-26"
   },
   {
    "part": "YLN86-1726C1",
@@ -495,7 +521,8 @@
    "tech": null,
    "status": "attivo",
    "source": "https://www.yifengelectronics.com/cms/index/getpdf.html?id=20345",
-   "status_detail": "active (listed)"
+   "status_detail": "active (listed)",
+   "first_seen": "2026-11-26"
   },
   {
    "part": "YLN185-1840B1",
@@ -508,7 +535,8 @@
    "tech": null,
    "status": "attivo",
    "source": "https://www.yifengelectronics.com/cms/index/getpdf.html?id=20348",
-   "status_detail": "active (listed)"
+   "status_detail": "active (listed)",
+   "first_seen": "2026-11-26"
   },
   {
    "part": "LNF-LNR16_28WA_SV",
@@ -522,7 +550,8 @@
    "status": "attivo",
    "source": "https://akmetron.ru/upload/iblock/45f/lim58vy2dhavl0ra1s43iug0sw7fm6hf/lnf_lnr16_28wa_sv.pdf",
    "note": "room-temp; 129 K headline",
-   "status_detail": "active"
+   "status_detail": "active",
+   "first_seen": "2026-11-26"
   },
   {
    "part": "CE3520K3",
@@ -536,7 +565,8 @@
    "status": "attivo",
    "source": "https://www.cel.com/documents/2023_RF_GaAs_FETs_product_brief.pdf",
    "note": "NF/Ga at 24 GHz (0.55 dB / 13.8 dB at 20 GHz); replaces NE3514S02/NE3520S03",
-   "status_detail": "active"
+   "status_detail": "active",
+   "first_seen": "2026-11-26"
   },
   {
    "part": "CE3521M4",
@@ -550,7 +580,8 @@
    "status": "attivo",
    "source": "https://www.cel.com/documents/2023_RF_GaAs_FETs_product_brief.pdf",
    "note": "at 20 GHz",
-   "status_detail": "active"
+   "status_detail": "active",
+   "first_seen": "2026-11-26"
   },
   {
    "part": "CHA2352-98F",
@@ -563,7 +594,8 @@
    "tech": "GaAs",
    "status": "attivo",
    "source": "https://www.ums-rf.com/wp-content/uploads/2025/07/Flyer_Satcom.pdf",
-   "status_detail": "active (2025 flyer)"
+   "status_detail": "active (2025 flyer)",
+   "first_seen": "2026-11-26"
   },
   {
    "part": "YLN75-3252C1",
@@ -577,7 +609,8 @@
    "status": "attivo",
    "source": "https://www.yifengelectronics.com/cms/index/getpdf.html?id=20356",
    "note": "single +5 V, 12 mA; NF is band typ",
-   "status_detail": "active (listed)"
+   "status_detail": "active (listed)",
+   "first_seen": "2026-11-26"
   },
   {
    "part": "LNF-LNR28_52WB_SV",
@@ -591,7 +624,8 @@
    "status": "attivo",
    "source": "https://akmetron.ru/upload/iblock/481/xb029rflkx6s6ro6ynbu8026z8urp3vp/lnf_lnr28_52wb_sv.pdf",
    "note": "140 K headline",
-   "status_detail": "active"
+   "status_detail": "active",
+   "first_seen": "2026-11-26"
   },
   {
    "part": "LNF-LNR45_77WA_SV",
@@ -605,7 +639,8 @@
    "status": "attivo",
    "source": "https://akmetron.ru/upload/iblock/78b/9meh35d3cb0yilvxjw64shfxufa8ffo9/lnf_lnr45_77wa_sv.pdf",
    "note": "210 K headline; covers 47 and 76 GHz",
-   "status_detail": "active"
+   "status_detail": "active",
+   "first_seen": "2026-11-26"
   },
   {
    "part": "ALP381",
@@ -618,7 +653,8 @@
    "tech": "InP HEMT 0.1 um",
    "status": "attivo",
    "source": "https://cdn.northropgrumman.com/-/media/Project/Northrop-Grumman/ngc/what-we-do/mission-solutions/microelectronics-products/Microelectronics-ALP381.pdf",
-   "status_detail": "active (datasheet online)"
+   "status_detail": "active (datasheet online)",
+   "first_seen": "2026-11-26"
   },
   {
    "part": "CGY2272UH",
@@ -631,7 +667,8 @@
    "tech": null,
    "status": "attivo",
    "source": "https://macom.com/european-semiconductor-center/mesc-products",
-   "status_detail": "active (listed)"
+   "status_detail": "active (listed)",
+   "first_seen": "2026-11-26"
   },
   {
    "part": "LN3-75",
@@ -644,7 +681,8 @@
    "tech": "InP HEMT",
    "status": "obsoleto",
    "source": "https://mmics.hrl.com/InP.html",
-   "status_detail": "obsolete (discontinued)"
+   "status_detail": "obsolete (discontinued)",
+   "first_seen": "2026-11-26"
   },
   {
    "part": "HMC8325",
@@ -657,7 +695,8 @@
    "tech": "GaAs",
    "status": "attivo",
    "source": "https://analog.com/en/products/HMC8325",
-   "status_detail": "active (Recommended for new designs)"
+   "status_detail": "active (Recommended for new designs)",
+   "first_seen": "2026-11-26"
   },
   {
    "part": "ADL7003",
@@ -670,7 +709,8 @@
    "tech": "GaAs pHEMT",
    "status": "attivo",
    "source": "https://www.analog.com/en/products/adl7003.html",
-   "status_detail": "active (Recommended for new designs)"
+   "status_detail": "active (Recommended for new designs)",
+   "first_seen": "2026-11-26"
   },
   {
    "part": "HMC-ALH509-DIE",
@@ -683,7 +723,8 @@
    "tech": "GaAs HEMT",
    "status": "NRND",
    "source": "https://www.analog.com/en/products/hmc-alh509-die.html",
-   "status_detail": "NRND (Last time buy)"
+   "status_detail": "NRND (Last time buy)",
+   "first_seen": "2026-11-26"
   },
   {
    "part": "HMC-ALH508-DIE",
@@ -696,7 +737,8 @@
    "tech": "GaAs HEMT",
    "status": "obsoleto",
    "source": "https://www.analog.com/en/products/hmc-alh508-die.html",
-   "status_detail": "obsolete (PCN 20_0057)"
+   "status_detail": "obsolete (PCN 20_0057)",
+   "first_seen": "2026-11-26"
   },
   {
    "part": "CGY2190UH/C2",
@@ -710,7 +752,8 @@
    "status": "attivo",
    "source": "https://macom.com/products/product-detail/CGY2190UH",
    "note": "NF at 90 GHz; spec table 75-100 GHz",
-   "status_detail": "active (samples)"
+   "status_detail": "active (samples)",
+   "first_seen": "2026-11-26"
   },
   {
    "part": "ZVA-71863LNX+",
@@ -724,7 +767,8 @@
    "status": "attivo",
    "source": "https://www.minicircuits.com/pdfs/ZVA-71863LNX+.pdf",
    "note": "NF/gain at 76 GHz; Psat 18 dBm",
-   "status_detail": "active"
+   "status_detail": "active",
+   "first_seen": "2026-11-26"
   },
   {
    "part": "LNF-LNR65_115WB",
@@ -737,7 +781,8 @@
    "tech": "InP HEMT MMIC",
    "status": "attivo",
    "source": "https://everythingrf.com/products/microwave-rf-amplifiers/low-noise-factory/567-502-lnf-lnr65-115wb",
-   "status_detail": "active"
+   "status_detail": "active",
+   "first_seen": "2026-11-26"
   },
   {
    "part": "YLN76-6090C1",
@@ -750,7 +795,8 @@
    "tech": null,
    "status": "attivo",
    "source": "https://www.yifengelectronics.com/cms/index/getpdf.html?id=20358",
-   "status_detail": "active (listed)"
+   "status_detail": "active (listed)",
+   "first_seen": "2026-11-26"
   },
   {
    "part": "YLN16-075110C1",
@@ -763,7 +809,8 @@
    "tech": null,
    "status": "attivo",
    "source": "https://www.yifengelectronics.com/cms/index/getpdf.html?id=20359",
-   "status_detail": "active (listed)"
+   "status_detail": "active (listed)",
+   "first_seen": "2026-11-26"
   },
   {
    "part": "gANZ0032A",
@@ -777,7 +824,8 @@
    "status": "attivo",
    "source": "https://apctech.com/ganz0032.html",
    "note": "E1 71-76 GHz LNA; gain 19-20 dB",
-   "status_detail": "active (via APC Technology)"
+   "status_detail": "active (via APC Technology)",
+   "first_seen": "2026-11-26"
   },
   {
    "part": "gANZ0017",
@@ -790,7 +838,8 @@
    "tech": null,
    "status": "attivo",
    "source": "https://apctech.com/ganz0017.html",
-   "status_detail": "active (via APC Technology)"
+   "status_detail": "active (via APC Technology)",
+   "first_seen": "2026-11-26"
   },
   {
    "part": "WR10AMP-LN",
@@ -803,7 +852,8 @@
    "tech": null,
    "status": "attivo",
    "source": "https://vadiodes.com/en/products/amplifier",
-   "status_detail": "active"
+   "status_detail": "active",
+   "first_seen": "2026-11-26"
   },
   {
    "part": "LN4-110",
@@ -816,7 +866,8 @@
    "tech": "InP HEMT",
    "status": "obsoleto",
    "source": "https://mmics.hrl.com/InP.html",
-   "status_detail": "obsolete (discontinued)"
+   "status_detail": "obsolete (discontinued)",
+   "first_seen": "2026-11-26"
   },
   {
    "part": "LN5-100",
@@ -829,7 +880,8 @@
    "tech": "InP HEMT",
    "status": "obsoleto",
    "source": "https://mmics.hrl.com/InP.html",
-   "status_detail": "obsolete (discontinued)"
+   "status_detail": "obsolete (discontinued)",
+   "first_seen": "2026-11-26"
   },
   {
    "part": "WR8.0AMP-LN",
@@ -843,7 +895,8 @@
    "status": "attivo",
    "source": "https://vadiodes.com/en/products/amplifier",
    "note": "best fit found for 122 GHz",
-   "status_detail": "active"
+   "status_detail": "active",
+   "first_seen": "2026-11-26"
   },
   {
    "part": "WR6.5AMP-LN",
@@ -856,7 +909,8 @@
    "tech": null,
    "status": "attivo",
    "source": "https://vadiodes.com/en/products/amplifier",
-   "status_detail": "active"
+   "status_detail": "active",
+   "first_seen": "2026-11-26"
   },
   {
    "part": "D-LNA-110-170-30-6",
@@ -869,7 +923,8 @@
    "tech": null,
    "status": "attivo",
    "source": "https://everythingrf.com/products/microwave-rf-amplifiers/radiometer-physics-gmbh/567-1908-d-lna-110-170-30-6-03000025",
-   "status_detail": "active"
+   "status_detail": "active",
+   "first_seen": "2026-11-26"
   },
   {
    "part": "SBL-1141741860-0606-V1",
@@ -882,7 +937,8 @@
    "tech": null,
    "status": "attivo",
    "source": "https://everythingrf.com/products/microwave-rf-amplifiers/sage-millimeter-inc/567-278-sbl-1141741860-0606-v1",
-   "status_detail": "active"
+   "status_detail": "active",
+   "first_seen": "2026-11-26"
   },
   {
    "part": "AT-LNA-110170-3306",
@@ -896,7 +952,8 @@
    "status": "attivo",
    "source": "https://everythingrf.com/products/microwave-rf-amplifiers/at-microwave/567-1438-at-lna-110170-3306",
    "note": "NF given as <8 dB",
-   "status_detail": "active"
+   "status_detail": "active",
+   "first_seen": "2026-11-26"
   },
   {
    "part": "MLA1101",
@@ -910,7 +967,8 @@
    "status": "attivo",
    "source": "https://cdn.northropgrumman.com/-/media/wp-content/uploads/Microelectronics-MLA1101.pdf",
    "note": "features list says 16 dB gain, table 18 dB; ideal for 134 GHz",
-   "status_detail": "active (datasheet online)"
+   "status_detail": "active (datasheet online)",
+   "first_seen": "2026-11-26"
   }
  ],
  "pa_parts": [
@@ -926,7 +984,8 @@
    "status": "attivo",
    "source": "https://www.qorvo.com/products/p/TGA2238",
    "note": "~60 W",
-   "status_detail": "active (Production)"
+   "status_detail": "active (Production)",
+   "first_seen": "2026-11-26"
   },
   {
    "part": "MAAP-011422-DIE",
@@ -940,7 +999,8 @@
    "status": "attivo",
    "source": "https://macom.com/products/product-detail/MAAP-011422-DIE",
    "note": "41.5 dBm at 12 GHz per features",
-   "status_detail": "active (orderable)"
+   "status_detail": "active (orderable)",
+   "first_seen": "2026-11-26"
   },
   {
    "part": "CMPA801B030S",
@@ -954,7 +1014,8 @@
    "status": "attivo",
    "source": "https://www.macom.com/files/live/sites/macom/files/Brochures/MACOM_GaN_MMIC_Brochure.pdf",
    "note": "40 W Psat (converted to dBm); gain is large-signal",
-   "status_detail": "active (in brochure)"
+   "status_detail": "active (in brochure)",
+   "first_seen": "2026-11-26"
   },
   {
    "part": "CHA8312-99F",
@@ -967,7 +1028,8 @@
    "format": "die",
    "status": "attivo",
    "source": "https://www.ums-rf.com/wp-content/uploads/2025/07/Flyer_Satcom.pdf",
-   "status_detail": "active (2025 flyer)"
+   "status_detail": "active (2025 flyer)",
+   "first_seen": "2026-11-26"
   },
   {
    "part": "YGPA111-0811C1",
@@ -981,7 +1043,8 @@
    "status": "attivo",
    "source": "https://www.yifengelectronics.com/cms/index/getpdf.html?id=21098",
    "note": "+48 V, PAE 45%",
-   "status_detail": "active (listed)"
+   "status_detail": "active (listed)",
+   "first_seen": "2026-11-26"
   },
   {
    "part": "YGPA184-1013C1",
@@ -995,7 +1058,8 @@
    "status": "attivo",
    "source": "https://www.yifengelectronics.com/cms/index/getpdf.html?id=21100",
    "note": "+28 V, PAE 37%",
-   "status_detail": "active (listed)"
+   "status_detail": "active (listed)",
+   "first_seen": "2026-11-26"
   },
   {
    "part": "YGPA87-1018C1",
@@ -1008,7 +1072,8 @@
    "format": null,
    "status": "attivo",
    "source": "https://www.yifengelectronics.com/cms/index/getpdf.html?id=21101",
-   "status_detail": "active (listed)"
+   "status_detail": "active (listed)",
+   "first_seen": "2026-11-26"
   },
   {
    "part": "ADPA7008",
@@ -1022,7 +1087,8 @@
    "status": "attivo",
    "source": "https://www.analog.com/en/products/adpa7008.html",
    "note": "specs only given 22-42 GHz; 47 GHz performance not stated",
-   "status_detail": "active (Recommended for new designs)"
+   "status_detail": "active (Recommended for new designs)",
+   "first_seen": "2026-11-26"
   },
   {
    "part": "HMC1022A",
@@ -1036,7 +1102,8 @@
    "status": "attivo",
    "source": "https://www.analog.com/en/products/hmc1022a-die.html",
    "note": "Psat specified only to 30 GHz",
-   "status_detail": "active (Recommended for new designs)"
+   "status_detail": "active (Recommended for new designs)",
+   "first_seen": "2026-11-26"
   },
   {
    "part": "YGPA79-1826C1",
@@ -1049,7 +1116,8 @@
    "format": null,
    "status": "attivo",
    "source": "https://www.yifengelectronics.com/cms/index/getpdf.html?id=21122",
-   "status_detail": "active (listed)"
+   "status_detail": "active (listed)",
+   "first_seen": "2026-11-26"
   },
   {
    "part": "YPA125-1840C1",
@@ -1062,7 +1130,8 @@
    "format": null,
    "status": "attivo",
    "source": "https://www.yifengelectronics.com/cms/index/getpdf.html?id=21124",
-   "status_detail": "active (listed)"
+   "status_detail": "active (listed)",
+   "first_seen": "2026-11-26"
   },
   {
    "part": "YPA64-1840C1",
@@ -1075,7 +1144,8 @@
    "format": null,
    "status": "attivo",
    "source": "https://www.yifengelectronics.com/cms/index/getpdf.html?id=21123",
-   "status_detail": "active (listed)"
+   "status_detail": "active (listed)",
+   "first_seen": "2026-11-26"
   },
   {
    "part": "CHA3395-98F / -QDG",
@@ -1089,7 +1159,8 @@
    "status": "attivo",
    "source": "https://www.ums-rf.com/wp-content/uploads/2025/07/Flyer_Satcom.pdf",
    "note": "medium power",
-   "status_detail": "active (2025 flyer)"
+   "status_detail": "active (2025 flyer)",
+   "first_seen": "2026-11-26"
   },
   {
    "part": "CHA4396-QKB",
@@ -1103,7 +1174,8 @@
    "status": "attivo",
    "source": "https://www.ums-rf.com/wp-content/uploads/2025/07/Flyer_Satcom.pdf",
    "note": "24.048 at band edge",
-   "status_detail": "active (2025 flyer)"
+   "status_detail": "active (2025 flyer)",
+   "first_seen": "2026-11-26"
   },
   {
    "part": "YPA47-4653C1",
@@ -1117,7 +1189,8 @@
    "status": "attivo",
    "source": "https://www.yifengelectronics.com/cms/index/getpdf.html?id=21131",
    "note": "Vd 18 V 1.4 A, PAE 24%; the user's die",
-   "status_detail": "active (listed)"
+   "status_detail": "active (listed)",
+   "first_seen": "2026-11-26"
   },
   {
    "part": "YPA50-4653C1",
@@ -1130,7 +1203,8 @@
    "format": null,
    "status": "attivo",
    "source": "https://www.yifengelectronics.com/cms/index/getpdf.html?id=21132",
-   "status_detail": "active (listed)"
+   "status_detail": "active (listed)",
+   "first_seen": "2026-11-26"
   },
   {
    "part": "ADPA7004",
@@ -1144,7 +1218,8 @@
    "status": "attivo",
    "source": "https://www.analog.com/en/products/adpa7004",
    "note": "specs given 45-75 GHz; covers 47, 76 GHz edge",
-   "status_detail": "active (Recommended for new designs)"
+   "status_detail": "active (Recommended for new designs)",
+   "first_seen": "2026-11-26"
   },
   {
    "part": "QPA4446D",
@@ -1158,7 +1233,8 @@
    "status": "attivo",
    "source": "https://qorvo.com/products/p/QPA4446D",
    "note": "does NOT reach 47 GHz; listed as Qorvo's nearest Q-band PA (TGA4046 41-46 GHz discontinued)",
-   "status_detail": "active (Production)"
+   "status_detail": "active (Production)",
+   "first_seen": "2026-11-26"
   },
   {
    "part": "HMC7543",
@@ -1172,7 +1248,8 @@
    "status": "attivo",
    "source": "https://analog.com/en/hmc7543",
    "note": "76.032 GHz is 32 MHz above spec edge",
-   "status_detail": "active (Recommended for new designs)"
+   "status_detail": "active (Recommended for new designs)",
+   "first_seen": "2026-11-26"
   },
   {
    "part": "ZVA-71863LNX+",
@@ -1186,7 +1263,8 @@
    "status": "attivo",
    "source": "https://www.minicircuits.com/pdfs/ZVA-71863LNX+.pdf",
    "note": "Psat/gain at 76 GHz",
-   "status_detail": "active"
+   "status_detail": "active",
+   "first_seen": "2026-11-26"
   },
   {
    "part": "HHPAE-459",
@@ -1200,7 +1278,8 @@
    "status": "sconosciuto",
    "source": "https://www.eenewseurope.com/en/high-reliability-power-amplifier-covers-71-to-76-ghz/",
    "note": "P1dB +18 dBm; 76.032 at edge",
-   "status_detail": "unknown"
+   "status_detail": "unknown",
+   "first_seen": "2026-11-26"
   },
   {
    "part": "HMC8142",
@@ -1214,7 +1293,8 @@
    "status": "attivo",
    "source": "https://www.analog.com/en/products/hmc8142.html",
    "note": "does not cover 76 GHz; listed as reference",
-   "status_detail": "active"
+   "status_detail": "active",
+   "first_seen": "2026-11-26"
   },
   {
    "part": "gAPZ0045",
@@ -1228,7 +1308,8 @@
    "status": "attivo",
    "source": "https://apctech.com/gapz0045.html",
    "note": "W-band; does not cover 76 GHz",
-   "status_detail": "active (via APC)"
+   "status_detail": "active (via APC)",
+   "first_seen": "2026-11-26"
   },
   {
    "part": "BAL-WPA-T3L",
@@ -1242,7 +1323,8 @@
    "status": "nuovo",
    "source": "https://mmics.hrl.com/",
    "note": "does not cover 76 GHz",
-   "status_detail": "new"
+   "status_detail": "new",
+   "first_seen": "2026-11-26"
   },
   {
    "part": "MAAP-011451-DIE",
@@ -1256,7 +1338,8 @@
    "status": "attivo",
    "source": "https://cdn.macom.com/datasheets/MAAP-011451-DIE.pdf",
    "note": "Psat 28/26/26 dBm at 71–76/76–81/81–86 GHz (IDQ 760 mA, 4 V); gain 21/18/17 dB",
-   "p1db_dbm": 26
+   "p1db_dbm": 26,
+   "first_seen": "2026-11-28"
   },
   {
    "part": "MAAP-011388-DIE",
@@ -1270,7 +1353,8 @@
    "status": "attivo",
    "source": "https://cdn.macom.com/datasheets/MAAP-011388-DIE.pdf",
    "note": "P1dB 29.5 dBm (71–76 GHz), 28 dBm (81–86 GHz); 31 dBm at 6 dB compression; Psat only as a curve",
-   "p1db_dbm": 29
+   "p1db_dbm": 29,
+   "first_seen": "2026-11-28"
   },
   {
    "part": "MAAP-011106",
@@ -1284,7 +1368,8 @@
    "status": "attivo",
    "source": "https://www.macom.com/products/product-detail/MAAP-011106",
    "note": "4 stages, 3.78 × 2.50 mm",
-   "p1db_dbm": 23
+   "p1db_dbm": 23,
+   "first_seen": "2026-11-28"
   },
   {
    "part": "ADMV7710",
@@ -1298,7 +1383,8 @@
    "status": "attivo",
    "source": "https://analog.com/en/products/ADMV7710",
    "note": "~0.8 W; die 3.0 × 4.0 mm",
-   "p1db_dbm": 28
+   "p1db_dbm": 28,
+   "first_seen": "2026-11-28"
   },
   {
    "part": "ADMV7810",
@@ -1312,7 +1398,8 @@
    "status": "attivo",
    "source": "https://analog.com/en/products/ADMV7810",
    "note": "81–86 GHz: outside the 76 GHz band",
-   "p1db_dbm": 28
+   "p1db_dbm": 28,
+   "first_seen": "2026-11-28"
   },
   {
    "part": "HMC-AUH320-DIE",
@@ -1326,7 +1413,8 @@
    "status": "obsoleto",
    "source": "https://www.analog.com/en/products/hmc-auh320-die.html",
    "note": "medium power, P1dB +15 dBm, 4 stages",
-   "p1db_dbm": 15
+   "p1db_dbm": 15,
+   "first_seen": "2026-11-28"
   },
   {
    "part": "APH668",
@@ -1339,7 +1427,8 @@
    "format": "die",
    "status": "attivo",
    "source": "https://cdn.northropgrumman.com/-/media/wp-content/uploads/Microelectronics-APH668.pdf",
-   "note": "3 stages; preliminary datasheet"
+   "note": "3 stages; preliminary datasheet",
+   "first_seen": "2026-11-28"
   },
   {
    "part": "gAPZ0051",
@@ -1353,7 +1442,8 @@
    "status": "attivo",
    "source": "https://apctech.com/gapz0051.html",
    "note": "on-chip power detectors; packaged version gMPA0017",
-   "p1db_dbm": 26
+   "p1db_dbm": 26,
+   "first_seen": "2026-11-28"
   },
   {
    "part": "AT-PA-7186-1626",
@@ -1367,7 +1457,8 @@
    "status": "attivo",
    "source": "https://spegroup.ru/upload/wikifiles%203/datasheet_AT-PA-7186-1626.pdf",
    "note": "heat sink supplied above +20 dBm",
-   "p1db_dbm": 25
+   "p1db_dbm": 25,
+   "first_seen": "2026-11-28"
   },
   {
    "part": "WR12AMP",
@@ -1381,7 +1472,8 @@
    "status": "attivo",
    "source": "https://vadiodes.com/en/products/amplifier",
    "note": "VDI typical values; -M/-S = more stages in parallel",
-   "p1db_dbm": 16
+   "p1db_dbm": 16,
+   "first_seen": "2026-11-28"
   },
   {
    "part": "WR12AMP-S2",
@@ -1395,7 +1487,8 @@
    "status": "attivo",
    "source": "https://vadiodes.com/en/products/amplifier",
    "note": "VDI typical values; -M/-S = more stages in parallel",
-   "p1db_dbm": 18
+   "p1db_dbm": 18,
+   "first_seen": "2026-11-28"
   },
   {
    "part": "WR12AMP-S4",
@@ -1409,7 +1502,8 @@
    "status": "attivo",
    "source": "https://vadiodes.com/en/products/amplifier",
    "note": "VDI typical values; -M/-S = more stages in parallel",
-   "p1db_dbm": 20
+   "p1db_dbm": 20,
+   "first_seen": "2026-11-28"
   },
   {
    "part": "WR10AMP",
@@ -1423,7 +1517,8 @@
    "status": "attivo",
    "source": "https://vadiodes.com/en/products/amplifier",
    "note": "VDI typical values; -M/-S = more stages in parallel",
-   "p1db_dbm": 16
+   "p1db_dbm": 16,
+   "first_seen": "2026-11-28"
   },
   {
    "part": "WR10AMP-S2",
@@ -1437,7 +1532,8 @@
    "status": "attivo",
    "source": "https://vadiodes.com/en/products/amplifier",
    "note": "VDI typical values; -M/-S = more stages in parallel",
-   "p1db_dbm": 18
+   "p1db_dbm": 18,
+   "first_seen": "2026-11-28"
   },
   {
    "part": "WR10AMP-S4",
@@ -1451,7 +1547,8 @@
    "status": "attivo",
    "source": "https://vadiodes.com/en/products/amplifier",
    "note": "VDI typical values; -M/-S = more stages in parallel",
-   "p1db_dbm": 21
+   "p1db_dbm": 21,
+   "first_seen": "2026-11-28"
   },
   {
    "part": "WR8.0AMP",
@@ -1465,7 +1562,8 @@
    "status": "attivo",
    "source": "https://vadiodes.com/en/products/amplifier",
    "note": "VDI typical values; -M/-S = more stages in parallel",
-   "p1db_dbm": 13
+   "p1db_dbm": 13,
+   "first_seen": "2026-11-28"
   },
   {
    "part": "WR8.0AMP-M2",
@@ -1479,7 +1577,8 @@
    "status": "attivo",
    "source": "https://vadiodes.com/en/products/amplifier",
    "note": "VDI typical values; -M/-S = more stages in parallel",
-   "p1db_dbm": 18
+   "p1db_dbm": 18,
+   "first_seen": "2026-11-28"
   },
   {
    "part": "WR8.0AMP-M4",
@@ -1493,7 +1592,8 @@
    "status": "attivo",
    "source": "https://vadiodes.com/en/products/amplifier",
    "note": "VDI typical values; -M/-S = more stages in parallel",
-   "p1db_dbm": 21
+   "p1db_dbm": 21,
+   "first_seen": "2026-11-28"
   },
   {
    "part": "WR8.0AMP-M8",
@@ -1507,7 +1607,8 @@
    "status": "attivo",
    "source": "https://vadiodes.com/en/products/amplifier",
    "note": "VDI typical values; -M/-S = more stages in parallel",
-   "p1db_dbm": 24
+   "p1db_dbm": 24,
+   "first_seen": "2026-11-28"
   },
   {
    "part": "WR6.5AMP",
@@ -1521,7 +1622,8 @@
    "status": "attivo",
    "source": "https://vadiodes.com/en/products/amplifier",
    "note": "VDI typical values; -M/-S = more stages in parallel",
-   "p1db_dbm": 11
+   "p1db_dbm": 11,
+   "first_seen": "2026-11-28"
   },
   {
    "part": "WR6.5AMP-S4",
@@ -1535,7 +1637,8 @@
    "status": "attivo",
    "source": "https://vadiodes.com/en/products/amplifier",
    "note": "VDI typical values; -M/-S = more stages in parallel",
-   "p1db_dbm": 16
+   "p1db_dbm": 16,
+   "first_seen": "2026-11-28"
   },
   {
    "part": "WR6.5AMP-S8",
@@ -1549,7 +1652,8 @@
    "status": "attivo",
    "source": "https://vadiodes.com/en/products/amplifier",
    "note": "VDI typical values; -M/-S = more stages in parallel",
-   "p1db_dbm": 18
+   "p1db_dbm": 18,
+   "first_seen": "2026-11-28"
   },
   {
    "part": "130AMP",
@@ -1563,7 +1667,8 @@
    "status": "attivo",
    "source": "https://vadiodes.com/en/products/amplifier",
    "note": "VDI typical values; -M/-S = more stages in parallel",
-   "p1db_dbm": 15
+   "p1db_dbm": 15,
+   "first_seen": "2026-11-28"
   },
   {
    "part": "130AMP-M2",
@@ -1577,7 +1682,8 @@
    "status": "attivo",
    "source": "https://vadiodes.com/en/products/amplifier",
    "note": "VDI typical values; -M/-S = more stages in parallel",
-   "p1db_dbm": 18
+   "p1db_dbm": 18,
+   "first_seen": "2026-11-28"
   },
   {
    "part": "130AMP-M4",
@@ -1591,7 +1697,185 @@
    "status": "attivo",
    "source": "https://vadiodes.com/en/products/amplifier",
    "note": "VDI typical values; -M/-S = more stages in parallel",
-   "p1db_dbm": 21
+   "p1db_dbm": 21,
+   "first_seen": "2026-11-28"
+  },
+  {
+   "part": "TGM2635-CP",
+   "maker": "Qorvo",
+   "f_lo_ghz": 8,
+   "f_hi_ghz": 11,
+   "psat_dbm": 50,
+   "gain_db": 26,
+   "format": "modulo (CP flange 19.05x19.05 mm, 10 leads)",
+   "tech": "GaN on SiC 0.25 um",
+   "status": "attivo",
+   "status_detail": "active (Production)",
+   "role": "pa",
+   "source": "https://www.qorvo.com/products/p/TGM2635-CP",
+   "datasheet": "https://www.qorvo.com/products/r/ra004526",
+   "note": "100 W; gain >26 dB small-signal, 22.5 dB large-signal; PAE 35%",
+   "first_seen": "2026-11-28",
+   "pae_pct": 35
+  },
+  {
+   "part": "QPM1021",
+   "maker": "Qorvo",
+   "f_lo_ghz": 10,
+   "f_hi_ghz": 12,
+   "psat_dbm": 50,
+   "gain_db": 20,
+   "format": "modulo (CP package 19.05x19.05 mm)",
+   "tech": null,
+   "status": "attivo",
+   "status_detail": "active (Production)",
+   "role": "pa",
+   "source": "https://www.qorvo.com/products/amplifiers/power-amplifiers/parametric-table",
+   "note": "100 W; PAE 32% (Qorvo parametric table)",
+   "first_seen": "2026-11-28",
+   "pae_pct": 32
+  },
+  {
+   "part": "QPA2811",
+   "maker": "Qorvo",
+   "f_lo_ghz": 8.5,
+   "f_hi_ghz": 10.55,
+   "psat_dbm": 48.9,
+   "gain_db": 27.9,
+   "format": "package (QFN 7x7 mm, 48 pin)",
+   "tech": "GaN on SiC 0.15 um (QGaN15)",
+   "status": "attivo",
+   "status_detail": "active (Production)",
+   "role": "pa",
+   "source": "https://www.qorvo.com/products/p/QPA2811",
+   "datasheet": "https://www.qorvo.com/products/r/ra007582",
+   "note": "60 W; PAE 48.5%; driver recommended by Qorvo: QPA0812",
+   "first_seen": "2026-11-28",
+   "pae_pct": 48.5
+  },
+  {
+   "part": "TGA2238-CP",
+   "maker": "Qorvo",
+   "f_lo_ghz": 8,
+   "f_hi_ghz": 11,
+   "psat_dbm": 46.99,
+   "gain_db": 28,
+   "format": "package (Cu base)",
+   "tech": "GaN on SiC",
+   "status": "attivo",
+   "status_detail": "active (Production)",
+   "role": "pa",
+   "source": "https://www.qorvo.com/products/amplifiers/power-amplifiers/parametric-table",
+   "note": "50 W; gain >28 dB; PAE 34% (Qorvo parametric table)",
+   "first_seen": "2026-11-28",
+   "pae_pct": 34
+  },
+  {
+   "part": "TGA2312-FL",
+   "maker": "Qorvo",
+   "f_lo_ghz": 9,
+   "f_hi_ghz": 10,
+   "psat_dbm": 47.78,
+   "gain_db": 13,
+   "format": "package (flange)",
+   "tech": null,
+   "status": "attivo",
+   "status_detail": "active (Production)",
+   "role": "pa",
+   "source": "https://www.qorvo.com/products/amplifiers/power-amplifiers/parametric-table",
+   "note": "60 W; PAE 38% (Qorvo parametric table)",
+   "first_seen": "2026-11-28",
+   "pae_pct": 38
+  },
+  {
+   "part": "QPA1111",
+   "maker": "Qorvo",
+   "f_lo_ghz": 8.5,
+   "f_hi_ghz": 10.5,
+   "psat_dbm": null,
+   "gain_db": 38,
+   "format": "package (QFN 6x6 mm)",
+   "tech": "GaN on SiC 0.15 um (QGaN15)",
+   "status": "attivo",
+   "status_detail": "active (Production)",
+   "role": "pa",
+   "source": "https://www.qorvo.com/products/p/QPA1111",
+   "datasheet": "https://www.qorvo.com/products/r/ra007677",
+   "note": "30 W typ (45 dBm at Pin 18 dBm); 38 dB small-signal gain; PAE 45%",
+   "first_seen": "2026-11-28",
+   "pae_pct": 45
+  },
+  {
+   "part": "QPA1011",
+   "maker": "Qorvo",
+   "f_lo_ghz": 7.9,
+   "f_hi_ghz": 11,
+   "psat_dbm": null,
+   "gain_db": 26,
+   "format": "package (QFN 4.5x5 mm)",
+   "tech": "GaN on SiC 0.15 um (QGaN15)",
+   "status": "attivo",
+   "status_detail": "active (Production)",
+   "role": "pa",
+   "source": "https://www.qorvo.com/products/p/QPA1011",
+   "datasheet": "https://www.qorvo.com/products/r/ra005230",
+   "note": "25 W typ (44.5 dBm at Pin 25 dBm); 19.5 dB large-signal gain; PAE 37.5%",
+   "first_seen": "2026-11-28",
+   "pae_pct": 37.5
+  },
+  {
+   "part": "QPA1011D",
+   "maker": "Qorvo",
+   "f_lo_ghz": 7.9,
+   "f_hi_ghz": 11,
+   "psat_dbm": null,
+   "gain_db": 26,
+   "format": "die (2.75x3.12 mm)",
+   "tech": "GaN on SiC 0.15 um (QGaN15)",
+   "status": "attivo",
+   "status_detail": "active (Production)",
+   "role": "pa",
+   "source": "https://www.qorvo.com/products/p/QPA1011D",
+   "datasheet": "https://www.qorvo.com/products/r/ra005236",
+   "note": "25 W typ (45 dBm at Pin 25 dBm); 20 dB large-signal gain; PAE 37%",
+   "first_seen": "2026-11-28",
+   "pae_pct": 37
+  },
+  {
+   "part": "QPA1022D",
+   "maker": "Qorvo",
+   "f_lo_ghz": 8.5,
+   "f_hi_ghz": 11,
+   "psat_dbm": 36.5,
+   "gain_db": 24,
+   "format": "die (2.65x1.25 mm)",
+   "tech": "GaN on SiC 0.15 um (QGaN15)",
+   "status": "attivo",
+   "status_detail": "active (Production)",
+   "role": "driver",
+   "source": "https://www.qorvo.com/products/p/QPA1022D",
+   "datasheet": "https://www.qorvo.com/products/r/ra005691",
+   "note": "4 W; PAE 45%: driver for the 25-100 W finals",
+   "first_seen": "2026-11-28",
+   "pae_pct": 45
+  },
+  {
+   "part": "QPB1024",
+   "maker": "Qorvo",
+   "f_lo_ghz": 8,
+   "f_hi_ghz": 11,
+   "psat_dbm": 57,
+   "gain_db": 27,
+   "format": "modulo (spatial-combining SSPA)",
+   "tech": null,
+   "status": "attivo",
+   "status_detail": "active (Production)",
+   "role": "pa",
+   "source": "https://www.qorvo.com/products/p/QPB1024",
+   "datasheet": "https://www.qorvo.com/products/r/ra006822",
+   "note": ">500 W (590-740 W in table); 28 V; 27-30 dB small-signal gain, ~20 dB large-signal",
+   "first_seen": "2026-11-28",
+   "vdc": 28
   }
  ],
  "pa_date_76_134": "2026-11-28"
