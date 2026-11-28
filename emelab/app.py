@@ -9,7 +9,7 @@ import os
 import streamlit as _st
 
 import emelab
-from emelab import coach, i18n, nav, tab_groups, tab_order, ui, ui_camera, ui_gpsdo, ui_live, ui_horizon, ui_moon, ui_nanoham, ui_q65lab, ui_radio, ui_skydome, ui_wsjtx_panel
+from emelab import coach, i18n, nav, tab_order, ui, ui_camera, ui_gpsdo, ui_live, ui_horizon, ui_moon, ui_nanoham, ui_q65lab, ui_radio, ui_skydome, ui_wsjtx_panel
 from emelab import settings as openems_local
 from emelab import charts, dismiss, session, stallwatch, wsqueue
 
@@ -130,10 +130,7 @@ TABS = [  # key, label, function — "wizard" and "station" are always shown
 # 0.1.10: a new EMELab shows only these tabs, in this order (after 🧭 Assistente); the others are switched on in
 # «Schede da mostrare e ordine» (Assistant). 🏠 Stazione is always shown.
 DEFAULT_ON = ["live", "station", "moon", "log", "planner"]
-# 0.1.29: the tabs go in three rows by kind of work (tab_groups.py); inside a row, the order of tab_groups
-_KEYS = [k for k, _, _ in TABS[1:]]
-DEFAULT_ORDER = [k for _, _, ks in tab_groups.GROUPS for k in ks if k in _KEYS] + \
-    [k for k in _KEYS if not any(k in ks for _, _, ks in tab_groups.GROUPS)]
+DEFAULT_ORDER = DEFAULT_ON + [k for k, _, _ in TABS[1:] if k not in DEFAULT_ON]
 _saved = openems_local.load_settings().get("tabs")
 if "tabs_on" not in S and _saved is not None and not openems_local.load_settings().get("tabs_defaults_0110"):
     _saved = [k for k in DEFAULT_ON if k != "station"]               # once: the new defaults also on PCs already set up
@@ -192,7 +189,7 @@ def _toggle_tab(k):
 
 
 def _move_tab(k, delta):
-    S["tabs_order"] = tab_groups.move(S["tabs_order"], k, delta)     # inside its own row of the menu
+    S["tabs_order"] = tab_order.move(S["tabs_order"], k, delta)
     _save_tabs()
 
 
@@ -201,11 +198,10 @@ def _reset_tab_order():
     _save_tabs()
 
 
-# The main menu: three rows, one per kind of work (📡 Fare EME · 📏 Misure e analisi · 🔧 Costruire e progettare), the
-# name of the row on the left. Low rows (26 px buttons) and small gaps, so 🔴 Live still fits 1920×1030 without scrolling.
+# The main menu: the tabs in your order, on up to three rows of the same length (Ivan, 28/11/2026: «menu in alto a 3
+# file e senza categorie»), with the look of the tab bar. Low rows, so 🔴 Live still fits 1920×1030 without scrolling.
 _MENU_CSS = """<style>
 .st-key-main_menu{gap:0 !important;margin-top:-30px;border-bottom:1px solid rgba(49,51,63,.2)}
-.st-key-main_menu [data-testid=stHorizontalBlock]{gap:8px !important;align-items:center}
 .st-key-main_menu [data-testid=stButtonGroup] div{gap:0 11px !important;flex-wrap:wrap}
 .st-key-main_menu [data-testid=stButtonGroup] button{min-height:30px !important;height:30px;padding:0 2px !important;
   border:none !important;border-radius:0 !important;background:transparent !important;box-shadow:none !important;
@@ -214,10 +210,7 @@ _MENU_CSS = """<style>
 .st-key-main_menu [data-testid=stButtonGroup] button[aria-checked=true]{border-bottom-color:#ff4b4b !important}
 .st-key-main_menu [data-testid=stButtonGroup] button[aria-checked=true] p{color:#ff4b4b}
 .st-key-main_menu [data-testid=stButtonGroup] button p{font-size:0.88rem}
-.st-key-main_menu .emelab-row{font-size:0.8rem;font-weight:600;white-space:nowrap;padding:2px 8px;border-radius:6px;
-  border-left:4px solid var(--c);transform:translateY(-7px);background:color-mix(in srgb,var(--c) 10%,transparent)}
 </style>"""
-_ROW_COLORS = {"eme": "#1f77b4", "measure": "#2ca02c", "build": "#ff7f0e"}
 
 
 def _tabs_settings():
@@ -229,20 +222,18 @@ def _tabs_settings():
 
 
 def _tabs_list():
-    st.caption("Spunta le schede che usi e spostale con ⬆️ ⬇️ dentro la loro riga del menu, anche più di una: la pagina "
-               "resta ferma e la scelta resta salvata su questo PC. 🧭 Assistente resta sempre la prima.")
+    st.caption("Spunta le schede che usi e spostale con ⬆️ ⬇️, anche più di una: la pagina resta ferma e la scelta "
+               "resta salvata su questo PC. 🧭 Assistente resta sempre la prima.")
     labels = {k: l for k, l, _ in TABS}
-    order = tab_groups.grouped(S["tabs_order"])
-    for g, glabel, keys in tab_groups.rows(order):
-        st.markdown(f"**{i18n.tr(glabel)}**")
-        for i, k in enumerate(keys):
-            S[f"tabvis_{k}"] = k == "station" or k in S["tabs_on"]
-            c = st.columns([8, 1, 1], vertical_alignment="center")
-            c[0].checkbox(labels[k], key=f"tabvis_{k}", on_change=_toggle_tab, args=(k,), disabled=k == "station",
-                          help="sempre visibile" if k == "station" else None)
-            c[1].button("⬆️", key=f"tabup_{k}", on_click=_move_tab, args=(k, -1), disabled=i == 0, help="sposta prima")
-            c[2].button("⬇️", key=f"tabdn_{k}", on_click=_move_tab, args=(k, 1), disabled=i == len(keys) - 1,
-                        help="sposta dopo")
+    order = S["tabs_order"]
+    for i, k in enumerate(order):
+        S[f"tabvis_{k}"] = k == "station" or k in S["tabs_on"]
+        c = st.columns([8, 1, 1], vertical_alignment="center")
+        c[0].checkbox(labels[k], key=f"tabvis_{k}", on_change=_toggle_tab, args=(k,), disabled=k == "station",
+                      help="sempre visibile" if k == "station" else None)
+        c[1].button("⬆️", key=f"tabup_{k}", on_click=_move_tab, args=(k, -1), disabled=i == 0, help="sposta prima")
+        c[2].button("⬇️", key=f"tabdn_{k}", on_click=_move_tab, args=(k, 1), disabled=i == len(order) - 1,
+                    help="sposta dopo")
     c = st.columns(2)
     c[0].button("↩️ Ordine originale", key="tab_order_reset", on_click=_reset_tab_order,
                 help="rimette le schede nell'ordine di EMELab (la scelta di quelle visibili resta)")
@@ -297,13 +288,10 @@ def _menu_pick(g):
 with _st.sidebar:                                    # in the sidebar: no empty gap above the menu
     _st.markdown(_MENU_CSS, unsafe_allow_html=True)
 with _st.container(key="main_menu"):
-    for _g, _glabel, _keys in tab_groups.rows(_shown_keys):
-        S[f"menu_{_g}"] = _active if _active in _keys else None
-        _c = _st.columns([1.12, 9], vertical_alignment="center")
-        _c[0].markdown(f'<div class="emelab-row" style="--c:{_ROW_COLORS.get(_g, "#888")}">{i18n.tr(_glabel)}</div>',
-                       unsafe_allow_html=True)
-        _c[1].pills(i18n.tr(_glabel), _keys, selection_mode="single", key=f"menu_{_g}", format_func=_lab.get,
-                    label_visibility="collapsed", on_change=_menu_pick, args=(_g,))
+    for _r, _keys in enumerate(tab_order.menu_rows(_shown_keys)):
+        S[f"menu_{_r}"] = _active if _active in _keys else None
+        _st.pills("Schede", _keys, selection_mode="single", key=f"menu_{_r}", format_func=_lab.get,
+                  label_visibility="collapsed", on_change=_menu_pick, args=(_r,))
 # Only the open tab is drawn (before, with the tab bar, EMELab drew every tab at each click): pages open faster.
 if _active != "new" and S.get("em_af_was_open"):
     S["em_af_was_open"] = False                     # ➕ Nuova misura reads the instruments again when it is reopened

@@ -39,20 +39,19 @@ def test_assistant_moves_and_hides_tabs(tmp_path, monkeypatch):
     assert not at.exception, [e.value for e in at.exception]
     assert not any("Schede da mostrare" in e.label for e in at.sidebar.expander)
     labels = menu_labels(at)
-    assert labels == ["🧭 Assistente", "🔴 Live", "🌙 Luna", "🗓️ Pianificatore", "📡 Log QSO", "🏠 Stazione"]
-    at.button(key="tabup_log").click().run()          # above 👥 Stazioni EME (hidden), then above 🗓️ Pianificatore
-    at.button(key="tabup_log").click().run()
+    assert labels == ["🧭 Assistente", "🔴 Live", "🏠 Stazione", "🌙 Luna", "📡 Log QSO", "🗓️ Pianificatore"]
+    at.button(key="tabup_planner").click().run()
     labels = menu_labels(at)
-    assert labels.index("📡 Log QSO") == labels.index("🗓️ Pianificatore") - 1
+    assert labels.index("🗓️ Pianificatore") == labels.index("📡 Log QSO") - 1
     at.checkbox(key="tabvis_moon").uncheck().run()
     assert "🌙 Luna" not in menu_labels(at)
     s = json.loads((tmp_path / "settings.json").read_text(encoding="utf-8"))
-    assert s["tabs_order"].index("log") < s["tabs_order"].index("planner") and "moon" not in s["tabs"]
+    assert s["tabs_order"].index("planner") < s["tabs_order"].index("log") and "moon" not in s["tabs"]
     at.checkbox(key="tabvis_camera").check().run()
     assert "📷 Telecamera Astronomica" in menu_labels(at)
     at.button(key="tab_order_reset").click().run()
     labels = menu_labels(at)
-    assert labels.index("🗓️ Pianificatore") < labels.index("📡 Log QSO")
+    assert labels.index("📡 Log QSO") < labels.index("🗓️ Pianificatore")
 
 
 def test_new_defaults_once_on_a_pc_already_set_up(tmp_path, monkeypatch):
@@ -66,27 +65,24 @@ def test_new_defaults_once_on_a_pc_already_set_up(tmp_path, monkeypatch):
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     at = AppTest.from_file(os.path.join(root, "emelab_main.py"), default_timeout=300)
     at.run()
-    assert menu_labels(at) == ["🧭 Assistente", "🔴 Live", "🌙 Luna", "🗓️ Pianificatore", "📡 Log QSO",
-                               "🏠 Stazione"]
+    assert menu_labels(at) == ["🧭 Assistente", "🔴 Live", "🏠 Stazione", "🌙 Luna", "📡 Log QSO",
+                                          "🗓️ Pianificatore"]
     at.checkbox(key="tabvis_wsjtx").check().run()
     at2 = AppTest.from_file(os.path.join(root, "emelab_main.py"), default_timeout=300)
     at2.run()
     assert "📻 WSJT-X" in menu_labels(at2) and "🛰️ GPSDO" not in menu_labels(at2)
 
 
-def test_groups_and_move_inside_a_row():
-    from emelab import tab_groups as tg
-    assert tg.group_of("live") == "eme" and tg.group_of("new") == "measure" and tg.group_of("lna") == "build"
-    assert tg.group_of("a_new_tab") == "build"                       # unknown tabs go in the last row
-    order = ["live", "station", "moon", "lna", "log"]
-    assert tg.rows(order) == [("eme", "📡 Fare EME", ["live", "moon", "log"]),
-                              ("build", "🔧 Costruire e progettare", ["station", "lna"])]
-    assert tg.move(order, "log", -1) == ["live", "station", "log", "lna", "moon"]   # swaps with moon, its row neighbour
-    assert tg.move(order, "live", -1) == order and tg.move(order, "lna", +1) == order
+def test_menu_rows():
+    keys = [f"t{i}" for i in range(29)]
+    rows = to.menu_rows(keys)
+    assert len(rows) == 3 and [len(r) for r in rows] == [10, 10, 9] and sum(rows, []) == keys
+    assert to.menu_rows(keys[:6]) == [keys[:6]]                       # few tabs: one row
+    assert len(to.menu_rows(keys + keys)) == 3                       # never more than three rows
 
 
 def test_menu_opens_only_the_chosen_tab(tmp_path, monkeypatch):
-    """The app draws only the open tab; a click in another row of the menu opens that tab and the rows stay in sync."""
+    """The app draws only the open tab; a click in the menu opens it."""
     import os
     monkeypatch.setenv("EMELAB_CONFIG", str(tmp_path))
     monkeypatch.setenv("EMELAB_LANG", "it")
@@ -97,11 +93,10 @@ def test_menu_opens_only_the_chosen_tab(tmp_path, monkeypatch):
     at.run()
     assert not at.exception, [e.value for e in at.exception]
     assert any("Schede da mostrare" in e.label for e in at.expander)           # the Assistant is open first
-    menu = {g.key: g for g in at.get("button_group")}
-    assert menu["menu_eme"].value == "wizard" and menu["menu_build"].value is None
-    menu["menu_build"].set_value("station").run()
+    menu = at.get("button_group")[0]
+    assert menu.value == "wizard"
+    menu.set_value("station").run()
     assert not at.exception, [e.value for e in at.exception]
-    menu = {g.key: g for g in at.get("button_group")}
-    assert menu["menu_build"].value == "station" and menu["menu_eme"].value is None
     assert at.session_state["main_tab"] == "🏠 Stazione"
+    assert at.get("button_group")[0].value == "station"
     assert not any("Schede da mostrare" in e.label for e in at.expander)       # the Assistant is no longer drawn
