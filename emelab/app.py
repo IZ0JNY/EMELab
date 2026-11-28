@@ -204,11 +204,16 @@ def _reset_tab_order():
 # The main menu: three rows, one per kind of work (📡 Fare EME · 📏 Misure e analisi · 🔧 Costruire e progettare), the
 # name of the row on the left. Low rows (26 px buttons) and small gaps, so 🔴 Live still fits 1920×1030 without scrolling.
 _MENU_CSS = """<style>
-.st-key-main_menu{gap:3px !important;margin-top:-30px}
+.st-key-main_menu{gap:0 !important;margin-top:-30px;border-bottom:1px solid rgba(49,51,63,.2)}
 .st-key-main_menu [data-testid=stHorizontalBlock]{gap:8px !important;align-items:center}
-.st-key-main_menu [data-testid=stButtonGroup] button{min-height:26px !important;height:26px;padding:0 6px !important}
-.st-key-main_menu [data-testid=stButtonGroup] button p{font-size:0.84rem}
-.st-key-main_menu [data-testid=stButtonGroup] div{gap:3px !important;flex-wrap:wrap}
+.st-key-main_menu [data-testid=stButtonGroup] div{gap:0 11px !important;flex-wrap:wrap}
+.st-key-main_menu [data-testid=stButtonGroup] button{min-height:30px !important;height:30px;padding:0 2px !important;
+  border:none !important;border-radius:0 !important;background:transparent !important;box-shadow:none !important;
+  border-bottom:2px solid transparent !important}
+.st-key-main_menu [data-testid=stButtonGroup] button:hover p{color:#ff4b4b}
+.st-key-main_menu [data-testid=stButtonGroup] button[aria-checked=true]{border-bottom-color:#ff4b4b !important}
+.st-key-main_menu [data-testid=stButtonGroup] button[aria-checked=true] p{color:#ff4b4b}
+.st-key-main_menu [data-testid=stButtonGroup] button p{font-size:0.88rem}
 .st-key-main_menu .emelab-row{font-size:0.8rem;font-weight:600;white-space:nowrap;padding:2px 8px;border-radius:6px;
   border-left:4px solid var(--c);transform:translateY(-7px);background:color-mix(in srgb,var(--c) 10%,transparent)}
 </style>"""
@@ -294,7 +299,7 @@ with _st.sidebar:                                    # in the sidebar: no empty 
 with _st.container(key="main_menu"):
     for _g, _glabel, _keys in tab_groups.rows(_shown_keys):
         S[f"menu_{_g}"] = _active if _active in _keys else None
-        _c = _st.columns([1, 9], vertical_alignment="center")
+        _c = _st.columns([1.12, 9], vertical_alignment="center")
         _c[0].markdown(f'<div class="emelab-row" style="--c:{_ROW_COLORS.get(_g, "#888")}">{i18n.tr(_glabel)}</div>',
                        unsafe_allow_html=True)
         _c[1].pills(i18n.tr(_glabel), _keys, selection_mode="single", key=f"menu_{_g}", format_func=_lab.get,
