@@ -36,7 +36,6 @@ CATEGORIES = {
     "transition": ("transition", None, "Transizione guida–coassiale"),
     "attenuator": ("attenuator", None, "Attenuatore / accoppiatore"),
     "heatsink": ("heatsink", None, "Dissipatore / piastra di raffreddamento"),
-    "psu": ("psu", None, "Alimentatore"),
     "isolator": ("isolator", None, "Circolatore / isolatore"),
     "filter": ("filter", None, "Filtro"),
     "other": ("other", None, "Altro"),
@@ -69,7 +68,6 @@ FIELDS.update({
     "transition": ["f_lo", "f_hi", "il_db", "vswr", "p_max_w"],
     "attenuator": ["f_lo", "f_hi", "att_db", "vswr", "p_max_w"],
     "heatsink": ["rth_sa", "p_diss_w"],
-    "psu": ["vdc", "idc_a", "p_max_w"],
 })
 FIELDS["driver"] = FIELDS["predriver"] = FIELDS["pa"]
 FIELDS["gaas_fet"] = FIELDS["mosfet"] = FIELDS["gan_fet"]
@@ -124,7 +122,6 @@ _CAT_WORDS = [   # category, regular expression; the first found in the title ar
     ("waveguide", r"flexible\s+waveguide|rigid\s+waveguide|waveguide\s+(?:section|straight|bend|twist)|twistable"),
     ("cable", r"coaxial\s+cable|semi-?rigid|cable\s+assembl|\bcable\b"),
     ("heatsink", r"heat\s*sink|cold\s*plate|liquid\s+cooling\s+plate"),
-    ("psu", r"power\s+supply|\bDC-DC\b|\bAC-DC\b|\bSMPS\b"),
     ("transition", r"waveguide[- ]to[- ]coax|coax(?:ial)?[- ]to[- ]waveguide|waveguide\s+(?:to\s+)?(?:coax\s+)?adapter|\btransition\b"),
     ("attenuator", r"attenuator|directional\s+coupler|\bcoupler\b"),
     ("connector", r"\bconnector\b|\badapter\b|\badaptor\b"),

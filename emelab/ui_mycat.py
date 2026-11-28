@@ -74,8 +74,6 @@ def _key_value(r: dict, ex: dict) -> str:
         return f"{ex['att_db']:g} dB"
     if ex.get("il_db") is not None:
         return f"IL {ex['il_db']:g} dB"
-    if r.get("type") == "psu" and r.get("vdc") is not None:
-        return f"{r['vdc']:g} V" + (f" {r['idc_a']:g} A" if r.get("idc_a") is not None else "")
     if ex.get("rth_jc") is not None:
         return f"Rjc {ex['rth_jc']:g} °C/W"
     return ""

@@ -2973,7 +2973,6 @@ ENTRIES = [
     ('Transizione guida–coassiale', 'Waveguide-to-coax transition'),
     ('Attenuatore / accoppiatore', 'Attenuator / coupler'),
     ('Dissipatore / piastra di raffreddamento', 'Heat sink / cold plate'),
-    ('Alimentatore', 'Power supply'),
     ('R dissipatore–aria (°C/W)', 'R heat sink–air (°C/W)'),
     ('Attenuazione / accoppiamento (dB)', 'Attenuation / coupling (dB)'),
     ('Potenza dissipabile (W)', 'Power it can dissipate (W)'),
