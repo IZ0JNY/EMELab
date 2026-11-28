@@ -19,6 +19,9 @@ OLD_DAYS = 21                       # after this the survey is shown as old (the
 BASELINE = "2026-11-26"             # first survey: its parts are not «new»
 RAW_URL = "https://raw.githubusercontent.com/IZ0JNY/EMELab/main/emelab/data/lna_market.json"
 REFRESH_H = 12                      # the newest survey is downloaded from GitHub at most every 12 hours
+IT_PATH = Path(__file__).parent / "data" / "lna_market_it.json"   # Italian of the English texts of the survey
+RAW_IT_URL = RAW_URL.replace("lna_market.json", "lna_market_it.json")
+TEXT_FIELDS = ("note", "format", "status_detail", "tech")          # texts of a part shown to the user
 
 # design ideas per band (keys as stations.band_label of the band)
 IDEAS = {
@@ -59,10 +62,11 @@ def cache_path() -> Path:
     return config_dir() / "lna_market.json"
 
 
-def load(path: Path | None = None) -> dict:
-    """The survey: the one shipped with EMELab or, if newer, the one downloaded from GitHub (see refresh)."""
+def load(path: Path | None = None, lang: str | None = None) -> dict:
+    """The survey: the one shipped with EMELab or, if newer, the one downloaded from GitHub (see refresh), with its
+    texts in the interface language (see localize)."""
     if path is not None:
-        return _read(path) or {"date": None, "makers": [], "parts": [], "pa_parts": []}
+        return localize(_read(path) or {"date": None, "makers": [], "parts": [], "pa_parts": []}, lang)
     best = _read(PATH)
     try:
         dl = _read(cache_path())
@@ -70,7 +74,7 @@ def load(path: Path | None = None) -> dict:
         dl = None
     if dl and (not best or str(dl["date"]) > str(best["date"])):
         best = dl
-    return best or {"date": None, "makers": [], "parts": [], "pa_parts": []}
+    return localize(best or {"date": None, "makers": [], "parts": [], "pa_parts": []}, lang)
 
 
 def refresh(timeout: float = 8.0, force: bool = False) -> bool:
@@ -79,34 +83,41 @@ def refresh(timeout: float = 8.0, force: bool = False) -> bool:
     off with EMELAB_NO_UPDATE_CHECK=1. True when a newer survey was saved."""
     import os
     import time
-    import urllib.request
-    from . import settings, updates
+    from . import settings
     if os.environ.get("EMELAB_NO_UPDATE_CHECK"):
         return False
     st = settings.load_settings()
     if not force and time.time() - float(st.get("market_checked_ts") or 0) < REFRESH_H * 3600:
         return False
     settings.save_settings(market_checked_ts=time.time())
-    req = urllib.request.Request(RAW_URL, headers={"User-Agent": "EMELab-market-survey"})
-    data = None
-    for _, ctx in updates._contexts():
-        try:
-            with urllib.request.urlopen(req, timeout=timeout, context=ctx) as r:
-                data = json.loads(r.read().decode("utf-8"))
-            break
-        except Exception:
-            continue
-    if data is None:
-        try:
-            data = updates._powershell_json(RAW_URL, timeout)
-        except Exception:
-            return False
+    data = _get_json(RAW_URL, timeout)
     if not (isinstance(data, dict) and data.get("date") and isinstance(data.get("parts"), list)):
         return False
     if str(data["date"]) <= str(load().get("date") or ""):
         return False
+    it = _get_json(RAW_IT_URL, timeout)                # Italian of the new English texts
+    if isinstance(it, dict):
+        _cache_it().write_text(json.dumps(it, ensure_ascii=False, indent=1), encoding="utf-8")
     cache_path().write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+    global _IT
+    _IT = None
     return True
+
+
+def _get_json(url: str, timeout: float):
+    import urllib.request
+    from . import updates
+    req = urllib.request.Request(url, headers={"User-Agent": "EMELab-market-survey"})
+    for _, ctx in updates._contexts():
+        try:
+            with urllib.request.urlopen(req, timeout=timeout, context=ctx) as r:
+                return json.loads(r.read().decode("utf-8"))
+        except Exception:
+            continue
+    try:
+        return updates._powershell_json(url, timeout)
+    except Exception:
+        return None
 
 
 def refresh_in_background():
@@ -170,6 +181,60 @@ def new_parts(survey: dict, seen: str | None = None) -> list[dict]:
     out = [dict(p, kind="LNA") for p in survey.get("parts", []) if is_new(p, seen)] + \
           [dict(p, kind="SSPA") for p in survey.get("pa_parts", []) if is_new(p, seen)]
     out.sort(key=lambda p: (str(p.get("first_seen")), p["kind"], p["part"]), reverse=True)
+    return out
+
+
+_IT: dict | None = None
+
+
+def it_texts() -> dict:
+    """English text of the survey → Italian (data/lna_market_it.json). A new research run adds its new texts here."""
+    global _IT
+    if _IT is None:
+        _IT = {}
+        for f in (IT_PATH, _cache_it()):          # the downloaded survey brings the Italian of its new texts
+            try:
+                _IT.update(json.loads(f.read_text(encoding="utf-8")))
+            except Exception:
+                pass
+    return _IT
+
+
+def _cache_it() -> Path:
+    try:
+        return cache_path().with_name("lna_market_it.json")
+    except Exception:
+        return Path("/nonexistent")
+
+
+def survey_texts(sv: dict) -> set[str]:
+    """Every text of the survey that the user reads: general notes, maker notes and the texts of each part."""
+    out = {sv.get("notes")} | {m.get("note") for m in sv.get("makers", [])}
+    for k in ("parts", "pa_parts"):
+        out |= {p.get(f) for p in sv.get(k, []) for f in TEXT_FIELDS}
+    return {t for t in out if isinstance(t, str) and t.strip()}
+
+
+def localize(sv: dict, lang: str | None = None) -> dict:
+    """The research writes its notes in English: in Italian they are shown in Italian (it_texts); in English only
+    the format, written with Italian words («modulo in guida (WR22)»), goes through the interface translation."""
+    from . import i18n
+    lang = lang or i18n.get_lang()
+    if lang == "it":
+        m = it_texts()
+        f = lambda t: m.get(t, t) if isinstance(t, str) else t
+        fields = TEXT_FIELDS
+    else:
+        f = lambda t: i18n.tr(t, lang) if isinstance(t, str) else t
+        fields = ("format",)
+    out = dict(sv)
+    if lang == "it":
+        if "notes" in sv:
+            out["notes"] = f(sv["notes"])
+        out["makers"] = [{**m_, "note": f(m_.get("note"))} for m_ in sv.get("makers", [])]
+    for k in ("parts", "pa_parts"):
+        if k in sv:
+            out[k] = [{**p, **{x: f(p[x]) for x in fields if x in p}} for p in sv[k]]
     return out
 
 

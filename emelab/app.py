@@ -9,7 +9,7 @@ import os
 import streamlit as _st
 
 import emelab
-from emelab import coach, i18n, nav, tab_order, ui, ui_camera, ui_gpsdo, ui_live, ui_lna_market, ui_horizon, ui_moon, ui_nanoham, ui_q65lab, ui_radio, ui_skydome, ui_wsjtx_panel
+from emelab import coach, i18n, nav, tab_order, ui, ui_camera, ui_gpsdo, ui_live, ui_lna_market, ui_horizon, ui_moon, ui_mycat, ui_nanoham, ui_q65lab, ui_radio, ui_skydome, ui_wsjtx_panel
 from emelab import settings as openems_local
 from emelab import charts, dismiss, session, stallwatch, wsqueue
 
@@ -128,6 +128,7 @@ TABS = [  # key, label, function — "wizard" and "station" are always shown
     ("new", "➕ Nuova misura", ui._new), ("diary", "📒 Diario misure", ui._log), ("analysis", "📊 Analisi", ui._analysis),
     ("charts", "📈 Grafici", ui._charts_tab), ("stats", "📉 Statistiche QSO", ui._qso_stats_tab),
     ("pointing", "🎯 Tracking", ui._pointing_tab), ("camera", "📷 Telecamera Astronomica", ui_camera.tab), ("lna", "▷ LNA", ui._lna_tab), ("power", "⚡ RF Power", ui._power_tab), ("market", "🛒 Market Survey", ui_lna_market.tab),
+    ("mycat", "📚 My Device Catalogue", ui_mycat.tab),
      ("design", "🔧 Laboratorio", ui._design_tab), ("prints", "🖨️ Stampa PDF", ui._prints_tab),
     ("database", "🗄️ Database", ui._database_tab), ("guide", "📖 Guida alle misure", None)]
 # 0.1.10: a new EMELab shows only these tabs, in this order (after 🧭 Assistente); the others are switched on in
@@ -140,7 +141,7 @@ if "tabs_on" not in S and _saved is not None and not openems_local.load_settings
     openems_local.save_settings(tabs=_saved, tabs_order=DEFAULT_ORDER, tabs_defaults_0110=True,
                                 tabs_gpsdo_offered=True, tabs_moon_offered=True, tabs_q65lab_offered=True,
                                 tabs_nanoham_offered=True, tabs_radio_offered=True, tabs_horizon_offered=True,
-                                tabs_skydome_offered=True, tabs_market_offered=True)
+                                tabs_skydome_offered=True, tabs_mycat_offered=True, tabs_market_offered=True)
 if "tabs_on" not in S:
     if _saved is not None and ({"sspa", "twt"} & set(_saved)):       # 0.1.1 had SSPA and TWT as two tabs
         _saved = [k for k in _saved if k not in ("sspa", "twt")] + ["power"]
@@ -161,7 +162,7 @@ if "tabs_on" not in S:
     if _saved is not None and "radio" not in _saved and not openems_local.load_settings().get("tabs_radio_offered"):
         _saved = list(_saved) + ["radio"]                             # 0.1.20: new Radio tab shown once (Ivan asked for it)
         openems_local.save_settings(tabs=_saved, tabs_radio_offered=True)
-    for _k in ("horizon", "skydome", "market"):                       # 0.1.23 (market: 0.1.29): new tabs shown once (Ivan asked)
+    for _k in ("horizon", "skydome", "mycat", "market"):              # 0.1.23 / 0.1.29: new tabs shown once (Ivan asked for them)
         if _saved is not None and _k not in _saved and not openems_local.load_settings().get(f"tabs_{_k}_offered"):
             _saved = list(_saved) + [_k]
             openems_local.save_settings(tabs=_saved, **{f"tabs_{_k}_offered": True})
@@ -180,7 +181,7 @@ def _save_tabs():
                                     tabs_gpsdo_offered=True, tabs_moon_offered=True,
                                     tabs_q65lab_offered=True, tabs_nanoham_offered=True,
                                     tabs_radio_offered=True, tabs_horizon_offered=True,
-                                    tabs_skydome_offered=True, tabs_market_offered=True)  # a choice: no more offers
+                                    tabs_skydome_offered=True, tabs_mycat_offered=True, tabs_market_offered=True)  # a choice: no more offers
     except Exception:
         pass
 
@@ -201,13 +202,18 @@ def _reset_tab_order():
     _save_tabs()
 
 
-# The main tab bar goes onto more rows (two with the usual tabs) instead of scrolling sideways. Rows are a little lower
-# (30 px instead of 40) and the gap under the bar smaller, so 🔴 Live still fits a 1920×1030 screen without scrolling.
-_TABS_CSS = """<style>
-.st-key-main_tab>div>[role=tablist],.st-key-main_tab>div>[data-baseweb=tab-list]{flex-wrap:wrap !important;overflow:visible !important}
-.st-key-main_tab>div>[role=tablist]{row-gap:0 !important}
-.st-key-main_tab>div>[role=tablist]>[role=tab],.st-key-main_tab>div>[data-baseweb=tab-list]>[role=tab]{flex:0 0 auto;height:30px !important}
-.st-key-main_tab>div>[data-testid=stTabPanel]{padding-top:6px !important}
+# The main menu: the tabs in your order, the first row full, then the second, the third with the rest (Ivan, 28/11/2026:
+# «menu in alto a 3 file e senza categorie»), with the look of the tab bar. Low rows, so 🔴 Live still fits 1920×1030 without scrolling.
+_MENU_CSS = """<style>
+.st-key-main_menu{gap:0 !important;margin-top:-30px;border-bottom:1px solid rgba(49,51,63,.2)}
+.st-key-main_menu [data-testid=stButtonGroup] div{gap:0 11px !important;flex-wrap:wrap}
+.st-key-main_menu [data-testid=stButtonGroup] button{min-height:30px !important;height:30px;padding:0 2px !important;
+  border:none !important;border-radius:0 !important;background:transparent !important;box-shadow:none !important;
+  border-bottom:2px solid transparent !important}
+.st-key-main_menu [data-testid=stButtonGroup] button:hover p{color:#ff4b4b}
+.st-key-main_menu [data-testid=stButtonGroup] button[aria-checked=true]{border-bottom-color:#ff4b4b !important}
+.st-key-main_menu [data-testid=stButtonGroup] button[aria-checked=true] p{color:#ff4b4b}
+.st-key-main_menu [data-testid=stButtonGroup] button p{font-size:0.88rem}
 </style>"""
 
 
@@ -265,30 +271,52 @@ elif not S.pop("_update_dialog", False):
     _ui_tracking.popup()                         # alarm when DriverDish (EA3HMJ) stops working (read-only check)
 _by_key = {t[0]: t for t in TABS}
 shown = [TABS[0]] + [_by_key[k] for k in S["tabs_order"] if k == "station" or k in S["tabs_on"]]
-S["_tabs_shown"] = (list(S["tabs_on"]), list(S["tabs_order"]))   # what the tab bar shows (the chooser compares)
-with _st.sidebar:                                    # in the sidebar: no empty gap above the tab bar
-    _st.markdown(_TABS_CSS, unsafe_allow_html=True)   # Ivan: the tab bar wraps onto two rows instead of scrolling
-try:      # with a key the active tab can be switched from the code (e.g. «Chi posso collegare» → Pianificatore)
-    tabs = st.tabs([l for _, l, _ in shown], key="main_tab", on_change="rerun")
-except TypeError:                                   # Streamlit without state on tabs
-    tabs = st.tabs([l for _, l, _ in shown])
-for tab, (k, _, fn) in zip(tabs, shown):
-    with tab:
-        if k == "station":
-            ui._station(D)
-            st.divider()
-            st.subheader("🧪 Cosa misurare o provare adesso")
-            for sgg in coach.suggestions(D)[:8]:
-                st.markdown("- " + i18n.tr(sgg["text"]))
-        elif k == "wizard":
-            _tabs_settings()
-            fn(D)
-        elif k == "guide":
-            ui._guide()
-        elif k == "new":
-            fn(D, getattr(tab, "open", None))   # True/False when Streamlit tracks the active tab, None otherwise
-        else:
-            fn(D)
+S["_tabs_shown"] = (list(S["tabs_on"]), list(S["tabs_order"]))   # what the menu shows (the chooser compares)
+_lab = {k: i18n.tr(l) for k, l, _ in TABS}
+_of_label = {v: k for k, v in _lab.items()}
+_shown_keys = [k for k, _, _ in shown]
+# the open tab is kept as its (translated) label in S["main_tab"]: nav.goto() and «Chi posso collegare» set it
+_active = _of_label.get(S.get("main_tab"))
+if _active not in _shown_keys:
+    _active = _shown_keys[0]
+S["main_tab"] = _lab[_active]
+
+
+def _menu_pick():
+    v = S.get("menu_tabs")
+    if v:
+        S["main_tab"] = _lab[v]
+    # a click on the tab already open deselects it: at the rerun it is selected again (it stays open)
+
+
+with _st.sidebar:                                    # in the sidebar: no empty gap above the menu
+    _st.markdown(_MENU_CSS, unsafe_allow_html=True)
+with _st.container(key="main_menu"):          # one row after the other, each as full as the screen allows
+    S["menu_tabs"] = _active
+    _st.pills(i18n.tr("Schede"), _shown_keys, selection_mode="single", key="menu_tabs", format_func=_lab.get,
+              label_visibility="collapsed", on_change=_menu_pick)
+# Only the open tab is drawn (before, with the tab bar, EMELab drew every tab at each click): pages open faster.
+if _active != "new" and S.get("em_af_was_open"):
+    S["em_af_was_open"] = False                     # ➕ Nuova misura reads the instruments again when it is reopened
+_all = os.environ.get("EMELAB_RENDER") == "all"     # tests: every tab drawn one under the other, as the old tab bar did
+for k, _, fn in shown:
+    if k != _active and not _all:
+        continue
+    if k == "station":
+        ui._station(D)
+        st.divider()
+        st.subheader("🧪 Cosa misurare o provare adesso")
+        for sgg in coach.suggestions(D)[:8]:
+            st.markdown("- " + i18n.tr(sgg["text"]))
+    elif k == "wizard":
+        _tabs_settings()
+        fn(D)
+    elif k == "guide":
+        ui._guide()
+    elif k == "new":
+        fn(D, k == _active)
+    else:
+        fn(D)
 
 nav.toast_hook()
 _show_counters()                            # QSO/measurements added or deleted in this run (ADIF import, WSJT-X…)
