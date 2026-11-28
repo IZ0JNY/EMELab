@@ -201,13 +201,18 @@ def _reset_tab_order():
     _save_tabs()
 
 
-# The main tab bar goes onto more rows (two with the usual tabs) instead of scrolling sideways. Rows are a little lower
-# (30 px instead of 40) and the gap under the bar smaller, so 🔴 Live still fits a 1920×1030 screen without scrolling.
-_TABS_CSS = """<style>
-.st-key-main_tab>div>[role=tablist],.st-key-main_tab>div>[data-baseweb=tab-list]{flex-wrap:wrap !important;overflow:visible !important}
-.st-key-main_tab>div>[role=tablist]{row-gap:0 !important}
-.st-key-main_tab>div>[role=tablist]>[role=tab],.st-key-main_tab>div>[data-baseweb=tab-list]>[role=tab]{flex:0 0 auto;height:30px !important}
-.st-key-main_tab>div>[data-testid=stTabPanel]{padding-top:6px !important}
+# The main menu: the tabs in your order, the first row full, then the second, the third with the rest (Ivan, 28/11/2026:
+# «menu in alto a 3 file e senza categorie»), with the look of the tab bar. Low rows, so 🔴 Live still fits 1920×1030 without scrolling.
+_MENU_CSS = """<style>
+.st-key-main_menu{gap:0 !important;margin-top:-30px;border-bottom:1px solid rgba(49,51,63,.2)}
+.st-key-main_menu [data-testid=stButtonGroup] div{gap:0 11px !important;flex-wrap:wrap}
+.st-key-main_menu [data-testid=stButtonGroup] button{min-height:30px !important;height:30px;padding:0 2px !important;
+  border:none !important;border-radius:0 !important;background:transparent !important;box-shadow:none !important;
+  border-bottom:2px solid transparent !important}
+.st-key-main_menu [data-testid=stButtonGroup] button:hover p{color:#ff4b4b}
+.st-key-main_menu [data-testid=stButtonGroup] button[aria-checked=true]{border-bottom-color:#ff4b4b !important}
+.st-key-main_menu [data-testid=stButtonGroup] button[aria-checked=true] p{color:#ff4b4b}
+.st-key-main_menu [data-testid=stButtonGroup] button p{font-size:0.88rem}
 </style>"""
 
 
@@ -265,30 +270,52 @@ elif not S.pop("_update_dialog", False):
     _ui_tracking.popup()                         # alarm when DriverDish (EA3HMJ) stops working (read-only check)
 _by_key = {t[0]: t for t in TABS}
 shown = [TABS[0]] + [_by_key[k] for k in S["tabs_order"] if k == "station" or k in S["tabs_on"]]
-S["_tabs_shown"] = (list(S["tabs_on"]), list(S["tabs_order"]))   # what the tab bar shows (the chooser compares)
-with _st.sidebar:                                    # in the sidebar: no empty gap above the tab bar
-    _st.markdown(_TABS_CSS, unsafe_allow_html=True)   # Ivan: the tab bar wraps onto two rows instead of scrolling
-try:      # with a key the active tab can be switched from the code (e.g. «Chi posso collegare» → Pianificatore)
-    tabs = st.tabs([l for _, l, _ in shown], key="main_tab", on_change="rerun")
-except TypeError:                                   # Streamlit without state on tabs
-    tabs = st.tabs([l for _, l, _ in shown])
-for tab, (k, _, fn) in zip(tabs, shown):
-    with tab:
-        if k == "station":
-            ui._station(D)
-            st.divider()
-            st.subheader("🧪 Cosa misurare o provare adesso")
-            for sgg in coach.suggestions(D)[:8]:
-                st.markdown("- " + i18n.tr(sgg["text"]))
-        elif k == "wizard":
-            _tabs_settings()
-            fn(D)
-        elif k == "guide":
-            ui._guide()
-        elif k == "new":
-            fn(D, getattr(tab, "open", None))   # True/False when Streamlit tracks the active tab, None otherwise
-        else:
-            fn(D)
+S["_tabs_shown"] = (list(S["tabs_on"]), list(S["tabs_order"]))   # what the menu shows (the chooser compares)
+_lab = {k: i18n.tr(l) for k, l, _ in TABS}
+_of_label = {v: k for k, v in _lab.items()}
+_shown_keys = [k for k, _, _ in shown]
+# the open tab is kept as its (translated) label in S["main_tab"]: nav.goto() and «Chi posso collegare» set it
+_active = _of_label.get(S.get("main_tab"))
+if _active not in _shown_keys:
+    _active = _shown_keys[0]
+S["main_tab"] = _lab[_active]
+
+
+def _menu_pick():
+    v = S.get("menu_tabs")
+    if v:
+        S["main_tab"] = _lab[v]
+    # a click on the tab already open deselects it: at the rerun it is selected again (it stays open)
+
+
+with _st.sidebar:                                    # in the sidebar: no empty gap above the menu
+    _st.markdown(_MENU_CSS, unsafe_allow_html=True)
+with _st.container(key="main_menu"):          # one row after the other, each as full as the screen allows
+    S["menu_tabs"] = _active
+    _st.pills("Schede", _shown_keys, selection_mode="single", key="menu_tabs", format_func=_lab.get,
+              label_visibility="collapsed", on_change=_menu_pick)
+# Only the open tab is drawn (before, with the tab bar, EMELab drew every tab at each click): pages open faster.
+if _active != "new" and S.get("em_af_was_open"):
+    S["em_af_was_open"] = False                     # ➕ Nuova misura reads the instruments again when it is reopened
+_all = os.environ.get("EMELAB_RENDER") == "all"     # tests: every tab drawn one under the other, as the old tab bar did
+for k, _, fn in shown:
+    if k != _active and not _all:
+        continue
+    if k == "station":
+        ui._station(D)
+        st.divider()
+        st.subheader("🧪 Cosa misurare o provare adesso")
+        for sgg in coach.suggestions(D)[:8]:
+            st.markdown("- " + i18n.tr(sgg["text"]))
+    elif k == "wizard":
+        _tabs_settings()
+        fn(D)
+    elif k == "guide":
+        ui._guide()
+    elif k == "new":
+        fn(D, k == _active)
+    else:
+        fn(D)
 
 nav.toast_hook()
 _show_counters()                            # QSO/measurements added or deleted in this run (ADIF import, WSJT-X…)
