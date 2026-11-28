@@ -2393,21 +2393,9 @@ def _design_tab(D):
                "link al datasheet. EMELab non inventa i valori: controlla sempre il datasheet alla tua frequenza.")
     rows = parts.all_parts(D)
     if rows:
-        lib = pd.DataFrame(rows).drop(columns=["id", "verified"], errors="ignore")
+        lib = pd.DataFrame(rows).drop(columns=["id", "verified", "extra", "pdf_path"], errors="ignore")
         st.dataframe(lib.astype(object).where(lib.notna(), ""), hide_index=True, width="stretch")
-    with st.expander("➕ Aggiungi un componente dal datasheet"):
-        c = st.columns(4)
-        p_part = c[0].text_input("Sigla", key="pt_part")
-        p_maker = c[1].text_input("Produttore", key="pt_maker")
-        p_type = c[2].selectbox("Tipo", list(parts.TYPES), format_func=lambda k: parts.TYPES[k], key="pt_type")
-        p_ds = c[3].text_input("Link al datasheet", key="pt_ds")
-        c = st.columns(8)
-        vals = {k: c[i].number_input(lab, value=None, key=f"pt_{k}") for i, (k, lab) in enumerate(
-            [("f_lo_ghz", "Da GHz"), ("f_hi_ghz", "A GHz"), ("gain_db", "Guadagno dB"), ("nf_db", "NF dB"),
-             ("p1db_dbm", "P1dB dBm"), ("psat_dbm", "Psat dBm"), ("vdc", "V"), ("idc_a", "A")])}
-        if st.button("💾 Salva componente", key="pt_save", disabled=not (p_part and p_maker)):
-            parts.save(D, part=p_part, maker=p_maker, type=p_type, datasheet=p_ds or None, **vals)
-            st.rerun()
+    st.info("➕ I componenti si aggiungono (anche caricando il datasheet PDF) nella scheda «📚 My Device Catalogue».")
     with st.expander("🔎 Cerca nel catalogo Mouser (chiave API personale)"):
         sets = openems_local.load_settings()
         c = st.columns(3)
@@ -2657,7 +2645,8 @@ def _lna_tab(D):
     from emelab import ui_lna_market
     ui_lna_market.box(D, s)
     st.divider()
-    _catalog_box(D, ("LNA", "SW"), "ln")
+    st.info("📚 Il catalogo dei dispositivi (i tuoi LNA, switch, cavi… con i datasheet PDF) ora ha una scheda tutta sua: "
+            "«📚 My Device Catalogue».")
 
 
 POWER_BANDS = [10.368, 24.048, 47.088, 76.032, 122.25, 134.928]
@@ -2734,6 +2723,16 @@ def _power_tab(D):
             if rows and (cur.get("kind") == k or (not cur.get("kind") and
                                                   k == {"SSPA": "PA", "TWT": "TWT"}.get(ss["pw_kind"]))):
                 _power_apply(rows[idx], k)
+    pick = ss.pop("pw_pick", None)                       # a chip of the market survey just added: use it on this band
+    if pick:
+        prow = _power_rows(D, band, "PA")
+        j = next((j for j, r in enumerate(prow) if (r["part"], r["maker"]) == pick), None)
+        if j is not None:
+            ss["pw_kind"], ss["pw_dev_PA"] = "SSPA", j
+            _power_save_cb(D, band)
+            cur = _power_devices().get(f"{band:g}", {})
+    for kind_msg, msg in ss.pop("pw_flash", None) or []:
+        getattr(st, kind_msg)(msg)
     kind_l = c[1].radio("Tipo di amplificatore", ["SSPA", "TWT"], key="pw_kind", horizontal=True,
                         on_change=_power_save_cb, args=(D, band))
     kind = "PA" if kind_l == "SSPA" else "TWT"
@@ -2860,6 +2859,8 @@ def _sspa_tab(D):
     st.caption("Lavora 1–2 dB sotto la saturazione: Q65 è a inviluppo costante, ma un margine protegge i transistor e "
                "riduce il calore.")
     st.divider()
+    from emelab import ui_mycat
+    ui_mycat.market_pick(D, float(ss.get("pw_band") or 10.368))
     dev = _catalog_box(D, ("PA",), "sp")
     dev = ss.get("pw_dev_obj") or dev                     # the device of the band chosen in ⚡ RF Power
     _heatsink_box(dev, w(one), eff, "sp", int(n), p_dc_w=dc_one,
@@ -3220,6 +3221,7 @@ def _num_cell(v) -> str:
 
 
 CAT_BANDS = [10.368, 24.048, 47.088, 76.032, 122.25, 134.928]
+_ROLE = {"driver": "Driver", "predriver": "Pre-driver"}           # power devices of the user's library that are not a PA
 _EDIT_FIELDS = [("f_lo", "Da GHz"), ("f_hi", "A GHz"), ("gain_db", "Guadagno (dB)"), ("nf_db", "NF (dB)"),
                 ("p1db_dbm", "P1dB (dBm)"), ("psat_dbm", "Psat (dBm)"), ("vdc", "Tensione (V)"), ("idc_a", "Corrente (A)")]
 _PDF_LABEL = {"f_range": "Da/A GHz", "gain_db": "Guadagno", "nf_db": "NF", "p1db_dbm": "P1dB", "psat_dbm": "Psat",
@@ -3244,6 +3246,8 @@ def _catalog_box(D, kinds, key):
     from emelab import catalog, parts
     ss = _st.session_state
     st.subheader("📚 Catalogo dispositivi")
+    if key != "mcc":
+        st.caption("I tuoi componenti, con i datasheet PDF, si aggiungono nella scheda «📚 My Device Catalogue».")
     for kind_msg, msg in ss.pop(f"{key}_flash", None) or []:
         getattr(st, kind_msg)(msg)
     c = st.columns(3)
@@ -3261,8 +3265,9 @@ def _catalog_box(D, kinds, key):
         tab = pd.DataFrame([{"Sigla": r["part"], "Produttore": i18n.tr(r["maker"]), "Da GHz": _num_cell(r.get("f_lo")),
                              "A GHz": _num_cell(r.get("f_hi")), "Guadagno (dB)": _num_cell(r.get("gain_db")),
                              "NF (dB)": _num_cell(r.get("nf_db")), "Psat (dBm)": _num_cell(r.get("psat_dbm")),
-                             "Note": i18n.tr(r.get("notes")) if r.get("notes") else "", "Fonte": source(r),
-                             "Datasheet": _datasheet_url(r),
+                             "Note": " · ".join(x for x in (i18n.tr(_ROLE.get(r.get("role"), "")),
+                                                             i18n.tr(r.get("notes")) if r.get("notes") else "") if x),
+                             "Fonte": source(r), "Datasheet": _datasheet_url(r),
                              "Verificato": "✅" if r.get("verified") else "⚠️" if r.get("check") else ""} for r in rows])
         tab.columns = [i18n.tr(x) for x in tab.columns]
         st.dataframe(tab, hide_index=True, width="stretch")
@@ -3312,6 +3317,11 @@ def _device_editor(D, key, kind, sel):
                        "  \n".join(f"**{i18n.tr(_PDF_LABEL.get(k, k))}** ← «{v}»" for k, v in lines.items()))
         elif not found:
             st.warning("Nel PDF non ho trovato valori leggibili (forse è una scansione): inseriscili a mano qui sotto.")
+    if sel and sel.get("pdf_path"):
+        from emelab import parts_pdf
+        if st.button("📄 Apri il PDF", key=f"{key}_open_{sel['part']}"):
+            if not parts_pdf.open_file(sel["pdf_path"]):
+                st.warning(i18n.tr("Non riesco ad aprire il PDF") + f": {sel['pdf_path']}")
     base = sel or {}
     stamp = f"{key}_{abs(hash((base.get('part'), base.get('maker'), base.get('origin'), base.get('updated'), up.file_id if up else '')))}"
     c = st.columns([2, 2, 3])
@@ -3380,6 +3390,13 @@ def _heatsink_box(dev, p_out_w, pae_default, key, n_dev=1, p_dc_w=None, extra_w=
                "tempo: un grosso dissipatore passivo fa la media su molti minuti, una piastra ad acqua segue ogni periodo. "
                "Resistenza termica giunzione–case dal datasheet del dispositivo.")
     th = cooling.device_thermal(dev)
+    if dev and dev.get("part"):
+        from emelab import ui_mycat
+        miss = [m for m in ui_mycat.missing_for_sim(dev) if not m.startswith("Psat")]
+        if miss:
+            st.warning(i18n.tr("Dati mancanti per") + f" {dev['part']}: " + ", ".join(i18n.tr(m) for m in miss) +
+                       ". " + i18n.tr("uso i valori tipici della tecnologia (in arancione). Per simulare con i dati veri "
+                                      "carica il suo datasheet PDF in «✏️ Correggi a mano» qui sopra o nel 📚 My Device Catalogue."))
     dk = f"{key}_{(dev or {}).get('part') or 'x'}".replace(" ", "_")          # new device → its own defaults
     c = st.columns(4)
     techs = list(cooling.LIFE)
