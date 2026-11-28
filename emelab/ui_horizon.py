@@ -139,7 +139,7 @@ def _az_range(tracks, margin=10.0):
     return max(0.0, 5.0 * math.floor((lo - margin) / 5)), min(360.0, 5.0 * math.ceil((hi + margin) / 5))
 
 
-def _plot(hz, track, manual, title, dx_hz=None, height=620, peaks=None, sun_track=None):
+def _plot(hz, track, manual, title, dx_hz=None, height=560, peaks=None, sun_track=None):
     fig = go.Figure()
     az, el = hz["az"] + [360.0], hz["el"] + [hz["el"][0]]
     cols, snow = _terrain_colors(hz)
@@ -289,6 +289,16 @@ def tab(D):
                          "nascosta dal terreno. Gli altri passaggi sono nella tabella qui sotto.")
     else:
         m[3].metric("🌙 Luna fuori dalle montagne", "—", i18n.tr("mai nelle prossime 24 ore"), delta_color="off")
+    peaks = _peaks(hz)
+    sun = _track(lat, lon, h, body="sun")
+    st.plotly_chart(_plot(hz, track, manual, i18n.tr("Il tuo orizzonte, la Luna e il Sole (ore locali)"), peaks=peaks,
+                          sun_track=sun),
+                    width="stretch", key="hz_me")
+    for icon, name, tr_, p in (("🌙", "Luna fuori dalle montagne", track, nxt),
+                               ("☀️", "Sole fuori dalle montagne", sun,
+                                next((q for q in terrain.moon_blocked(sun, hz)["passes"] if q["clear_from"]), None))):
+        if p:
+            st.markdown(_window_line(icon, name, p, tr_[0][0], step))
     if bl["passes"]:
         st.caption("🌙 " + i18n.tr("Passaggi della Luna nelle prossime 24 ore, ore locali"))
         st.dataframe([{"Sorge (0°)": _hm(p["rise"]) if p["rise"] > track[0][0] else i18n.tr("già alta"),
@@ -300,16 +310,6 @@ def tab(D):
                        "Persi al sorgere (min)": int(p["lost_rise"]),
                        "Persi al tramonto (min)": int(p["lost_set"])} for p in bl["passes"]],
                      hide_index=True, width="stretch")
-    peaks = _peaks(hz)
-    sun = _track(lat, lon, h, body="sun")
-    st.plotly_chart(_plot(hz, track, manual, i18n.tr("Il tuo orizzonte, la Luna e il Sole (ore locali)"), peaks=peaks,
-                          sun_track=sun),
-                    width="stretch", key="hz_me")
-    for icon, name, tr_, p in (("🌙", "Luna fuori dalle montagne", track, nxt),
-                               ("☀️", "Sole fuori dalle montagne", sun,
-                                next((q for q in terrain.moon_blocked(sun, hz)["passes"] if q["clear_from"]), None))):
-        if p:
-            st.markdown(_window_line(icon, name, p, tr_[0][0], step))
     if peaks is None:
         st.caption("Nomi delle montagne non disponibili: servono internet la prima volta (OpenStreetMap).")
 
