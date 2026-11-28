@@ -80,15 +80,15 @@ def sidebar_notice():
 
 
 TYPES = ["Tutti", "LNA", "Transistor discreto", "SSPA finale", "Driver", "Pre-driver"]
-_ROLE_TYPE = {"finale": "SSPA finale", "driver": "Driver", "pre-driver": "Pre-driver"}
+_ROLE_TYPE = {"pa": "SSPA finale", "driver": "Driver", "predriver": "Pre-driver"}
 _LIB_TYPE = {"LNA": "lna", "Transistor discreto": "lna", "SSPA finale": "pa", "Driver": "driver", "Pre-driver": "driver"}
 
 
-def _role_key(p: dict) -> str:
-    r = p.get("role")
-    if not r and p.get("psat_dbm") is not None:
-        r = "finale" if p["psat_dbm"] >= 43 else "driver" if p["psat_dbm"] >= 30 else "pre-driver"
-    return r or "finale"
+def _role_key(p: dict, band: float | None = None) -> str:
+    """pa / driver / predriver: «role» of the survey, else from Psat with thresholds that fall with the band
+    (lna_market.pa_role); without a band the part's own top frequency is used."""
+    f = band if band is not None else (p.get("f_hi_ghz") or p.get("f_lo_ghz") or 10.0)
+    return lna_market.pa_role(p, float(f))
 
 
 def devices(sv: dict, band: float, kind: str = "Tutti") -> list[dict]:
@@ -102,12 +102,12 @@ def devices(sv: dict, band: float, kind: str = "Tutti") -> list[dict]:
             rows.append(dict(p, dev_type=t))
     for p in sv.get("pa_parts", []):
         if lna_market.in_band(p, band):
-            rows.append(dict(p, dev_type=_ROLE_TYPE.get(_role_key(p), "SSPA finale")))
+            rows.append(dict(p, dev_type=_ROLE_TYPE[_role_key(p, band)]))
     if kind != "Tutti":
         rows = [r for r in rows if r["dev_type"] == kind]
     order = {t: i for i, t in enumerate(TYPES)}
     rows.sort(key=lambda r: (order[r["dev_type"]], r.get("nf_db") is None, r.get("nf_db") or 0,
-                             -(r.get("psat_dbm") or -99)))
+                             -(r.get("psat_dbm") if r.get("psat_dbm") is not None else (r.get("p1db_dbm") or -99))))
     return rows
 
 
@@ -157,14 +157,16 @@ def tab(D):
         pa = any(r["dev_type"] in ("SSPA finale", "Driver", "Pre-driver") for r in rows)
         out = []
         for p in rows:
-            r = {"🆕": "🆕" if lna_market.is_new(p, seen) else "", "Tipo": i18n.tr(p["dev_type"]),
+            r = {"🆕": "🆕" if lna_market.is_new(p, seen) else "", "Tipo": i18n.tr(lna_market.lna_kind(p) if p["dev_type"] in ("LNA", "Transistor discreto")
+                                                  else lna_market.ROLES[_role_key(p, band)]),
                  "Sigla": p["part"], "Produttore": p["maker"], "Da GHz": _n(p.get("f_lo_ghz")),
                  "A GHz": _n(p.get("f_hi_ghz"))}
             if lna:
                 r["NF (dB)"] = _n(p.get("nf_db"))
             if pa:
                 r["Psat (dBm)"] = _n(p.get("psat_dbm"))
-                r["Psat (W)"] = _n(None if p.get("psat_dbm") is None else round(10 ** ((p["psat_dbm"] - 30) / 10), 1))
+                r["P1dB (dBm)"] = _n(p.get("p1db_dbm"))
+                r["Psat (W)"] = _n(None if p.get("psat_dbm") is None else round(10 ** ((p["psat_dbm"] - 30) / 10), 2))
                 r["PAE (%)"] = _n(p.get("pae_pct"))
             r.update({"Guadagno (dB)": _n(p.get("gain_db")), "Formato": _fmt(p.get("format")),
                       "Tecnologia": p.get("tech") or "", "Stato": i18n.tr(p.get("status") or ""),
@@ -182,6 +184,12 @@ def tab(D):
             "ΔG/T con cielo freddo e le stesse perdite prima dell'LNA; positivo = meglio del tuo. La NF di un chip "
             "nudo non comprende le perdite del montaggio (connettori, transizioni, bond): conta quella misurata.")
             if lna and mine else ""))
+        if pa:
+            lim_pa, lim_drv = next((a, b) for fm, a, b in lna_market.ROLE_LIMITS if band <= fm)
+            st.caption(i18n.tr("Categorie a") + f" {_bl(band)}: " + i18n.tr("stadio finale") + f" Psat ≥ {lim_pa:g} dBm · "
+                       + i18n.tr("driver") + f" {lim_drv:g}–{lim_pa:g} dBm · " + i18n.tr("pre-driver") +
+                       f" < {lim_drv:g} dBm " + i18n.tr("(le soglie scendono con la frequenza: a 134GHz un finale da "
+                                                        "0,3–1 W è già il massimo)."))
         c = st.columns([3, 1])
         i = c[0].selectbox("Copia nella mia libreria", range(len(rows)), key=f"lm_pick_{band:g}_{kind}",
                            format_func=lambda j: f"{rows[j]['part']} · {rows[j]['maker']} · {i18n.tr(rows[j]['dev_type'])}")

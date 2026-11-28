@@ -46,7 +46,7 @@ PRESET_DEFAULT = {"config": "EME mm-wave", "tx_df": 700, "rx_df": 700, "f_tol": 
                   "tx_first": True, "auto_seq": True, "doppler": "CFOM", "split": "Rig"}
 PRESET_BAND = {"10G": {"tx_df": 1000, "rx_df": 1000, "doppler": "CFOM"}}
 PRESET_GIVEN = {"10G", "24G"}       # bands whose preset IZ0JNY gave; the others are assumed copies of 24 GHz
-EDITABLE_BANDS = ("10G", "24G", "47G", "76G")       # bands with a preset editor in the WSJT-X tab
+EDITABLE_BANDS = ("10G", "24G", "47G", "76G", "134G")       # bands with a preset editor in the WSJT-X tab
 Q65_PRESET_MODES = tuple(f"{tr}{s}" for tr in (15, 30, 60, 120, 300) for s in "ABCDE")   # every Q65 code WSJT-X offers
 DOPPLER = {"CFOM": "CFOM (Constant Frequency On Moon)", "Full": "Full Doppler to DX Grid", "OwnEcho": "Own Echo",
            "OnDxEcho": "On DX Echo", "CallDx": "Call DX", "None": "nessuno"}
