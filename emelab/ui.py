@@ -2702,6 +2702,7 @@ def _power_tab(D):
             sorted(done.items(), key=lambda x: float(x[0]))))
     from emelab import ui_lna_market
     ui_lna_market.pa_box(band)
+    ui_lna_market.pa_literature(band)
     st.divider()
     if kind == "PA":
         _sspa_tab(D)
