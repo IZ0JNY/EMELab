@@ -302,8 +302,9 @@ with _st.container(key="main_menu"):
 # Only the open tab is drawn (before, with the tab bar, EMELab drew every tab at each click): pages open faster.
 if _active != "new" and S.get("em_af_was_open"):
     S["em_af_was_open"] = False                     # ➕ Nuova misura reads the instruments again when it is reopened
+_all = os.environ.get("EMELAB_RENDER") == "all"     # tests: every tab drawn one under the other, as the old tab bar did
 for k, _, fn in shown:
-    if k != _active:
+    if k != _active and not _all:
         continue
     if k == "station":
         ui._station(D)
@@ -317,7 +318,7 @@ for k, _, fn in shown:
     elif k == "guide":
         ui._guide()
     elif k == "new":
-        fn(D, True)
+        fn(D, k == _active)
     else:
         fn(D)
 

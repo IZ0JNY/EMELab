@@ -1,4 +1,5 @@
 """📷 Telecamera Astronomica: Moon detection, offsets, alarm and the tab (simulator), in Italian and English."""
+from tests.conftest import menu_labels
 import json
 import os
 
@@ -100,7 +101,7 @@ def test_camera_tab_off_by_default(tmp_path, monkeypatch):
     from streamlit.testing.v1 import AppTest
     at = AppTest.from_file(os.path.join(ROOT, "emelab_main.py"), default_timeout=120)
     at.run()
-    assert not any("Telecamera" in t.label for t in at.tabs)
+    assert not any("Telecamera" in t for t in menu_labels(at))
     assert mt.current() is None
 
 
