@@ -2305,6 +2305,10 @@ def _prints_tab(D):
 
 
 def _database_tab(D):
+    from emelab import ui_backup
+    st.subheader("💾 Backup e ripristino")
+    ui_backup.panel(D, "bk")
+    st.divider()
     st.subheader("Database")
     st.caption(i18n.tr("Tutti i dati di EMELab sono in un unico file SQLite su questo PC") + f": `{D.path}`. " +
                i18n.tr("Puoi aprirlo anche con un programma come «DB Browser for SQLite»."))
