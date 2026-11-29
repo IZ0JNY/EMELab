@@ -3566,4 +3566,5 @@ ENTRIES = [
     ('Cerca i primi', 'Look up the first'),
     ('Cerca tutti', 'Look up all'),
     ('scegli tra i nominativi trovati', 'choose among the callsigns found'),
+    ('Non trovati su QRZ.com', 'Not found on QRZ.com'),
 ]
