@@ -1960,6 +1960,9 @@ def _logbook_tab(D):
         st.info("Inserisci e salva prima la stazione (posizione) nella scheda Stazione.")
         return
     my_loc = stn.get("locator") or astro.latlon_to_locator(stn["lat"], stn["lon"])
+    from emelab import ui_session_report
+    with st.expander("📝 Rapporti delle sessioni EME", expanded="_session_report_new" in st.session_state):
+        ui_session_report.panel(D)
     svc = _wsjtx_autostart()
     auto_on = svc.auto_log and (svc.running or svc.file_running)
     if auto_on:
