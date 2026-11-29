@@ -167,7 +167,7 @@ def _add_model():
             _st.rerun()
 
 
-def _wav_box(m):
+def _wav_box(m, D=None):
     st.markdown("#### " + i18n.tr("🎙️ Stima del rumore di fase da una registrazione"))
     st.caption("EMELab non può misurare da solo il rumore di fase del GPSDO: serve un analizzatore di spettro o di rumore "
                "di fase. Può però stimarlo da un WAV con una portante non modulata e pulita (un beacon, la portante del "
@@ -226,7 +226,7 @@ def tab(D=None):
                    "(60D: 13,3 Hz; 60E: 26,7 Hz), integrata fino a 100 kHz, come 4,34·σ² dB. La fase rms entro ½ tono "
                    "allarga solo la riga, come lo spread Doppler della Luna. Vale dentro la banda del PLL del tuo LO; "
                    "fuori conta il VCO del transverter.")
-    _wav_box(used)
+    _wav_box(used, D)
     _catalogue(models, sets)
     _editor(m)
     _add_model()
