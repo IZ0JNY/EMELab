@@ -188,9 +188,10 @@ def pol_loss_db(dpol_deg: float) -> float:
 
 def link_at(t: datetime, a: dict, a_loc: tuple, b: dict, b_loc: tuple, band: str, wx_a: dict | None = None,
             wx_b: dict | None = None, h_a: float = 0.0, h_b: float = 0.0, linear: bool = True,
-            mode: str | None = None) -> dict | None:
+            mode: str | None = None, atm_a: tuple | None = None, atm_b: tuple | None = None) -> dict | None:
     """Both directions at time t: a hears b and b hears a, with margins over the threshold of the band's Q65
-    submode (or of the given one)."""
+    submode (or of the given one). atm_a / atm_b: (one-way slant attenuation dB, sky temperature K) at each end
+    computed elsewhere (rain and clouds included, see wxpath), used instead of the gases from wx_a / wx_b."""
     f = BAND_GHZ[band]
     sa = astro.sky(t, a_loc[0], a_loc[1], h_a)
     sb = astro.sky(t, b_loc[0], b_loc[1], h_b)
@@ -204,8 +205,8 @@ def link_at(t: datetime, a: dict, a_loc: tuple, b: dict, b_loc: tuple, band: str
                                      wx.get("p_hpa") or 1013.25)["total"]
         a_db = atmos.slant_attenuation(z, max(s.moon.el_radio, 0.5))
         return a_db, atmos.sky_temperature(a_db, wx.get("t_c") if wx.get("t_c") is not None else 15.0)
-    aa, tska = atm(sa, wx_a)
-    ab, tskb = atm(sb, wx_b)
+    aa, tska = atm_a if atm_a else atm(sa, wx_a)
+    ab, tskb = atm_b if atm_b else atm(sb, wx_b)
     mut = astro.mutual(t, a_loc, b_loc, h_a, h_b)
     spread = mut["spread_hz_per_ghz"] * f
     mode = mode or band_mode(band)
@@ -225,7 +226,8 @@ def link_at(t: datetime, a: dict, a_loc: tuple, b: dict, b_loc: tuple, band: str
             "spread_ok": spread_ok(mode, spread),
             "dpol_deg": dpol, "pol_loss_db": lpol, "pol_a": pa, "pol_b": pb, "pol_mismatch_deg": mis,
             "snr_a_hears_b": hear_b["snr_db"], "snr_b_hears_a": hear_a["snr_db"],
-            "margin_db": min(hear_b["snr_db"], hear_a["snr_db"]) - thr, "detail": (hear_b, hear_a)}
+            "margin_db": min(hear_b["snr_db"], hear_a["snr_db"]) - thr, "detail": (hear_b, hear_a),
+            "atm_a_db": aa, "atm_b_db": ab, "t_sky_a": tska, "t_sky_b": tskb}
 
 
 def probability(margin_db: float, offset_db: float = 0.0, sigma_db: float = SIGMA_LOGISTIC_DB) -> float:

@@ -12,7 +12,8 @@ SOURCES = [
     ("John Drew VK5DJ", "custodisce i programmi di VK3UM; routine di calcolo Duffett-Smith/Meeus del Planner",
      "https://www.vk5dj.com/doug.html"),
     ("Gerald Ihninger OE2IGL e Joachim Köppen DF3GJ", "EME Link Budget & Analysis Tool (1–300 GHz): equazione radar, Beam "
-     "Width Factor, modello termico della Luna, riflettività lunare, Sole, atmosfera, soglie Q65, puntamento",
+     "Width Factor, modello termico della Luna, riflettività lunare, Sole, atmosfera, soglie Q65, puntamento; tabelle di "
+     "pioggia e nubi usate come riferimento in 🌧️ Meteo e pioggia",
      "https://wettersat.bplaced.net/EME/EME.html"),
     ("Charlie Suckling G3WDG", "librazione e spread in EME, DUBUS 3/2010", ""),
     ("J.V. Evans", "Radar Studies of the Moon, J. Res. NBS 69D (1965): riflettività lunare",
@@ -37,7 +38,8 @@ SOURCES = [
     ("Ivan De Cesaris IZ0JNY", "scansione del Sole: disco solare ⊗ fascio gaussiano (modello erf, fattori G per banda)", ""),
     ("Paul Wade W1GHZ", "Online Microwave Antenna Book: rumore solare, fascio e taper", "https://www.w1ghz.org/antbook/contents.htm"),
     ("J.W.M. Baars", "The Paraboloidal Reflector Antenna in Radio Astronomy and Communication; correzione per sorgenti estese (1973)", ""),
-    ("ITU-R", "P.676 (gas), P.618 (rumore), P.834 (rifrazione), P.840 (nubi), S.733 (G/T con radiosorgenti)",
+    ("ITU-R", "P.676 (gas), P.618 (rumore e pioggia sul percorso), P.834 (rifrazione), P.838 (pioggia), P.839 (altezza della pioggia), "
+     "P.840 (nubi), S.733 (G/T con radiosorgenti)",
      "https://www.itu.int/rec/R-REC-P/en"),
     ("IAU SOFA / ERFA", "posizioni di Sole e Luna (pyerfa)", "https://github.com/liberfa/erfa"),
     ("NOAA SWPC / USAF RSTN", "flusso solare a 15.4 GHz", "https://services.swpc.noaa.gov/text/solar_radio_flux.txt"),
