@@ -1,3 +1,27 @@
+## EMELab 0.1.30 BETA TEST per Windows / for Windows
+
+**Installazione / Installation:** `EMELab-Setup-0.1.30.exe` (senza diritti di amministratore / no admin rights) oppure / or `EMELab-0.1.30-portable.zip` → `EMELab.bat`. Controllo del file scaricato / check the download: `SHA256SUMS.txt`.
+
+### 🇮🇹 Novità
+- **🗓️ Pianificatore:** nelle finestre ci sono anche il Dpol, la perdita di polarizzazione e pioggia e nubi dai due lati.
+- **📡 Log QSO, rapporto di fine sessione EME:** il riepilogo della sessione, confrontato con la sessione prima.
+- **📡 Log QSO, «📤 Invia a LoTW e Club Log»:** un file ADIF con i soli QSO non ancora inviati.
+- **💾 Backup automatico** a fine sessione EME e una volta alla settimana (pannello Backup e ripristino).
+- **👥 Stazioni EME:** una casella di ricerca al posto delle tendine con tutti i nominativi.
+- **Schede più rapide:** le stazioni vengono rilette solo quando cambiano.
+- **Menu in italiano:** 🛒 Mercato componenti, 📚 I miei componenti, 🔧 Progetto catena; 🎯 Tracking resta Tracking.
+- **🧭 Assistente:** tolto «Migliorare il setup», doppione di «Migliorare la catena».
+
+### 🇬🇧 What's new
+- **🗓️ Planner:** the windows also show Dpol, polarisation loss, and rain and clouds at both ends.
+- **📡 QSO log, end-of-session EME report:** a summary of the session, compared with the previous one.
+- **📡 QSO log, «📤 Send to LoTW and Club Log»:** an ADIF file with only the QSOs not yet sent.
+- **💾 Automatic backup** at the end of each EME session and once a week (Backup and restore panel).
+- **👥 EME stations:** a search box instead of the drop-downs with every callsign.
+- **Faster tabs:** stations are read again only when they change.
+- **Italian menu:** Italian tab names in the Italian interface; English names unchanged.
+- **🧭 Assistant:** removed «Improve the setup», a duplicate of «Improve the chain».
+
 ## EMELab 0.1.29 BETA TEST per Windows / for Windows
 
 **Installazione / Installation:** `EMELab-Setup-0.1.29.exe` (senza diritti di amministratore / no admin rights) oppure / or `EMELab-0.1.29-portable.zip` → `EMELab.bat`. Controllo del file scaricato / check the download: `SHA256SUMS.txt`.
