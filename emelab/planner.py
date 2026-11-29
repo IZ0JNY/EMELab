@@ -135,19 +135,22 @@ def monthly_from_means(means: dict, setup: dict, el_deg: float = 30.0) -> list[d
 
 
 def weather_quality(f_ghz: float, row: dict, series_me: list[dict] | None, series_dx: list[dict] | None,
-                    partner: tuple[float, float] | None) -> dict:
-    """Forecast at the best moment of a window, at both ends: rain probability, gusts (pointing) and the total
-    one-way atmospheric attenuation towards the Moon → ✅ good / ⚠️ fair / ❌ poor."""
-    from . import atmos
+                    partner: tuple[float, float] | None, me: tuple[float, float] | None = None,
+                    pol_me: str | None = "V", pol_dx: str | None = "V") -> dict:
+    """Forecast at the best moment of a window, at both ends: rain probability, gusts (pointing) and the one-way
+    attenuation towards the Moon at each end with gases, clouds and rain (ITU-R P.676/P.840/P.838/P.618, the same
+    model as the 🌧️ Meteo e pioggia tab, 0.1.30) → ✅ good / ⚠️ fair / ❌ poor."""
+    from . import wxpath
     t = row["best_utc"].replace(minute=0, second=0, microsecond=0)
 
     def at(series):
         return next((w for w in series or [] if w["utc"] == t), None)
-    me, dxw = at(series_me), at(series_dx)
+    me_w, dxw = at(series_me), at(series_dx)
     out = {"label": "—"}
     bad = fair = 0
     atm_total = 0.0
-    for tag, w, el in (("me", me, row.get("best_el")), ("dx", dxw, None)):
+    for tag, w, el, lat, pol in (("me", me_w, row.get("best_el"), (me or (45.0, 0.0))[0], pol_me),
+                                 ("dx", dxw, None, (partner or (45.0, 0.0))[0], pol_dx)):
         if not w:
             continue
         if tag == "dx" and partner:
@@ -155,8 +158,14 @@ def weather_quality(f_ghz: float, row: dict, series_me: list[dict] | None, serie
         pp, gust, rain = w.get("rain_prob"), w.get("gust_ms"), w.get("rain_mmh") or 0.0
         out[f"pp_{tag}"], out[f"gust_{tag}"] = pp, gust
         if el is not None and el > 0:
-            z = atmos.zenith_attenuation(f_ghz, w["t_c"], w["rh"], w["p_hpa"])["total"]
-            atm_total += atmos.slant_attenuation(z, max(el, 0.5))
+            sd = wxpath.side(f_ghz, el, w, lat, pol=pol)
+            out[f"atm_{tag}_db"] = round(sd["a_db"], 2)
+            out[f"rain_{tag}_db"] = round(sd["a_rain_db"] + sd["a_cloud_db"], 2)
+            atm_total += sd["a_db"]
+            if sd["a_rain_db"] >= 1.0:
+                bad += 1
+            elif sd["a_rain_db"] + sd["a_cloud_db"] >= 0.3:
+                fair += 1
         if (pp is not None and pp >= 60) or rain >= 0.5 or (gust is not None and gust >= 15):
             bad += 1
         elif (pp is not None and pp >= 30) or (gust is not None and gust >= 10):
@@ -187,7 +196,9 @@ def qso_chances(rows: list[dict], me: dict, my_loc: tuple, dx_model: dict, dx_lo
             continue
         r["qso"] = {**moon_both(best["utc"], my_loc, dx_loc, h_me), "utc": best["utc"], "margin_db": best["margin_db"],
                     "probability": dx.probability(best["margin_db"], offset_db), "mode": best["mode"],
-                    "snr_me": best["snr_a_hears_b"] + offset_db, "snr_dx": best["snr_b_hears_a"]}
+                    "snr_me": best["snr_a_hears_b"] + offset_db, "snr_dx": best["snr_b_hears_a"],
+                    "dpol_deg": best["dpol_deg"], "pol_mismatch_deg": best["pol_mismatch_deg"],
+                    "pol_loss_db": best["pol_loss_db"], "pol_me": best["pol_a"], "pol_dx": best["pol_b"]}
 
 
 def moon_both(t: datetime, my_loc: tuple, dx_loc: tuple, h_me: float = 0.0) -> dict:

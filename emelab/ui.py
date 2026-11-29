@@ -1069,8 +1069,14 @@ def _planner(D, stn, setup, pcall, ploc, use_fc):
             with st.spinner("Probabilità di QSO…"):
                 _planner_qso(D, stn, setup, rows, _st.session_state["em_plan_dx"])
         if series or series_dx:
+            from emelab import dx as _dx
+            pol_me = _dx.default_pol(stn["lat"], stn["lon"])
+            pol_dx = _dx.default_pol(*partner) if partner else None
             for r in rows:
-                r["wx"] = planner.weather_quality(float(setup["band_ghz"]), r, series, series_dx, partner)
+                q = r.get("qso") or {}
+                r["wx"] = planner.weather_quality(float(setup["band_ghz"]), r, series, series_dx, partner,
+                                                  (stn["lat"], stn["lon"]), q.get("pol_me") or pol_me,
+                                                  q.get("pol_dx") or pol_dx)
         _st.session_state["em_plan"] = (smp, rows)
     if _st.session_state.get("em_plan"):
         smp, rows = _st.session_state["em_plan"]
@@ -1092,6 +1098,8 @@ def _planner(D, stn, setup, pcall, ploc, use_fc):
                        "Sole–Luna min (°)": f"{r['sun_moon_deg']:.1f}" + (" ⚠️" if r["sun_moon_deg"] < SUN_MOON_WARN_DEG else ""),
                        **({"Meteo": i18n.tr(r["wx"]["label"]), "Pioggia da te (%)": r["wx"].get("pp_me"),
                            "Pioggia DX (%)": r["wx"].get("pp_dx"), "Raffiche da te (m/s)": r["wx"].get("gust_me"),
+                           "Pioggia e nubi da te (dB)": r["wx"].get("rain_me_db"),
+                           "Pioggia e nubi DX (dB)": r["wx"].get("rain_dx_db"),
                            "Atmosfera totale (dB)": r["wx"].get("atm_total_db")} if r.get("wx") else {})}
                       for r, b in zip(rows, best)], [r["sun_moon_deg"] < SUN_MOON_WARN_DEG for r in rows], best)
         if pick is not None:
@@ -1151,6 +1159,14 @@ PLANNER_HELP = {
                      "con * è l'ora solare, presunta)",
     "Luna da te AZ/EL (°)": "dove punti tu nel momento migliore del QSO: azimut / elevazione della Luna",
     "Luna dal DX AZ/EL (°)": "dove punta la stazione corrispondente nel momento migliore del QSO: azimut / elevazione",
+    "Dpol (°)": "scarto di polarizzazione spaziale tra te e la stazione corrispondente in quel momento (come nella scheda "
+                "🌐 Dpol), con la polarizzazione V/H usata dalle due stazioni",
+    "Perdita polarizzazione (dB)": "quanto si perde per lo scarto di polarizzazione (Dpol e V/H diverse): è già "
+                                   "compresa nella probabilità di QSO",
+    "Pioggia e nubi da te (dB)": "attenuazione di pioggia e nubi verso la Luna da te nel momento migliore (previsioni "
+                                 "Open-Meteo, stesso modello della scheda 🌧️ Meteo e pioggia)",
+    "Pioggia e nubi DX (dB)": "attenuazione di pioggia e nubi verso la Luna dalla stazione corrispondente nel momento "
+                              "migliore",
     "Momento migliore (UTC)": "l'istante del passaggio con le tue eco più forti (Sole lontano dalla Luna)",
     "EL max (°)": "elevazione più alta della Luna nel passaggio, vista da te",
     "Eco SNR 1 Hz (dB)": "rapporto segnale/rumore atteso delle tue eco in 1 Hz di banda, nel momento migliore",
@@ -1208,7 +1224,7 @@ def _planner_detail(D, stn, setup, smp, row, dxs, step_min: int = 30):
                       "Probabilità QSO": f"{100 * dx.probability(k['margin_db'], offset):.0f} %" if k else "–",
                       "Lo ricevi a (dB)": round(k["snr_a_hears_b"] + offset, 1) if k else None,
                       "Ti riceve a (dB)": round(k["snr_b_hears_a"], 1) if k else None,
-                      "Margine (dB)": round(k["margin_db"] + offset, 1) if k else None})
+                      "Margine (dB)": round(k["margin_db"] + offset, 1) if k else None, **_dpol_cols(k)})
         d.update({"Eco SNR 1 Hz (dB)": _r(s["snr_1hz"], 1), "Allargamento (Hz)": round(s["spread_hz"]),
                   "Attenuazione (dB)": round(s["a_slant_db"], 2), "Sole–Luna (°)": round(s["sun_moon_deg"], 1)})
         out.append(d)
@@ -1368,7 +1384,16 @@ def _qso_cols(r, dxs) -> dict:
     return {"Probabilità QSO": f"{100 * q['probability']:.0f} %", "Momento migliore QSO (UTC)": q["utc"].strftime("%Y-%m-%d %H:%M"),
             "Ora locale DX": lt.strftime("%H:%M") + ("*" if ass else ""),
             "Luna da te AZ/EL (°)": f"{q['az_me']:.0f} / {q['el_me']:.0f}",
-            "Luna dal DX AZ/EL (°)": f"{q['az_dx']:.0f} / {q['el_dx']:.0f}"}
+            "Luna dal DX AZ/EL (°)": f"{q['az_dx']:.0f} / {q['el_dx']:.0f}",
+            **_dpol_cols(q)}
+
+
+def _dpol_cols(k: dict | None) -> dict:
+    """🌐 Dpol in the Planner (0.1.30): spatial polarisation offset and its loss at that moment, V/H of both ends."""
+    if not k or k.get("dpol_deg") is None:
+        return {}
+    pols = f" ({k.get('pol_me') or k.get('pol_a')}/{k.get('pol_dx') or k.get('pol_b')})"
+    return {"Dpol (°)": f"{k['dpol_deg']:+.0f}" + pols, "Perdita polarizzazione (dB)": round(k["pol_loss_db"], 1)}
 
 
 def _planner_now(D, stn, setup, dxs):
@@ -1396,6 +1421,9 @@ def _planner_now(D, stn, setup, dxs):
 _DX_NONE, _DX_NEW = "", "\u2795"
 
 
+PARTNER_LIST_MAX = 3000       # above this the planner list keeps only the stations with EME evidence; «➕ Altro» finds the rest
+
+
 def _planner_partner(D) -> tuple[str, str]:
     """The other station of the planner, chosen by callsign from the EME stations database (corrections by hand
     included); its locator comes from there. A callsign that is not there yet, or has no locator, takes a locator
@@ -1414,7 +1442,15 @@ def _planner_partner(D) -> tuple[str, str]:
 
     if "em_p_pcall_next" in _st.session_state:      # a station just added: pick it (before the widget exists)
         _st.session_state["em_p_pcall"] = _st.session_state.pop("em_p_pcall_next")
-    call = st.selectbox("Stazione corrispondente", [_DX_NONE] + list(loc_of) + [_DX_NEW], key="em_p_pcall",
+    opts = list(loc_of)
+    if len(opts) > PARTNER_LIST_MAX:                # 131,000 CALL3 callsigns froze the browser (0.1.30): in the list only
+        log_calls = {r[0] for r in D.con.execute("SELECT DISTINCT call FROM qsos")}      # the stations seen doing EME
+        opts = [r["call"] for r in rows if r["call"] in log_calls or r["call"] in man
+                or (r.get("data") or {}).get("heard") or D.directory_of(r.get("data") or {})]
+        cur = _st.session_state.get("em_p_pcall")
+        if cur and cur in loc_of and cur not in opts:
+            opts.append(cur)
+    call = st.selectbox("Stazione corrispondente", [_DX_NONE] + opts + [_DX_NEW], key="em_p_pcall",
                         format_func=label,
                         help="scrivi il nominativo per cercarlo nelle Stazioni EME: il locator viene da lì. "
                              "Facoltativo: mostra solo le finestre in cui la Luna è visibile da entrambi")
