@@ -3877,7 +3877,7 @@ def _wizard(D):
                     f" · **{i18n.tr('Sole–Luna')}** {now['sun_moon']:.0f}°")
     st.divider()
     goals = {"plan": "📡 Pianificare un QSO", "chain": "🔧 Migliorare la catena (LNA, SSPA, TWT)",
-             "setup": "🎯 Migliorare il setup (puntamento, fuoco, misure)", "analyse": "📊 Capire i miei risultati"}
+             "analyse": "📊 Capire i miei risultati"}
     goal = st.radio("Cosa vuoi fare oggi?", list(goals), format_func=lambda k: goals[k], horizontal=True, key="wz_goal",
                     index=None)
     if goal == "plan":
@@ -3888,9 +3888,6 @@ def _wizard(D):
         st.info("Apri le schede LNA, 🔥 SSPA e 💡 TWT: per ogni stadio vedi quanto pesa e quanto guadagni migliorandolo. "
                 "Nel 🗓️ Pianificatore («Chi posso collegare») la «correzione appresa dai QSO» ti dice quanto la tua stazione rende "
                 "rispetto alla teoria: se ricevi peggio di come ti ricevono, il margine è in ricezione (LNA, perdite, Tsys).")
-    elif goal == "setup":
-        for sgg in coach.suggestions(D)[:8]:
-            st.markdown("- " + i18n.tr(sgg["text"]))
         st.info("Nella scheda 🎯 Tracking trovi il bilancio degli errori e le strategie; in ➕ Nuova misura registri sole, "
                 "Luna, terra e fuoco; in 📊 Analisi EMELab stima G/T, efficienza, NF e il modello di puntamento.")
     elif goal == "analyse":
