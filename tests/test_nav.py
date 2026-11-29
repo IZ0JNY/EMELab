@@ -1,6 +1,6 @@
 from emelab import nav
 
-LABELS = {"wizard": "🧭 Assistente", "camera": "📷 Telecamera Astronomica", "pointing": "🎯 Tracking",
+LABELS = {"wizard": "🧭 Assistente", "camera": "📷 Telecamera Astronomica", "pointing": "🎯 Puntamento",
           "wsjtx": "📻 WSJT-X", "gpsdo": "🛰️ GPSDO"}
 
 

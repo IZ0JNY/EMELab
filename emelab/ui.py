@@ -2326,7 +2326,7 @@ def _credits_tab():
     credits.render(st)
 
 
-# ------------------------------------------------------------------ Mouser search (🔧 Chain Design tab)
+# ------------------------------------------------------------------ Mouser search (🔧 Progetto catena tab)
 def _mouser_box(D):
     import pandas as pd
     from emelab import parts
@@ -2577,10 +2577,10 @@ def _lna_tab(D):
     from emelab import ui_lna_cool
     ui_lna_cool.box(D, nf1, g1, nf2, l_pre, t_ant, tphys, gain, float(s["band_ghz"]) if s else None)
     from emelab import ui_lna_market
-    ui_lna_market.ideas_box(s)                    # the market survey is in the 🛒 Market Survey tab
+    ui_lna_market.ideas_box(s)                    # the market survey is in the 🛒 Mercato componenti tab
     st.divider()
     st.info("📚 Il catalogo dei dispositivi (i tuoi LNA, switch, cavi… con i datasheet PDF) ora ha una scheda tutta sua: "
-            "«📚 My Device Catalogue».")
+            "«📚 I miei componenti».")
 
 
 POWER_BANDS = [10.368, 24.048, 47.088, 76.032, 122.25, 134.928]
@@ -2704,7 +2704,7 @@ def _power_tab(D):
         st.markdown(i18n.tr("La tua stazione") + ": " + " · ".join(
             f"**{_bl(float(b))}** {'SSPA' if v['kind'] == 'PA' else 'TWT'} {v.get('part') or ''}" for b, v in
             sorted(done.items(), key=lambda x: float(x[0]))))
-    st.caption("SSPA, driver e pre-driver in commercio per questa banda: scheda 🛒 Market Survey.")
+    st.caption("SSPA, driver e pre-driver in commercio per questa banda: scheda 🛒 Mercato componenti.")
     from emelab import ui_lna_market
     ui_lna_market.pa_literature(band)
     st.divider()
@@ -3181,7 +3181,7 @@ def _catalog_box(D, kinds, key):
     ss = _st.session_state
     st.subheader("📚 Catalogo dispositivi")
     if key != "mcc":
-        st.caption("I tuoi componenti, con i datasheet PDF, si aggiungono nella scheda «📚 My Device Catalogue».")
+        st.caption("I tuoi componenti, con i datasheet PDF, si aggiungono nella scheda «📚 I miei componenti».")
     for kind_msg, msg in ss.pop(f"{key}_flash", None) or []:
         getattr(st, kind_msg)(msg)
     c = st.columns(3)
@@ -3330,7 +3330,7 @@ def _heatsink_box(dev, p_out_w, pae_default, key, n_dev=1, p_dc_w=None, extra_w=
         if miss:
             st.warning(i18n.tr("Dati mancanti per") + f" {dev['part']}: " + ", ".join(i18n.tr(m) for m in miss) +
                        ". " + i18n.tr("uso i valori tipici della tecnologia (in arancione). Per simulare con i dati veri "
-                                      "carica il suo datasheet PDF in «✏️ Correggi a mano» qui sopra o nel 📚 My Device Catalogue."))
+                                      "carica il suo datasheet PDF in «✏️ Correggi a mano» qui sopra o in 📚 I miei componenti."))
     dk = f"{key}_{(dev or {}).get('part') or 'x'}".replace(" ", "_")          # new device → its own defaults
     c = st.columns(4)
     techs = list(cooling.LIFE)
@@ -3888,7 +3888,7 @@ def _wizard(D):
         st.info("Apri le schede LNA, 🔥 SSPA e 💡 TWT: per ogni stadio vedi quanto pesa e quanto guadagni migliorandolo. "
                 "Nel 🗓️ Pianificatore («Chi posso collegare») la «correzione appresa dai QSO» ti dice quanto la tua stazione rende "
                 "rispetto alla teoria: se ricevi peggio di come ti ricevono, il margine è in ricezione (LNA, perdite, Tsys).")
-        st.info("Nella scheda 🎯 Tracking trovi il bilancio degli errori e le strategie; in ➕ Nuova misura registri sole, "
+        st.info("Nella scheda 🎯 Puntamento trovi il bilancio degli errori e le strategie; in ➕ Nuova misura registri sole, "
                 "Luna, terra e fuoco; in 📊 Analisi EMELab stima G/T, efficienza, NF e il modello di puntamento.")
     elif goal == "analyse":
         st.info("Nella scheda 📈 Grafici puoi mettere in relazione i rapporti dei QSO con elevazione, spread, distanza, "

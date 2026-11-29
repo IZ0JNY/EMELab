@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Ivan De Cesaris, IZ0JNY
-"""🔧 Chain Design tab: RX and TX chains of a band built from the device catalogue, an alternative B for every stage,
+"""🔧 Progetto catena tab: RX and TX chains of a band built from the device catalogue, an alternative B for every stage,
 A vs B side by side (ΔNF, ΔTsys, ΔG/T, Δpower at the feed, Δheat, own echo) and the ranked suggestions of
 chain_design.suggest() from the chain, the measurements and the QSO reports."""
 from __future__ import annotations
@@ -168,7 +168,7 @@ def tab(D):
     from emelab import lna_market
     ss = _st.session_state
     ss["cd_D"] = D
-    st.subheader("🔧 Chain Design")
+    st.subheader("🔧 Progetto catena")
     st.caption("Catena di ricezione (Friis: NF, Tsys e kelvin di ogni stadio) e di trasmissione (potenza al feed con la "
                "compressione di Rapp, consumo e calore) con i dispositivi del tuo catalogo. Per ogni stadio scegli "
                "un'alternativa 🅱️ e vedi quanto migliori: ΔNF, ΔTsys, ΔG/T, potenza al feed, calore e il totale sulla "
@@ -296,7 +296,7 @@ def tab(D):
                         f"<span style='font-size:0.8rem;opacity:0.7'>{html.escape(_tx(s['why_tmpl'], s['kw']))}</span>",
                         unsafe_allow_html=True)
     st.divider()
-    st.caption("➕ I dispositivi si aggiungono (anche caricando il datasheet PDF) nella scheda «📚 My Device Catalogue»: "
+    st.caption("➕ I dispositivi si aggiungono (anche caricando il datasheet PDF) nella scheda «📚 I miei componenti»: "
                "compaiono subito qui, negli stadi del loro tipo.")
     from emelab import ui
     ui._mouser_box(D)

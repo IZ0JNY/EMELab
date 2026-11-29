@@ -306,7 +306,7 @@ def corrections(off: dict | None, prefix: str = "live"):
     d, err = dd_status()
     host, port = sets.get("dd_host", "127.0.0.1"), int(sets.get("dd_port", 9999))
     if err == "off":
-        st.warning("Accendi «🔴 Leggi in tempo reale» nella scheda 🎯 Tracking: senza lo stato di DriverDish non mando correzioni.")
+        st.warning("Accendi «🔴 Leggi in tempo reale» nella scheda 🎯 Puntamento: senza lo stato di DriverDish non mando correzioni.")
         return
     p = rotor.plan(off["az_deg"], off["el_deg"], (d or {}).get("dish_el") or 0.0) if off else None
     if p and d:
@@ -352,7 +352,7 @@ def _driverdish_live():
     st.markdown("**" + i18n.tr("🛰️ DriverDish") + "**")
     d, err = dd_status()
     if err == "off":
-        st.info("Lettura di DriverDish spenta: accendi «🔴 Leggi in tempo reale» nella scheda 🎯 Tracking.")
+        st.info("Lettura di DriverDish spenta: accendi «🔴 Leggi in tempo reale» nella scheda 🎯 Puntamento.")
         return
     if not d:
         from emelab import watchdog

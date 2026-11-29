@@ -110,7 +110,7 @@ def test_market_survey_tab(tmp_path, monkeypatch, lang):
     try:
         at.run()
         assert not at.exception, [e.value for e in at.exception]
-        head = ("🛒 Market Survey: semiconduttori LNA e SSPA in commercio" if lang == "it"
+        head = ("🛒 Mercato componenti: semiconduttori LNA e SSPA in commercio" if lang == "it"
                 else "🛒 Market Survey: LNA and SSPA semiconductors on the market")
         assert head in [h.value for h in at.subheader]
         col = "ΔG/T se sostituisce il tuo (dB)" if lang == "it" else "ΔG/T if it replaces yours (dB)"

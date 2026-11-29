@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Ivan De Cesaris, IZ0JNY
-"""🔧 Chain Design: the receive and transmit chains of a band built from the devices of the user's catalogue
-(📚 My Device Catalogue, EMELab's reference catalogue with the user's corrections, the 🛒 market survey), each stage
+"""🔧 Progetto catena: the receive and transmit chains of a band built from the devices of the user's catalogue
+(📚 I miei componenti, EMELab's reference catalogue with the user's corrections, the 🛒 market survey), each stage
 with an alternative B, and how much the station gains by putting one device or the other: ΔNF, ΔTsys, ΔG/T, Δpower at
 the feed, Δheat and their sum on the own echo. `suggest()` reads the chain together with the measurements (Sun/Moon
 noise, pointing corrections at the peak) and the QSO reports and ranks what to improve first, with the expected gain.
@@ -371,7 +371,7 @@ def suggest(D, band: float, setup: dict | None, cfg: dict, opts_rx: list[dict], 
             if -pb["loss_echo_db"] >= 0.2:
                 add(-pb["loss_echo_db"], "Tracking",
                     "Le correzioni al picco sono in mediana {off}° ({pct} % del fascio di {hp}°): sulla propria eco "
-                    "valgono {db} dB. Aggiorna il modello di puntamento (🎯 Tracking).",
+                    "valgono {db} dB. Aggiorna il modello di puntamento (🎯 Puntamento).",
                     "perdita −12·(θ/HPBW)² due volte, {n} misure", "misure",
                     off=f"{off:.2f}", pct=f"{100 * off / hp:.0f}", hp=f"{hp:.2f}", db=f"{-pb['loss_echo_db']:.1f}", n=len(pts))
 

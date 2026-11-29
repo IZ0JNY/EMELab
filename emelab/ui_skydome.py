@@ -291,7 +291,7 @@ def _background(t, lat, lon, h):
 
 
 def _tracking() -> dict | None:
-    """What DriverDish (EA3HMJ) is tracking now, from the read-only monitor of the 🎯 Tracking tab: target text and
+    """What DriverDish (EA3HMJ) is tracking now, from the read-only monitor of the 🎯 Puntamento tab: target text and
     dish AZ/EL. None when «Leggi in tempo reale» is off, DriverDish does not answer, the data are old or
     TRACKING is OFF."""
     sets = openems_local.load_settings()
@@ -418,7 +418,7 @@ def _body(D, stn):
     else:
         bl = None
         target = c[1].radio("Punto verso", opts, horizontal=True, key="sd_tgt", format_func=lambda k: labels[k],
-                            help="con DriverDish che traccia (🎯 Tracking, «Leggi in tempo reale») si sceglie da solo")
+                            help="con DriverDish che traccia (🎯 Puntamento, «Leggi in tempo reale») si sceglie da solo")
         az_el, exclude, tracked = None, None, None
         if target == "AZ/EL":                 # simulation: where the dish points, on the day and at the time you choose
             cc = c[2].columns(2)
