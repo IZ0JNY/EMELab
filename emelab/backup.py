@@ -20,6 +20,7 @@ import os
 import shutil
 import sqlite3
 import tempfile
+import threading
 import zipfile
 from datetime import datetime
 from pathlib import Path
@@ -224,6 +225,7 @@ def list_archives(*folders: Path | str | None) -> list[dict]:
                 continue
             out.append({"path": p, "name": p.name, "created": m.get("created", ""), "version": m.get("version", ""),
                         "counts": m.get("counts") or {}, "bytes": m["_bytes"], "note": m.get("note", ""),
+                        "auto": p.parent.resolve() == (config_dir() / SAFETY_DIR / AUTO_DIR).resolve(),
                         "safety": p.parent.resolve() == (config_dir() / SAFETY_DIR).resolve()})
     out.sort(key=lambda r: r["created"] or r["name"], reverse=True)
     return out
@@ -303,6 +305,113 @@ def restore(archive: Path | str, db_path: Path | str | None = None) -> dict:
                         tmp.unlink()
     return {"safety": safety, "files": n, "failed": failed, "counts": man.get("counts") or {},
             "version": man.get("version", "")}
+
+
+# ------------------------------------------------------------------ automatic backup (0.1.30)
+# Made by EMELab itself at the end of every EME session and, when no session ends, once a week at start-up: same
+# archive as «Fai il backup», without the Q65 Lab WAV files (they are big), in %APPDATA%\EMELab\backups\auto,
+# the last AUTO_KEEP kept; on request also a copy in the backup folder chosen by the user (a USB stick, another disk).
+AUTO_DIR = "auto"
+AUTO_KEEP = 5
+AUTO_DAYS = 7
+_auto_lock = threading.Lock()
+
+
+def auto_dir() -> Path:
+    p = safety_dir() / AUTO_DIR
+    p.mkdir(parents=True, exist_ok=True)
+    return p
+
+
+def auto_settings(sets: dict | None = None) -> dict:
+    """{"on": bool, "copy": bool, "last": {...} or {}} from settings.json (on by default)."""
+    if sets is None:
+        from emelab.settings import load_settings
+        sets = load_settings()
+    return {"on": sets.get("auto_backup_on", True), "copy": bool(sets.get("auto_backup_copy", False)),
+            "last": sets.get("auto_backup") or {}}
+
+
+def auto_due(sets: dict | None = None, now: datetime | None = None) -> bool:
+    """True when automatic backups are on and the last backup (automatic or by hand) is older than AUTO_DAYS."""
+    if sets is None:
+        from emelab.settings import load_settings
+        sets = load_settings()
+    a = auto_settings(sets)
+    if not a["on"]:
+        return False
+    now = now or datetime.now().astimezone()
+    for w in (a["last"].get("when"), (sets.get("backup") or {}).get("when")):
+        try:
+            if w and (now - datetime.fromisoformat(w).astimezone()).days < AUTO_DAYS:
+                return False
+        except (TypeError, ValueError):
+            continue
+    return True
+
+
+def _prune_auto(keep: int = AUTO_KEEP):
+    fs = sorted(auto_dir().glob(f"{PREFIX}*.zip"), key=lambda p: p.name, reverse=True)
+    for p in fs[keep:]:
+        try:
+            p.unlink()
+        except OSError:
+            pass
+
+
+def run_auto(reason: str, db_path: Path | str | None = None) -> Path | None:
+    """Make an automatic backup now (reason: «fine sessione» or «settimanale») and remember it in settings.json.
+    Never raises: a failure is written in settings.json and shown in the backup panel."""
+    from emelab.settings import load_settings, save_settings
+    if not _auto_lock.acquire(blocking=False):            # one already running (two clicks on «Termina»)
+        return None
+    try:
+        a = auto_settings(load_settings())
+        info = {"when": datetime.now().astimezone().isoformat(timespec="seconds"), "reason": reason}
+        try:
+            out = create(auto_dir(), db_path, include_q65=False, note=f"automatico: {reason}")
+            info.update(path=str(out), bytes=out.stat().st_size)
+            _prune_auto()
+            dest = load_settings().get("backup_dir")
+            if a["copy"] and dest:
+                try:
+                    Path(dest).mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(out, Path(dest) / out.name)
+                    info["copy"] = str(Path(dest) / out.name)
+                except OSError as e:
+                    info["copy_error"] = str(e)
+        except Exception as e:
+            out = None
+            info["error"] = str(e)
+        save_settings(auto_backup=info)
+        return out
+    finally:
+        _auto_lock.release()
+
+
+def start_auto(reason: str, db_path: Path | str | None = None) -> threading.Thread | None:
+    """run_auto in the background, so that «Termina sessione» or the start of EMELab never wait for the zip."""
+    if not auto_settings()["on"]:
+        return None
+    t = threading.Thread(target=run_auto, args=(reason, db_path), name="emelab-auto-backup", daemon=True)
+    t.start()
+    return t
+
+
+_weekly_checked = False
+
+
+def weekly_once():
+    """Called at every run of the app, works once per start of EMELab: the weekly backup when one is due."""
+    global _weekly_checked
+    if _weekly_checked:
+        return
+    _weekly_checked = True
+    try:
+        if auto_due():
+            start_auto("settimanale")
+    except Exception:
+        pass
 
 
 def last_backup() -> dict | None:

@@ -44,6 +44,9 @@ def _days_since(iso: str) -> int | None:
 def status_text() -> str:
     """One line for the expander title: when the last backup was made (Italian: the st wrapper translates it)."""
     lb = bk.last_backup()
+    au = bk.auto_settings()["last"]
+    if au.get("when") and not au.get("error") and (not lb or au["when"] > lb["when"]):
+        lb = au
     if not lb:
         return "nessun backup ancora"
     d = _days_since(lb["when"])
@@ -122,6 +125,51 @@ def _do_restore(D, path: str, key: str = "bk"):
     ss["_bk_msg"] = ("success" if not r.get("failed") else "warning", msg, None)
 
 
+def _auto_toggle(key: str, field: str):
+    openems_local.save_settings(**{field: bool(_st.session_state.get(f"{key}_{field}"))})
+    for k in _KEYS:
+        if k != key:
+            _st.session_state.pop(f"{k}_{field}", None)
+
+
+def auto_text(a: dict | None = None) -> str:
+    """The last automatic backup in one line (Italian; translated by the st wrapper)."""
+    a = a or bk.auto_settings()
+    last = a["last"]
+    if not a["on"]:
+        return i18n.tr("Backup automatico spento")
+    if not last.get("when"):
+        return i18n.tr("Nessun backup automatico ancora: il primo alla fine della prossima sessione EME")
+    why = {"fine sessione": i18n.tr("fine sessione"), "settimanale": i18n.tr("settimanale")}.get(last.get("reason"), "")
+    if last.get("error"):
+        return f"❌ {i18n.tr('Ultimo backup automatico non riuscito')} {_when(last['when'])}: {last['error']}"
+    t = f"{i18n.tr('Ultimo backup automatico')}: {_when(last['when'])} ({why}), {bk.human_bytes(last.get('bytes') or 0)}"
+    if last.get("copy"):
+        t += f" · {i18n.tr('copia in')} `{Path(last['copy']).parent}`"
+    if last.get("copy_error"):
+        t += f" · ⚠️ {i18n.tr('copia non riuscita')}: {last['copy_error']}"
+    return t
+
+
+def _auto_box(key: str):
+    a = bk.auto_settings()
+    st.markdown("##### 🔁 " + i18n.tr("Backup automatico"))
+    st.caption("EMELab fa da sé un backup alla fine di ogni sessione EME e, se non ci sono sessioni, una volta alla "
+               "settimana all'avvio. Senza i file WAV di Q65 Lab; tiene gli ultimi 5 in %APPDATA%\\EMELab\\backups\\auto.")
+    if f"{key}_auto_backup_on" not in _st.session_state:
+        _st.session_state[f"{key}_auto_backup_on"] = a["on"]
+    if f"{key}_auto_backup_copy" not in _st.session_state:
+        _st.session_state[f"{key}_auto_backup_copy"] = a["copy"]
+    c = st.columns(2)
+    c[0].checkbox("Backup automatico acceso", key=f"{key}_auto_backup_on", on_change=_auto_toggle,
+                  args=(key, "auto_backup_on"))
+    c[1].checkbox("Copia anche nella cartella di destinazione", key=f"{key}_auto_backup_copy", on_change=_auto_toggle,
+                  args=(key, "auto_backup_copy"), disabled=not a["on"],
+                  help="la cartella scritta qui sopra, per esempio la chiavetta USB: se non è collegata, la copia "
+                       "resta solo sul PC")
+    st.caption(auto_text(a))
+
+
 def panel(D, key: str = "bk"):
     """The backup and restore panel (key: prefix of the widget keys, so that it can be drawn in two tabs)."""
     ss = _st.session_state
@@ -154,11 +202,13 @@ def panel(D, key: str = "bk"):
         st.button("💾 Fai il backup adesso", key=f"{key}_go", type="primary", on_click=_do_backup, args=(D, q65, key),
                   disabled=not ss.get("bk_dir"))
         st.caption(status_text()[:1].upper() + status_text()[1:])
+        _auto_box(key)
     with c[1]:
         st.markdown("##### ♻️ " + i18n.tr("Ripristina da un backup"))
         st.caption("Rimette i dati di un backup al posto di quelli attuali. Prima EMELab fa da sé una copia di sicurezza dei "
                    "dati di adesso (in %APPDATA%\\EMELab\\backups, tiene le ultime 5): se sbagli backup, puoi tornare indietro.")
-        found = bk.list_archives(ss.get("bk_dir"), bk.safety_dir(), *[Path(d) / "EMELab backup" for d in bk.removable_drives()])
+        found = bk.list_archives(ss.get("bk_dir"), bk.safety_dir(), bk.auto_dir(),
+                                 *[Path(d) / "EMELab backup" for d in bk.removable_drives()])
         f = ss.get("bk_file")
         if f and all(str(a["path"]) != f for a in found):
             found = [a for a in bk.list_archives(Path(f).parent) if str(a["path"]) == f] + found
@@ -175,7 +225,7 @@ def panel(D, key: str = "bk"):
         if ss.get(f"{key}_sel") not in paths:
             ss.pop(f"{key}_sel", None)
         sel = st.selectbox("Backup da ripristinare", paths, key=f"{key}_sel",
-                           format_func=lambda p: ("🛟 " if by[p]["safety"] else "💾 ") + f"{_when(by[p]['created'])} · "
+                           format_func=lambda p: ("🛟 " if by[p]["safety"] else "🔁 " if by[p].get("auto") else "💾 ") + f"{_when(by[p]['created'])} · "
                            + by[p]["name"] + f" · {bk.human_bytes(by[p]['bytes'])}")
         a = by[sel]
         st.markdown(f"**{i18n.tr('Nel backup')}:** {_counts_text(a['counts']) or '?'} · EMELab {a['version']}")
@@ -185,6 +235,8 @@ def panel(D, key: str = "bk"):
             pass
         if a["safety"]:
             st.caption("🛟 " + i18n.tr("Copia di sicurezza fatta da EMELab prima di un ripristino."))
+        elif a.get("auto"):
+            st.caption("🔁 " + i18n.tr("Backup automatico fatto da EMELab."))
         ok = st.checkbox("Ho capito: i dati attuali saranno sostituiti da quelli del backup", key=f"{key}_ok")
         st.button("♻️ Ripristina questo backup", key=f"{key}_rst", type="primary", disabled=not ok,
                   on_click=_do_restore, args=(D, sel, key))
