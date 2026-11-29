@@ -2107,7 +2107,56 @@ def _logbook_tab(D):
     if dl and c[1].button("🗑️ Elimina", key="q_del_go"):
         D.delete_qso(dl)
         st.rerun()
+    _qsl_upload_box(D, qs, stn.get("callsign") or "")
     _qsos_manage(D, len(qs))
+
+
+def _qsl_mark(D, service, ids):
+    from emelab import qsl_upload as qu
+    n = qu.mark(D, service, ids)
+    st.session_state["_qsl_msg"] = (service, i18n.tr("QSO segnati come inviati") + f": {n}")
+
+
+def _qsl_undo(D, service):
+    from emelab import qsl_upload as qu
+    n = qu.undo_last(D, service)
+    st.session_state["_qsl_msg"] = (service, i18n.tr("Segno tolto da") + f" {n} QSO")
+
+
+def _qsl_upload_box(D, qs, my_call):
+    """📤 LoTW and Club Log: ADIF of the QSOs not sent yet, then a mark on them (0.1.30)."""
+    from emelab import qsl_upload as qu
+    todo = {k: qu.pending(D, k, qs) for k in qu.SERVICES}
+    n_all = sum(len(v) for v in todo.values())
+    with st.expander("📤 Invia a LoTW e Club Log" + (f" ({n_all} " + i18n.tr("QSO da inviare") + ")" if n_all else "")):
+        st.caption("EMELab prepara un file ADIF con i soli QSO EME non ancora inviati (Q65 scritto come MFSK/Q65 e "
+                   "PROP_MODE=EME, come li vogliono LoTW e Club Log). Caricalo con TQSL per LoTW o nella pagina "
+                   "«Upload» di Club Log, poi premi «Segna come inviati»: la volta dopo il file avrà solo i QSO nuovi.")
+        msg = st.session_state.pop("_qsl_msg", None)
+        cols = st.columns(len(qu.SERVICES), gap="large")
+        for (key, name), c in zip(qu.SERVICES.items(), cols):
+            with c:
+                pend = todo[key]
+                st.markdown(f"##### {name}")
+                if msg and msg[0] == key:
+                    st.success(msg[1])
+                if not pend:
+                    st.caption("✅ " + i18n.tr("Tutti i QSO del log sono già stati inviati."))
+                else:
+                    st.markdown(f"**{len(pend)}** " + i18n.tr("QSO da inviare") + ": "
+                                + ", ".join(f"{q['call']} {_bl(q.get('band'))}" for q in pend[-8:])
+                                + (" …" if len(pend) > 8 else ""))
+                    st.download_button("⬇️ " + i18n.tr("File ADIF per") + f" {name} ({len(pend)} QSO)",
+                                       qu.adif(pend, my_call, key), file_name=qu.file_name(key, len(pend)),
+                                       mime="text/plain", key=f"qsl_dl_{key}")
+                    st.button("✅ " + i18n.tr("Segna come inviati") + f" ({len(pend)})", key=f"qsl_mark_{key}",
+                              on_click=_qsl_mark, args=(D, key, [q["id"] for q in pend]),
+                              help="premilo dopo aver caricato il file: questi QSO non verranno messi nel prossimo file")
+                lb_ = qu.last_batch(D, key)
+                if lb_:
+                    st.caption(i18n.tr("Ultimo segno") + f": {lb_[0][:16].replace('T', ' ')} UTC, {lb_[1]} QSO")
+                    st.button("↩️ " + i18n.tr("Togli l'ultimo segno"), key=f"qsl_undo_{key}", on_click=_qsl_undo,
+                              args=(D, key))
 
 
 def _qso_qrz_fill(D, calls):
