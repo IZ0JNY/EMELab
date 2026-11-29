@@ -36,6 +36,7 @@ CREATE TABLE IF NOT EXISTS measurements (id INTEGER PRIMARY KEY AUTOINCREMENT, u
     t_c REAL, rh REAL, p_hpa REAL, wind_ms REAL, rain_mmh REAL, cloud_pct REAL, wx_utc TEXT, wx_source TEXT,
     calc TEXT, extra TEXT);
 CREATE INDEX IF NOT EXISTS m_utc ON measurements(utc);
+CREATE TABLE IF NOT EXISTS versions (k TEXT PRIMARY KEY, v INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS stations (call TEXT PRIMARY KEY, locator TEXT, name TEXT, qth TEXT, address TEXT,
     country TEXT, email TEXT, eme INTEGER, data TEXT, updated_utc TEXT);
 CREATE TABLE IF NOT EXISTS qsos (id INTEGER PRIMARY KEY AUTOINCREMENT, utc TEXT NOT NULL, call TEXT NOT NULL, band TEXT,
@@ -57,6 +58,16 @@ CREATE TABLE IF NOT EXISTS station_imports (id INTEGER PRIMARY KEY AUTOINCREMENT
 CREATE TABLE IF NOT EXISTS qso_imports (id INTEGER PRIMARY KEY AUTOINCREMENT, utc TEXT NOT NULL, label TEXT,
     ids TEXT);
 """
+# every change to the stations table moves a counter, also from the other connections (WSJT-X listener, watchdogs):
+# D.stations() reads the 131,000 rows again only when it moved (0.1.30, Stazioni EME and Dpol took 2-3 s per click)
+STATION_TRIGGERS = """
+INSERT OR IGNORE INTO versions (k, v) VALUES ('stations', 0);
+CREATE TRIGGER IF NOT EXISTS st_v_ins AFTER INSERT ON stations BEGIN UPDATE versions SET v = v + 1 WHERE k = 'stations'; END;
+CREATE TRIGGER IF NOT EXISTS st_v_upd AFTER UPDATE ON stations BEGIN UPDATE versions SET v = v + 1 WHERE k = 'stations'; END;
+CREATE TRIGGER IF NOT EXISTS st_v_del AFTER DELETE ON stations BEGIN UPDATE versions SET v = v + 1 WHERE k = 'stations'; END;
+"""
+_STATIONS_CACHE: dict = {}         # database path → (version, rows)
+
 QSO_COLS = ["id", "utc", "call", "band", "freq_mhz", "mode", "submode", "rst_sent", "rst_rcvd", "locator", "my_locator",
             "name", "qth", "tx_pwr", "setup_id", "comment", "qsl_sent", "qsl_rcvd", "t_c", "rh", "p_hpa", "wx_source",
             "calc", "adif"]
@@ -102,6 +113,10 @@ class DB:
             pass
         self.con.row_factory = sqlite3.Row
         self.con.executescript(SCHEMA)
+        try:
+            self.con.executescript(STATION_TRIGGERS)
+        except sqlite3.DatabaseError:
+            pass
 
     # station ---------------------------------------------------------------
     def station(self) -> dict:
@@ -209,13 +224,28 @@ class DB:
         d["data"] = json.loads(d["data"] or "{}")
         return d
 
+    def stations_version(self):
+        try:
+            r = self.con.execute("SELECT v FROM versions WHERE k = 'stations'").fetchone()
+            return r[0] if r else None
+        except sqlite3.DatabaseError:
+            return None
+
     def stations(self) -> list[dict]:
-        out = []
-        for r in self.con.execute("SELECT * FROM stations ORDER BY call"):
-            d = _loc_up(dict(r), "locator")
-            d["data"] = json.loads(d["data"] or "{}")
-            out.append(d)
-        return out
+        """All the stations, read again from the database only when they changed (see STATION_TRIGGERS).
+        Each call gets its own copies of the rows and of their data, so a caller changing them changes nothing else."""
+        key, ver = str(self.path), self.stations_version()
+        hit = _STATIONS_CACHE.get(key)
+        if ver is None or hit is None or hit[0] != ver:
+            rows = []
+            for r in self.con.execute("SELECT * FROM stations ORDER BY call"):
+                d = _loc_up(dict(r), "locator")
+                d["data"] = json.loads(d["data"] or "{}")
+                rows.append(d)
+            hit = (ver, rows)
+            if ver is not None:
+                _STATIONS_CACHE[key] = hit
+        return [{**d, "data": dict(d["data"])} for d in hit[1]]
 
     # where the station data came from, and how to take it away again ------------------
     # data keys written by each source: "call3" (CALL3.TXT), "heard" (ALL.TXT and live WSJT-X decodes),

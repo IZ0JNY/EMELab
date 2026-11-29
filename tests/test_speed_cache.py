@@ -1,0 +1,33 @@
+"""0.1.30: the stations are read again only when they change (131,000 callsigns made every click slow)."""
+from datetime import datetime, timezone
+
+
+def test_stations_cache_follows_every_change(tmp_path):
+    from emelab import db
+    p = tmp_path / "e.sqlite"
+    D, other = db.DB(p), db.DB(p)
+    D.upsert_station("IK0ABC", locator="jn61pm")
+    D.commit()
+    a = D.stations()
+    assert [r["call"] for r in a] == ["IK0ABC"] and a[0]["locator"] == "JN61PM"
+    a[0]["data"]["x"] = 1                                     # a caller changing its copy changes nothing else
+    assert "x" not in D.stations()[0]["data"]
+    other.upsert_station("DL7XYZ", locator="JO62")           # the WSJT-X listener writes from its own connection
+    other.commit()
+    assert [r["call"] for r in D.stations()] == ["DL7XYZ", "IK0ABC"]
+    other.con.execute("UPDATE stations SET name = 'Ivan' WHERE call = 'IK0ABC'")
+    other.commit()
+    assert D.stations()[1]["name"] == "Ivan"
+    D.delete_stations(["DL7XYZ"])
+    assert [r["call"] for r in D.stations()] == ["IK0ABC"]
+    D.clear_stations()
+    assert D.stations() == []
+
+
+def test_sun_today_same_answer_from_the_cache():
+    from emelab import coach
+    stn = {"lat": 41.65, "lon": 13.29, "height_m": 300}
+    now = datetime(2026, 11, 29, 19, 7, tzinfo=timezone.utc)
+    a = coach._sun_today(stn, now)
+    b = coach._sun_today(stn, now.replace(minute=9))
+    assert a == b and -90 < a[1] < 90
