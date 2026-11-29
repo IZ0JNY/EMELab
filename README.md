@@ -12,6 +12,7 @@ teoria e **si tara sulla tua stazione** man mano che misuri.
 - Log EME con import/export ADIF, mappe, distanza a terra e percorso EME, etichette QSL
 - Database delle stazioni EME (WSJT-X CALL3.TXT e ALL.TXT, EME Directory di PA0PLY, QRZ.com)
 - Pianificatore: finestre comuni, spread mutuo, degradazione, perigeo, umidità prevista
+- Meteo e pioggia: ora per ora, da te e dal DX, attenuazione di gas, nubi e pioggia (ITU-R P.676/P.838/P.840/P.618), rumore di cielo e segnale atteso in RX, TX ed eco
 - Analisi scientifica: G/T, efficienza, NF, superficie, modello di puntamento, con incertezze
 - Stampe PDF, database SQLite locale consultabile
 
