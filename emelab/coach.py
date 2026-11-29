@@ -5,6 +5,8 @@ missing or old calibrations, opportunities (Sun high today, perigee, dry days, a
 after a QSO. Each suggestion has a priority (higher first) and a short reason."""
 from __future__ import annotations
 
+import functools
+
 from datetime import datetime, timedelta, timezone
 
 from . import astro, db as edb, planner
@@ -16,7 +18,15 @@ def _age_days(rows, kind, band=None):
 
 
 def _sun_today(stn, now):
-    """Highest Sun elevation in the next 24 h (time and elevation)."""
+    """Highest Sun elevation in the next 24 h (time and elevation). The 144 positions are worked out once per
+    10 minutes and station (every page ran them at each click, 0.1.30)."""
+    slot = now.replace(minute=now.minute - now.minute % 10, second=0, microsecond=0)
+    return _sun_today_slot(float(stn["lat"]), float(stn["lon"]), float(stn.get("height_m") or 0.0), slot)
+
+
+@functools.lru_cache(maxsize=8)
+def _sun_today_slot(lat, lon, h, now):
+    stn = {"lat": lat, "lon": lon, "height_m": h}
     best = None
     for k in range(0, 24 * 6):
         t = now + timedelta(minutes=10 * k)

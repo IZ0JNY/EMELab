@@ -74,7 +74,28 @@ def _freq(D) -> tuple[float, str]:
     return mhz, i18n.tr("configurazione in uso")
 
 
+_ST_CACHE: dict = {}
+
+
 def _stations(D, band: str | None) -> tuple[list[dict], str]:
+    """_stations_read, kept until the stations or the log change: the live map redraws every few seconds and going
+    through 131,000 stations each time made the tab slow (0.1.30)."""
+    try:
+        q = tuple(D.con.execute("SELECT COUNT(*), MAX(id) FROM qsos").fetchone())
+    except Exception:
+        q = None
+    ver = D.stations_version() if hasattr(D, "stations_version") else None
+    key = (str(getattr(D, "path", "")), band)
+    hit = _ST_CACHE.get(key)
+    if ver is not None and hit and hit[0] == (ver, q):
+        return [dict(x) for x in hit[1][0]], hit[1][1]
+    out = _stations_read(D, band)
+    if ver is not None:
+        _ST_CACHE[key] = ((ver, q), out)
+    return [dict(x) for x in out[0]], out[1]
+
+
+def _stations_read(D, band: str | None) -> tuple[list[dict], str]:
     """EME stations with a locator: those active on the band (EME Directory, heard, or a QSO in the log on it); when
     none is, those with any EME evidence from 10 GHz up. Returns (stations, «band» / «eme» / «none»). Plain CALL3
     entries without any EME evidence are left out: they can be tens of thousands."""
@@ -158,8 +179,8 @@ def _isolines(w: dict, a_full: np.ndarray | None = None):
         for seg in gen.lines(lev)[0]:
             if len(seg) < 12:
                 continue
-            xs += list(seg[:, 0]) + [None]
-            ys += list(seg[:, 1]) + [None]
+            xs += seg[:, 0].tolist() + [None]               # tolist: ten times faster than list() of numpy floats
+            ys += seg[:, 1].tolist() + [None]
             k = len(seg) // 2
             if (best is None or len(seg) > best[0]) and LAT_MIN + 5 < seg[k, 1] < LAT_MAX - 5:
                 best = (len(seg), seg[k, 0], seg[k, 1])
