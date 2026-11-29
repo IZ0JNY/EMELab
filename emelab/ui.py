@@ -2482,7 +2482,7 @@ def _setup_pick(D, key):
 
 def _pointing_tab(D):
     from emelab import chain, sunscan
-    st.subheader("Tracking")
+    st.subheader("🎯 Puntamento")
     st.caption("Bilancio degli errori di puntamento: ogni causa indipendente si somma in quadratura (RSS). La perdita su un "
                "fascio gaussiano è −12·(θ/HPBW)² dB in una direzione; le eco proprie e il rumore solare la vedono due volte.")
     s = _setup_pick(D, "pt_setup")
