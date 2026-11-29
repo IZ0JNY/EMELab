@@ -3608,4 +3608,11 @@ ENTRIES = [
     ("Togli l'ultimo segno", 'Remove the last mark'),
     ('Segna come inviati', 'Mark as sent'),
     ('File ADIF per', 'ADIF file for'),
+    ('scarto di polarizzazione spaziale tra te e la stazione corrispondente in quel momento (come nella scheda 🌐 Dpol), con la polarizzazione V/H usata dalle due stazioni', 'spatial polarisation offset between you and the other station at that moment (as in the 🌐 Dpol tab), with the V/H polarisation used by the two stations'),
+    ('quanto si perde per lo scarto di polarizzazione (Dpol e V/H diverse): è già compresa nella probabilità di QSO', 'how much is lost to the polarisation offset (Dpol and different V/H): it is already included in the QSO probability'),
+    ('attenuazione di pioggia e nubi verso la Luna da te nel momento migliore (previsioni Open-Meteo, stesso modello della scheda 🌧️ Meteo e pioggia)', 'attenuation of rain and clouds towards the Moon at your station at the best moment (Open-Meteo forecast, same model as the 🌧️ Weather and rain tab)'),
+    ('attenuazione di pioggia e nubi verso la Luna dalla stazione corrispondente nel momento migliore', 'attenuation of rain and clouds towards the Moon at the other station at the best moment'),
+    ('Pioggia e nubi da te (dB)', 'Rain and clouds at your station (dB)'),
+    ('Pioggia e nubi DX (dB)', 'Rain and clouds DX (dB)'),
+    ('Perdita polarizzazione (dB)', 'Polarisation loss (dB)'),
 ]
