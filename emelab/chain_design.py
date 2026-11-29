@@ -371,7 +371,7 @@ def suggest(D, band: float, setup: dict | None, cfg: dict, opts_rx: list[dict], 
             if -pb["loss_echo_db"] >= 0.2:
                 add(-pb["loss_echo_db"], "Tracking",
                     "Le correzioni al picco sono in mediana {off}° ({pct} % del fascio di {hp}°): sulla propria eco "
-                    "valgono {db} dB. Aggiorna il modello di puntamento (🎯 Puntamento).",
+                    "valgono {db} dB. Aggiorna il modello di puntamento (🎯 Tracking).",
                     "perdita −12·(θ/HPBW)² due volte, {n} misure", "misure",
                     off=f"{off:.2f}", pct=f"{100 * off / hp:.0f}", hp=f"{hp:.2f}", db=f"{-pb['loss_echo_db']:.1f}", n=len(pts))
 
