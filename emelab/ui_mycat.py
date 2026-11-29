@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Ivan De Cesaris, IZ0JNY
-"""📚 My Device Catalogue: the components the user actually owns, in the lab or in the station setups (LNA, waveguide
+"""📚 I miei componenti: the components the user actually owns, in the lab or in the station setups (LNA, waveguide
 switches, cables, power devices, TWT, transistors…), each with the values of its datasheet and the PDF kept on this
 PC. A component is added by uploading its datasheet: EMELab fills in what it can read (in orange, «presunto»), the user
 checks and saves. Below, EMELab's reference catalogue with the user's corrections."""
@@ -39,7 +39,7 @@ def _where_options(D) -> list[str]:
 
 def tab(D):
     ss = _st.session_state
-    st.subheader("📚 My Device Catalogue")
+    st.subheader("📚 I miei componenti")
     st.caption("I componenti che hai davvero, in laboratorio o nei tuoi setup: LNA, switch in guida, cavi, power device, "
                "TWT, transistor… ognuno con i valori del suo datasheet e il PDF salvato su questo PC. È diverso dai "
                "«💡 Suggerimenti» della scheda LNA, che sono solo una rassegna di mercato da consultare: i componenti di "
@@ -277,7 +277,7 @@ def form(D, key: str, init: dict | None = None, kind: str | None = None):
         st.info(i18n.tr("È già nel catalogo EMELab: salvando, i tuoi valori sostituiscono quelli del catalogo (✅) e "
                         "puoi sempre ripristinarli.") + f" ({in_cat['part']})")
     b = st.columns([2, 1.2, 4])
-    if b[0].button("💾 Salva nel My Device Catalogue", key=f"{stamp}_save", type="primary",
+    if b[0].button("💾 Salva in 📚 I miei componenti", key=f"{stamp}_save", type="primary",
                    disabled=not part.strip(), width="stretch"):
         part_s, maker_s = part.strip(), maker.strip() or "—"
         if in_cat:
@@ -293,7 +293,7 @@ def form(D, key: str, init: dict | None = None, kind: str | None = None):
         parts.save(D, part=part_s, maker=maker_s, type=lib_t, datasheet=src.strip() or (up.name if up else None),
                    notes=notes.strip() or None, tech=tech or None, verified=1, pdf_path=pdf_path, extra=ex,
                    **{pp.LIB_COL[k]: v for k, v in vals.items() if k in pp.LIB_COL})
-        msg = i18n.tr("Salvato nel My Device Catalogue (✅ verificato da te, solo su questo PC)") + f": {part_s}"
+        msg = i18n.tr("Salvato in 📚 I miei componenti (✅ verificato da te, solo su questo PC)") + f": {part_s}"
         if pdf_path:
             msg += " · 📄 " + i18n.tr("PDF salvato")
         ss[f"{key}_flash"] = [("success", msg)]
@@ -329,10 +329,10 @@ def market_pick(D, band: float):
                   key=lambda p: -(p.get("psat_dbm") or -99))
     key = f"mkp_{band:g}"
     chosen = _st.session_state.get(key)
-    with st.expander(i18n.tr("🛒 Simula con un chip della Market Survey") + f" ({band_label(band)}, {len(rows)})",
+    with st.expander(i18n.tr("🛒 Simula con un chip di 🛒 Mercato componenti") + f" ({band_label(band)}, {len(rows)})",
                      expanded=bool(chosen)):
         if not rows:
-            st.caption("Nessun chip di potenza per questa banda nella Market Survey.")
+            st.caption("Nessun chip di potenza per questa banda in 🛒 Mercato componenti.")
             return
         i = st.selectbox("Chip di potenza", [None] + list(range(len(rows))), key=key,
                          format_func=lambda i: "—" if i is None else
@@ -354,7 +354,7 @@ def market_use(D, p: dict, band: float):
     mine = parts.find(D, p["part"], p["maker"]) or {}
     mex = parts.extra(mine)
     with st.container(border=True):
-        st.markdown(f"**⚡ {p['part']}** — {p['maker']}" + (" · ✅ " + i18n.tr("già nel tuo My Device Catalogue") if mine else ""))
+        st.markdown(f"**⚡ {p['part']}** — {p['maker']}" + (" · ✅ " + i18n.tr("già in 📚 I miei componenti") if mine else ""))
         up = st.file_uploader("📄 Datasheet PDF del chip: EMELab legge i valori che mancano", type=["pdf"], key=f"{key}_up")
         found, lines = {}, {}
         if up is not None:
@@ -393,7 +393,7 @@ def market_use(D, p: dict, band: float):
                        i18n.tr("Carica il datasheet PDF qui sopra (EMELab legge i valori) oppure scrivili a mano: "
                                "senza, uso i valori tipici della tecnologia, in arancione «presunto»."))
         b = st.columns([3, 4])
-        if b[0].button("➕ Aggiungi al My Device Catalogue e usalo nella simulazione", key=f"{stamp}_use", type="primary",
+        if b[0].button("➕ Aggiungi a 📚 I miei componenti e usalo nella simulazione", key=f"{stamp}_use", type="primary",
                        disabled=vals.get("psat_dbm") is None, width="stretch"):
             pdf_path = pp.store(up.getvalue(), p["part"], p["maker"]) if up is not None else mine.get("pdf_path")
             ex = {**mex, **{k: vals[k] for k in ("rth_jc", "pae_pct", "tj_max") if vals[k] is not None}}
@@ -402,8 +402,8 @@ def market_use(D, p: dict, band: float):
                        gain_db=vals["gain_db"], vdc=vals["vdc"], idc_a=vals["idc_a"], verified=1, pdf_path=pdf_path,
                        datasheet=p.get("source") or mine.get("datasheet"), notes=mine.get("notes") or p.get("note"), extra=ex)
             ss["pw_pick"] = (p["part"], p["maker"])
-            ss["pw_flash"] = [("success", i18n.tr("Aggiunto al My Device Catalogue e scelto per questa banda") +
+            ss["pw_flash"] = [("success", i18n.tr("Aggiunto a 📚 I miei componenti e scelto per questa banda") +
                                f": {p['part']}" + (" · 📄 " + i18n.tr("PDF salvato") if pdf_path else ""))]
             _st.rerun()
-        b[1].caption("Fonte: Market Survey. Salvando, i valori diventano ✅ verificati da te e il chip compare "
-                     "nel selettore «Il tuo dispositivo» qui sopra e nel 📚 My Device Catalogue.")
+        b[1].caption("Fonte: 🛒 Mercato componenti. Salvando, i valori diventano ✅ verificati da te e il chip compare "
+                     "nel selettore «Il tuo dispositivo» qui sopra e in 📚 I miei componenti.")

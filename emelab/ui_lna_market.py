@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Ivan De Cesaris, IZ0JNY
-"""🛒 Market Survey tab: every device on the market from the makers (LNA, discrete transistors, SSPA finals, drivers,
+"""🛒 Mercato componenti tab: every device on the market from the makers (LNA, discrete transistors, SSPA finals, drivers,
 pre-drivers: semiconductors only) for a band and a device type, from the weekly market research (data/lna_market.json, the newest
 downloaded from GitHub in background). New products since the last look are marked 🆕 and listed with their
 datasheet link (also in the sidebar). The ▷ LNA tab keeps only the design ideas."""
@@ -73,10 +73,10 @@ def sidebar_notice():
         return
     if not n:
         return
-    with st.popover(f"🆕 {n} " + i18n.tr("prodotti nuovi nel Market Survey"), width="stretch"):
+    with st.popover(f"🆕 {n} " + i18n.tr("prodotti nuovi in 🛒 Mercato componenti"), width="stretch"):
         new_list(sv, key="mk_side")
         st.caption(i18n.tr("Ricerca del") + f" {sv.get('date')}. " +
-                   i18n.tr("Tutti i dispositivi: scheda 🛒 Market Survey."))
+                   i18n.tr("Tutti i dispositivi: scheda 🛒 Mercato componenti."))
 
 
 TYPES = ["Tutti", "LNA", "Transistor discreto", "SSPA finale", "Driver", "Pre-driver"]
@@ -122,7 +122,7 @@ def _band0(D) -> float:
 
 
 def tab(D):
-    st.subheader("🛒 Market Survey: semiconduttori LNA e SSPA in commercio")
+    st.subheader("🛒 Mercato componenti: semiconduttori LNA e SSPA in commercio")
     sv = lna_market.load()
     seen = lna_market.seen_date()
     age = lna_market.age_days(sv)
@@ -207,12 +207,12 @@ def tab(D):
 
 
 def ideas_box(setup: dict | None):
-    """▷ LNA tab: design ideas for the band of the configuration (the market survey is in 🛒 Market Survey)."""
+    """▷ LNA tab: design ideas for the band of the configuration (the market survey is in 🛒 Mercato componenti)."""
     band = float(setup["band_ghz"]) if setup else 10.368
     st.divider()
     with st.expander(i18n.tr("🛠️ Idee di progetto per") + f" {_bl(band)}", expanded=False):
         st.markdown("\n".join("- " + i18n.tr(x) for x in lna_market.ideas(band)))
-    st.caption("Chip LNA, SSPA, driver e pre-driver in commercio: scheda 🛒 Market Survey.")
+    st.caption("Chip LNA, SSPA, driver e pre-driver in commercio: scheda 🛒 Mercato componenti.")
     from emelab import literature, ui_literature
     ui_literature.box(band, literature.LNA_TOPICS, key="lit_lna")
 
