@@ -358,7 +358,7 @@ def suggest(D, band: float, setup: dict | None, cfg: dict, opts_rx: list[dict], 
         ym = _med([e.get("y_delta") for m, e in ev if m["kind"] == "moon"])
         ys = _med([e.get("y_delta") for m, e in ev if m["kind"] == "sun"])
         if ym is not None and ys is not None and ym - ys < -1.0:
-            add(ys - ym, "Puntamento",
+            add(ys - ym, "Tracking",
                 "Sulla Luna perdi {db} dB in più che sul Sole rispetto al modello: è il segno di un inseguimento o di un "
                 "puntamento sulla Luna meno preciso (modello di puntamento, correzioni, backlash del rotore).",
                 "mediana delle differenze misurato − atteso, Luna contro Sole", "misure", db=f"{ys - ym:.1f}")
@@ -369,7 +369,7 @@ def suggest(D, band: float, setup: dict | None, cfg: dict, opts_rx: list[dict], 
             off = _med([math.hypot(a * math.cos(math.radians(e or 0)), b) for a, b, e in pts[-20:]])
             pb = chain.pointing_budget(hp, {"puntamento": off})
             if -pb["loss_echo_db"] >= 0.2:
-                add(-pb["loss_echo_db"], "Puntamento",
+                add(-pb["loss_echo_db"], "Tracking",
                     "Le correzioni al picco sono in mediana {off}° ({pct} % del fascio di {hp}°): sulla propria eco "
                     "valgono {db} dB. Aggiorna il modello di puntamento (🎯 Puntamento).",
                     "perdita −12·(θ/HPBW)² due volte, {n} misure", "misure",
