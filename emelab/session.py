@@ -94,6 +94,11 @@ def _on_start():
 
 def _on_stop():
     stop()
+    try:                                             # 0.1.30: automatic backup at the end of every EME session
+        from emelab import backup
+        backup.start_auto("fine sessione")
+    except Exception:
+        pass
 
 
 def button(st, key: str, container=None, full_width: bool = False):

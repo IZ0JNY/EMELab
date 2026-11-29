@@ -17,6 +17,9 @@ charts.install()                             # wheel zoom on every Plotly chart,
 wsqueue.lift()                               # Streamlit drops sessions whose send queue passes 500 messages
 
 stallwatch.run_started()                     # writes the thread stacks to server.log if this run gets stuck
+if not os.environ.get("PYTEST_CURRENT_TEST"):
+    from emelab import backup as _backup
+    _backup.weekly_once()                    # automatic backup once a week, in the background (0.1.30)
 
 st = i18n.wrap(_st)
 S = st.session_state
