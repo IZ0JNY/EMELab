@@ -191,3 +191,18 @@ def pdf_text(data: bytes) -> str:
     import io
     from pypdf import PdfReader
     return "\n".join(p.extract_text(extraction_mode="layout") or "" for p in PdfReader(io.BytesIO(data)).pages)
+
+
+CALL_PICK_MIN = 2              # letters to type before the callsign list appears (EME stations, 0.1.30)
+CALL_PICK_MAX = 200            # callsigns offered at once: the browser stays fast with any database
+
+
+def filter_calls(calls, q: str, limit: int = CALL_PICK_MAX, min_len: int = CALL_PICK_MIN) -> tuple[list[str], int]:
+    """Callsigns containing the typed text (callsigns starting with it first) and how many more were left out.
+    Fewer than min_len letters → nothing: a list of 131,000 callsigns sent to the browser freezes it."""
+    q = (q or "").strip().upper()
+    if len(q) < min_len:
+        return [], 0
+    hits = [c for c in calls if q in c]
+    hits.sort(key=lambda c: (not c.startswith(q), c))
+    return hits[:limit], max(0, len(hits) - limit)

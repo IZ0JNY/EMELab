@@ -1558,7 +1558,7 @@ def _stations_tab(D):
             getattr(st, kind)(msg)
         _station_edit_box(D, rows)
         _hb9q_box(D, rows)
-        _qrz_box(D, [r["call"] for r in rows])
+        _qrz_box(D, [r["call"] for r in rows], rows)
     if rows or D.station_imports():
         _stations_manage(D, [r["call"] for r in rows])
 
@@ -1600,11 +1600,32 @@ def _save_station_edits(D, df, ed, cols):
     return out
 
 
+def _call_picker(label: str, calls, key: str, multi: bool = False, keep=()):
+    """Search box + short list instead of a dropdown with every callsign (131,000 callsigns froze the browser).
+    keep: callsigns already chosen, kept in the list while the search text changes."""
+    from emelab import stations as stn
+    q = st.text_input("🔎 " + i18n.tr(label), "", key=key + "_q",
+                      placeholder=i18n.tr("scrivi almeno 2 lettere, es. IK0 o DL7")).strip().upper()
+    hits, more = stn.filter_calls(calls, q)
+    if q and len(q) < stn.CALL_PICK_MIN:
+        st.caption(i18n.tr("Scrivi almeno 2 lettere del nominativo."))
+    elif q and not hits:
+        st.caption(i18n.tr("Nessun nominativo contiene") + f" «{q}».")
+    elif more:
+        st.caption(i18n.tr("altri") + f" {more}, " + i18n.tr("scrivi di più per trovarli."))
+    if multi:
+        chosen = [c for c in (st.session_state.get(key) or []) if c in set(calls)]
+        opts = list(dict.fromkeys(chosen + list(keep) + hits))
+        return st.multiselect(label, opts, key=key, placeholder=i18n.tr("scegli tra i nominativi trovati"))
+    if not hits:
+        return ""
+    return st.selectbox(label, [""] + hits, key=key, format_func=lambda c: c or "—")
+
+
 def _station_edit_box(D, rows):
     from emelab import dx, stations as stn
     with st.expander("✏️ Correggi a mano una stazione (anche antenna e potenza per banda)"):
-        calls = [r["call"] for r in rows]
-        call = st.selectbox("Nominativo", [""] + calls, key="st_ed_call", format_func=lambda c: c or "—")
+        call = _call_picker("Nominativo", [r["call"] for r in rows], "st_ed_call")
         new = st.text_input("…oppure un nominativo nuovo", "", key="st_ed_new").strip().upper()
         call = new or call
         if not call:
@@ -1730,7 +1751,7 @@ def _stations_manage(D, calls):
                     st.rerun()
         if calls:
             st.markdown("**" + i18n.tr("Cancella singole stazioni") + "**")
-            pick = st.multiselect("Stazioni da cancellare", calls, key="st_del_calls")
+            pick = _call_picker("Stazioni da cancellare", calls, "st_del_calls", multi=True)
             if pick and st.button("🗑️ Cancella le stazioni scelte", key="st_del_calls_go"):
                 n = D.delete_stations(pick)
                 st.session_state.pop("st_del_calls", None)
@@ -1855,7 +1876,7 @@ def _stations_quick_clear(D):
             st.rerun()
 
 
-def _qrz_box(D, calls):
+def _qrz_box(D, calls, rows=None):
     from emelab import qrz
     sets = openems_local.load_settings()
     with st.expander("🔎 QRZ.com: nome, indirizzo e QTH per le etichette QSL"):
@@ -1867,17 +1888,38 @@ def _qrz_box(D, calls):
         if c[2].button("💾 Salva accesso", key="qrz_save"):
             openems_local.save_settings(qrz_user=user, qrz_pw=pw)
             st.success("Salvato su questo PC.")
-        todo = qrz.missing(D, calls)
+        todo = qrz.missing(D, calls, rows)
         c = st.columns([1.4, 1])
         go_all = c[0].button(f"🔎 Cerca tutti i mancanti su QRZ.com ({len(todo)})", key="qrz_go_all", type="primary",
                              disabled=not (todo and user and pw),
                              help="un clic per tutti i nominativi non ancora cercati; ognuno viene salvato appena arriva, "
                                   "quelli non trovati non vengono richiesti di nuovo")
-        pick = st.multiselect("Oppure scegli i nominativi da cercare (anche già cercati)", calls, key="qrz_pick")
+        pick = _call_picker("Oppure scegli i nominativi da cercare (anche già cercati)", calls, "qrz_pick", multi=True)
         if pick and st.button("🔎 Cerca su QRZ.com", key="qrz_go"):
             _qrz_run(D, user, pw, pick)
-        elif go_all:
+        elif go_all and len(todo) <= QRZ_ASK_ABOVE:
             _qrz_run(D, user, pw, todo)
+        elif go_all:
+            st.session_state["qrz_all_pending"] = True
+        if st.session_state.get("qrz_all_pending") and len(todo) > QRZ_ASK_ABOVE:
+            st.warning(i18n.tr("Sono") + f" {len(todo)} " + i18n.tr("nominativi: servono circa") +
+                       f" {len(todo) * QRZ_S_EACH / 3600:.0f} " + i18n.tr("ore e QRZ.com ha un limite di ricerche al giorno.") +
+                       " " + i18n.tr("Puoi cercare i primi") + f" {QRZ_BATCH}.")
+            c = st.columns(3)
+            if c[0].button(f"🔎 " + i18n.tr("Cerca i primi") + f" {QRZ_BATCH}", key="qrz_all_batch"):
+                st.session_state.pop("qrz_all_pending", None)
+                _qrz_run(D, user, pw, todo[:QRZ_BATCH])
+            if c[1].button("🔎 " + i18n.tr("Cerca tutti") + f" ({len(todo)})", key="qrz_all_yes"):
+                st.session_state.pop("qrz_all_pending", None)
+                _qrz_run(D, user, pw, todo)
+            if c[2].button("Annulla", key="qrz_all_no"):
+                st.session_state.pop("qrz_all_pending", None)
+                st.rerun()
+
+
+QRZ_ASK_ABOVE = 500            # «look up all the missing ones» asks first above this many callsigns
+QRZ_BATCH = 500                # …and offers to look up only this many
+QRZ_S_EACH = 0.7               # rough seconds per QRZ.com lookup, for the time estimate
 
 
 def _qrz_run(D, user, pw, pick, locator=True):
@@ -1905,7 +1947,8 @@ def _qrz_run(D, user, pw, pick, locator=True):
         D.log_station_import("qrz", ", ".join(pick)[:200], ok)
         st.success(i18n.tr("Aggiornati da QRZ.com") + f": {ok}")
     if bad:
-        st.warning(i18n.tr("Non trovati su QRZ.com") + ": " + ", ".join(bad))
+        st.warning(i18n.tr("Non trovati su QRZ.com") + f" ({len(bad)}): " + ", ".join(bad[:50]) +
+                   (f" … +{len(bad) - 50}" if len(bad) > 50 else ""))
     return ok, bad
 
 
