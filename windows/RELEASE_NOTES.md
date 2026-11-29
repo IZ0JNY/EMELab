@@ -1,3 +1,37 @@
+## EMELab 0.1.29 BETA TEST per Windows / for Windows
+
+**Installazione / Installation:** `EMELab-Setup-0.1.29.exe` (senza diritti di amministratore / no admin rights) oppure / or `EMELab-0.1.29-portable.zip` → `EMELab.bat`. Controllo del file scaricato / check the download: `SHA256SUMS.txt`.
+
+### 🇮🇹 Novità
+- **🌧️ Meteo e pioggia (nuova scheda):** le prossime ore lungo il percorso verso la Luna, da te e dal DX: attenuazione di ossigeno, vapore, nubi e pioggia (ITU-R P.676/P.838/P.840/P.618), rumore di cielo e segnale atteso in RX, TX e della tua eco, con le ore migliori di ogni finestra comune.
+- **🌐 Dpol (nuova scheda):** mappa del mondo dello scarto di polarizzazione rispetto a te, nel tempo, con Faraday per banda.
+- **📐 Errore di frequenza (nuova scheda):** l'errore di frequenza della tua stazione banda per banda.
+- **💾 Backup e ripristino** (🗄️ Database e 🧭 Assistente): un solo archivio zip con tutti i dati, anche su chiavetta USB; il ripristino è verificato e fa prima una copia di sicurezza automatica.
+- **🔧 Chain Design** (ex Laboratorio): stadi presi dal Device Catalogue, confronto A contro B e suggerimenti.
+- **📚 My Device Catalogue** (nuova scheda): i tuoi componenti caricando il datasheet PDF.
+- **🛒 Market Survey** (nuova scheda): ricerca settimanale di LNA e SSPA con avviso 🆕 per i prodotti nuovi.
+- **📚 Letteratura** per banda nelle schede LNA e Potenza RF.
+- **Bande 76 e 134GHz** in tutte le schede; ogni scheda parte dalla «Configurazione in uso».
+- **Menu in alto su tre file:** si apre solo la scheda scelta, le pagine sono più veloci.
+- **nanoHam:** i valori scelti si vedono anche nel Live.
+- **Orizzonte** più stretto e chiaro, grafici trascinabili, ora UTC nella Volta celeste.
+- **Traduzioni:** niente più parole italiane nell'interfaccia inglese.
+
+### 🇬🇧 What's new
+- **🌧️ Weather and rain (new tab):** the next hours along the path to the Moon, at your station and at the DX: attenuation of oxygen, water vapour, clouds and rain (ITU-R P.676/P.838/P.840/P.618), sky noise and expected signal in RX, TX and of your echo, with the best hours of each common window.
+- **🌐 Dpol (new tab):** world map of the polarisation offset relative to you, over time, with Faraday per band.
+- **📐 Frequency error (new tab):** your station's frequency error band by band.
+- **💾 Backup and restore** (🗄️ Database and 🧭 Assistant): one zip archive with all the data, also on a USB stick; the restore is verified and first makes an automatic safety copy.
+- **🔧 Chain Design** (formerly Lab): stages from the Device Catalogue, A versus B comparison and suggestions.
+- **📚 My Device Catalogue** (new tab): your own components by loading the datasheet PDF.
+- **🛒 Market Survey** (new tab): weekly search of LNAs and SSPAs with a 🆕 alert for new products.
+- **📚 Literature** per band in the LNA and RF Power tabs.
+- **76 and 134GHz bands** in every tab; every tab starts from the «Setup in use».
+- **Top menu on three rows:** only the chosen tab opens, pages are faster.
+- **nanoHam:** the chosen values are also shown in Live.
+- **Horizon** narrower and clearer, draggable charts, UTC time in the Sky dome.
+- **Translations:** no more Italian words in the English interface.
+
 ## EMELab 0.1.28 BETA TEST per Windows / for Windows
 
 **Installazione / Installation:** `EMELab-Setup-0.1.28.exe` (senza diritti di amministratore / no admin rights) oppure / or `EMELab-0.1.28-portable.zip` → `EMELab.bat`. Controllo del file scaricato / check the download: `SHA256SUMS.txt`.
