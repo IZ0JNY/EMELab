@@ -125,6 +125,7 @@ def test_table_edit_saves_manual(tmp_path, monkeypatch):
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     at = AppTest.from_file(os.path.join(root, "emelab_main.py"), default_timeout=300)
     at.run()
+    at.text_input(key="st_ed_call_q").input("DF3").run()
     at.selectbox(key="st_ed_call").select("DF3GJ").run()
     at.text_input(key="st_ed_qth_DF3GJ").input("Bonn").run()
     at.number_input(key="st_ed_pw_DF3GJ_24G").set_value(30.0).run()
@@ -249,3 +250,29 @@ def test_call3_does_not_spoil_a_precise_locator(tmp_path):
     ui._import_apply(D, "call3", ([{"call": "3B8DU", "locator": "LG89", "eme": False},
                                    {"call": "9A5AA", "locator": "JN75XT", "eme": False}], "CALL3.TXT"))
     assert D.station_of("3B8DU")["locator"] == "LG89SQ" and D.station_of("9A5AA")["locator"] == "JN75XT"
+
+
+def test_filter_calls_keeps_the_browser_list_short():
+    """131,000 callsigns in a dropdown froze the browser (29/11/2026): search text first, at most 200 shown."""
+    from emelab import stations as stn
+    calls = [f"K{i:05d}" for i in range(131000)] + ["IK0ABC", "DL7XYZ", "OK1IK"]
+    assert stn.filter_calls(calls, "") == ([], 0)
+    assert stn.filter_calls(calls, "i") == ([], 0)
+    hits, more = stn.filter_calls(calls, "ik")
+    assert hits == ["IK0ABC", "OK1IK"] and more == 0        # starting with the text first
+    hits, more = stn.filter_calls(calls, "K1")
+    assert len(hits) == stn.CALL_PICK_MAX and more > 0
+
+
+def test_qrz_missing_from_rows_matches_the_database():
+    from emelab import qrz
+
+    class FakeD:
+        def __init__(self, rows):
+            self.rows = {r["call"]: r for r in rows}
+
+        def station_of(self, c):
+            return self.rows.get(c)
+    rows = [{"call": "A1", "data": {"qrz": {"fname": "x"}}}, {"call": "B2", "data": {}}, {"call": "C3", "data": {"qrz": {}}}]
+    D = FakeD(rows)
+    assert qrz.missing(D, ["A1", "B2", "C3"]) == qrz.missing(D, ["A1", "B2", "C3"], rows) == ["B2", "C3"]

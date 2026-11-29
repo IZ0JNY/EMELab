@@ -74,8 +74,12 @@ def qso_people(D, calls) -> dict[str, dict]:
     return out
 
 
-def missing(D, calls) -> list[str]:
-    """Callsigns never looked up on QRZ.com with the first/last name split (only these are asked again)."""
+def missing(D, calls, rows=None) -> list[str]:
+    """Callsigns never looked up on QRZ.com with the first/last name split (only these are asked again).
+    rows: the stations already read (D.stations()), so 131,000 callsigns do not mean 131,000 queries per click."""
+    if rows is not None:
+        want = set(calls)
+        return [r["call"] for r in rows if r["call"] in want and "fname" not in ((r.get("data") or {}).get("qrz") or {})]
     out = []
     for call in dict.fromkeys(calls):
         q = ((D.station_of(call) or {}).get("data") or {}).get("qrz") or {}
