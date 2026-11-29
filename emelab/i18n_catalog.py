@@ -3444,10 +3444,6 @@ ENTRIES = [
      'The weather takes away up to'),
     ('Segnale atteso (SNR in 2500 Hz)',
      'Expected signal (SNR in 2500 Hz)'),
-    ('Attenuazione verso la Luna: da te (sinistra) e',
-     'Attenuation towards the Moon: at your site (left) and'),
-    ('(destra)',
-     '(right)'),
     ('RX sereno',
      'RX clear sky'),
     ('TX sereno',
@@ -3502,4 +3498,7 @@ ENTRIES = [
      'cloud liquid water'),
     ('altezza della pioggia',
      'rain height'),
+    ('Attenuazione verso la Luna da te', 'Attenuation towards the Moon at your station'),
+    ('Attenuazione verso la Luna da', 'Attenuation towards the Moon at'),
+    ('totale', 'total'),
 ]

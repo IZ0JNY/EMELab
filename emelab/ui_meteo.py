@@ -22,7 +22,7 @@ st = i18n.wrap(_st)
 ASSUMED_COLOR = "#e8590c"
 BEST_ROW_CSS = "background-color: rgba(46, 160, 67, 0.22)"
 # causes of attenuation, always in this order and colour
-CAUSES = [("a_o2_db", "Ossigeno", "#4dabf7"), ("a_h2o_db", "Vapore acqueo", "#38d9a9"),
+CAUSES = [("a_o2_db", "Ossigeno", "#fcc419"), ("a_h2o_db", "Vapore acqueo", "#20c997"),
           ("a_cloud_db", "Nubi", "#adb5bd"), ("a_rain_db", "Pioggia", "#1c7ed6")]
 RX_COLOR, TX_COLOR, ECHO_COLOR = "#2f9e44", "#e8590c", "#ae3ec9"
 _NEW = "__new__"
@@ -163,7 +163,7 @@ def tab(D):
     best = wxpath.best_hours(rows)
     wins = wxpath.windows(rows)
     _summary(rows, wins, who, band, mode, offset, my_loc, dx_loc)
-    _charts(rows, best, who, mode)
+    _charts(rows, best, who, mode, stn.get("locator") or "", pick["locator"])
     _table(rows, best, who, my_loc, dx_loc, offset)
     amb = sorted({a for r in rows for a in r["me"]["assumed"] + r["dx"]["assumed"]} | set(assumed))
     if amb:
@@ -217,7 +217,9 @@ def _summary(rows, wins, who, band, mode, offset, my_loc, dx_loc):
         st.warning(i18n.tr("Il meteo toglie fino a") + f" {wl:.1f} dB ({worst['utc']:%d/%m %H:%M} UTC, " + i18n.tr(side) + ").")
 
 
-def _charts(rows, best, who, mode):
+def _charts(rows, best, who, mode, my_loc_txt="", dx_loc_txt=""):
+    """Signal on top; below, one panel per end with the attenuation stacked by cause (same dB scale on both, so the
+    two ends compare at a glance)."""
     xs, gap = [], []
     for i, r in enumerate(rows):                       # a break in the lines between the windows
         if i and (r["utc"] - rows[i - 1]["utc"]).total_seconds() > 45 * 60:
@@ -228,9 +230,10 @@ def _charts(rows, best, who, mode):
     it = iter(rows)
     pts = [None if g else next(it) for g in gap]
     yv = lambda fn: [None if p is None else fn(p) for p in pts]
-    fig = make_subplots(rows=2, cols=1, shared_xaxes=True, vertical_spacing=0.08, row_heights=[0.55, 0.45],
+    fig = make_subplots(rows=3, cols=1, shared_xaxes=True, vertical_spacing=0.07, row_heights=[0.44, 0.28, 0.28],
                         subplot_titles=(i18n.tr("Segnale atteso (SNR in 2500 Hz)"),
-                                        i18n.tr("Attenuazione verso la Luna: da te (sinistra) e") + f" {who} " + i18n.tr("(destra)")))
+                                        i18n.tr("Attenuazione verso la Luna da te") + (f" ({my_loc_txt})" if my_loc_txt else ""),
+                                        i18n.tr("Attenuazione verso la Luna da") + f" {who}" + (f" ({dx_loc_txt})" if dx_loc_txt else "")))
     for r, ok in zip(rows, best):                      # best hours shaded
         if ok:
             fig.add_vrect(x0=r["utc"] - timedelta(minutes=15), x1=r["utc"] + timedelta(minutes=15),
@@ -238,25 +241,30 @@ def _charts(rows, best, who, mode):
     for key, name, col in (("rx_db_o", "lo ricevi (RX)", RX_COLOR), ("tx_db", "ti riceve (TX)", TX_COLOR),
                            ("echo_db", "tua eco", ECHO_COLOR)):
         fig.add_trace(go.Scatter(x=xs, y=yv(lambda p: p[key]), name=i18n.tr(name), line=dict(color=col, width=2),
-                                 legendgroup=key), row=1, col=1)
+                                 legendgroup=key, legend="legend"), row=1, col=1)
     for key, name, col in (("rx_clear_db", "RX sereno", RX_COLOR), ("tx_clear_db", "TX sereno", TX_COLOR)):
         off = (rows[0]["rx_db_o"] - rows[0]["rx_db"]) if key == "rx_clear_db" else 0.0
-        fig.add_trace(go.Scatter(x=xs, y=yv(lambda p: p[key] + off), name=i18n.tr(name),
+        fig.add_trace(go.Scatter(x=xs, y=yv(lambda p: p[key] + off), name=i18n.tr(name), legend="legend",
                                  line=dict(color=col, width=1, dash="dot")), row=1, col=1)
     fig.add_trace(go.Scatter(x=xs, y=yv(lambda p: p["threshold_db"]), name=i18n.tr("soglia") + f" Q65-{mode}",
-                             line=dict(color="#868e96", dash="dash")), row=1, col=1)
-    w = 13 * 60 * 1000                                 # bars 13 minutes wide, side by side in each half hour
-    for key, name, col in CAUSES:
-        for s, dt, show in (("me", -7, True), ("dx", 7, False)):
-            fig.add_trace(go.Bar(x=[r["utc"] + timedelta(minutes=dt) for r in rows], y=[r[s][key] for r in rows],
-                                 width=w, name=i18n.tr(name), marker_color=col, legendgroup=name, showlegend=show,
-                                 marker_pattern_shape="" if s == "me" else "/",
-                                 hovertemplate=(i18n.tr("da te") if s == "me" else who) + " · " + i18n.tr(name)
-                                 + ": %{y:.2f} dB<extra></extra>"), row=2, col=1)
-    fig.update_layout(barmode="relative", height=560, margin=dict(l=10, r=10, t=40, b=10),
-                      legend=dict(orientation="h", y=-0.08), hovermode="x unified")
+                             legend="legend", line=dict(color="#868e96", dash="dash")), row=1, col=1)
+    w = 25 * 60 * 1000                                 # one bar per half hour
+    top = max(max(r["me"]["a_db"], r["dx"]["a_db"]) for r in rows)
+    for row, s, where in ((2, "me", i18n.tr("da te")), (3, "dx", who)):
+        for key, name, col in CAUSES:
+            fig.add_trace(go.Bar(x=[r["utc"] for r in rows], y=[r[s][key] for r in rows], width=w, name=i18n.tr(name),
+                                 marker_color=col, marker_line_width=0, legendgroup=name, showlegend=row == 2,
+                                 legend="legend2",
+                                 customdata=[[r[s]["a_db"], r[s]["t_sky"]] for r in rows],
+                                 hovertemplate=where + " · " + i18n.tr(name) + ": %{y:.2f} dB · "
+                                 + i18n.tr("totale") + " %{customdata[0]:.2f} dB · " + i18n.tr("cielo") + " %{customdata[1]:.0f} K"
+                                 + "<extra></extra>"), row=row, col=1)
+        fig.update_yaxes(range=[0, max(1.0, top * 1.08)], ticksuffix=" dB", row=row, col=1)
+    fig.update_layout(barmode="stack", bargap=0, height=720, margin=dict(l=10, r=10, t=40, b=10), hovermode="x unified",
+                      legend=dict(orientation="h", x=0, y=1.07, yanchor="bottom"),
+                      legend2=dict(orientation="h", x=0, y=0.53, yanchor="bottom", bgcolor="rgba(0,0,0,0)",
+                                   title=dict(text=i18n.tr("Causa") + ": ")))
     fig.update_yaxes(title_text="dB", row=1, col=1)
-    fig.update_yaxes(title_text="dB", row=2, col=1)
     st.plotly_chart(fig, width="stretch")
 
 
