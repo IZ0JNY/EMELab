@@ -93,7 +93,17 @@ def _on_start():
 
 
 def _on_stop():
+    t0 = started()
     stop()
+    try:                                             # 0.1.30: the report of the session just ended
+        from emelab import session_report
+        rid = session_report.at_stop(t0)
+        if rid:
+            import streamlit as _st
+            _st.session_state["_session_report_new"] = rid
+            _st.session_state["_session_report_toast"] = True
+    except Exception:
+        pass
     try:                                             # 0.1.30: automatic backup at the end of every EME session
         from emelab import backup
         backup.start_auto("fine sessione")
@@ -121,6 +131,8 @@ def sidebar(st, svc):
 
     from emelab import i18n
     sets = openems_local.load_settings()
+    if st.session_state.pop("_session_report_toast", False):
+        st.toast(i18n.tr("📝 Rapporto della sessione salvato: lo trovi nella scheda 📡 Log QSO"))
     t = started(sets)
     if t is not None:
         st.success(i18n.tr("🟢 Sessione EME in corso") + f" · {i18n.tr('dalle')} {t:%H:%M} UTC ({elapsed(t)})")
