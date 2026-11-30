@@ -296,7 +296,7 @@ def tab(D):
                         f"<span style='font-size:0.8rem;opacity:0.7'>{html.escape(_tx(s['why_tmpl'], s['kw']))}</span>",
                         unsafe_allow_html=True)
     st.divider()
-    st.caption("➕ I dispositivi si aggiungono (anche caricando il datasheet PDF) nella scheda «📚 I miei componenti»: "
+    st.caption("➕ I dispositivi si aggiungono (anche caricando il datasheet PDF) nella scheda «📚 Libreria Componenti»: "
                "compaiono subito qui, negli stadi del loro tipo.")
     from emelab import ui
     ui._mouser_box(D)

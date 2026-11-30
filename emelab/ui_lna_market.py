@@ -191,15 +191,15 @@ def tab(D):
                        f" < {lim_drv:g} dBm " + i18n.tr("(le soglie scendono con la frequenza: a 134GHz un finale da "
                                                         "0,3–1 W è già il massimo)."))
         c = st.columns([3, 1], vertical_alignment="bottom")
-        i = c[0].selectbox("Copia in 📚 I miei componenti", range(len(rows)), key=f"lm_pick_{band:g}_{kind}",
+        i = c[0].selectbox("Copia nella 📚 Libreria Componenti", range(len(rows)), key=f"lm_pick_{band:g}_{kind}",
                            format_func=lambda j: f"{rows[j]['part']} · {rows[j]['maker']} · {i18n.tr(rows[j]['dev_type'])}")
-        if c[1].button("➕ Aggiungi a I miei componenti", key="lm_add", width="stretch"):
+        if c[1].button("➕ Aggiungi alla Libreria Componenti", key="lm_add", width="stretch"):
             p = rows[i]
             parts.save(D, part=p["part"], maker=p["maker"], type=_LIB_TYPE[p["dev_type"]], f_lo_ghz=p.get("f_lo_ghz"),
                        f_hi_ghz=p.get("f_hi_ghz"), gain_db=p.get("gain_db"), nf_db=p.get("nf_db"),
                        psat_dbm=p.get("psat_dbm"), tech=p.get("tech"), datasheet=lna_market.link(p),
                        notes=i18n.tr("dalla ricerca di mercato del") + f" {sv.get('date')}")
-            st.success(i18n.tr("Aggiunto a 📚 I miei componenti: lo trovi anche nel Catalogo dispositivi delle schede ▷ LNA e ⚡ RF Power."))
+            st.success(i18n.tr("Aggiunto alla 📚 Libreria Componenti: lo trovi anche nel Catalogo dispositivi delle schede ▷ LNA e ⚡ RF Power."))
     if sv.get("makers"):
         with st.expander("🏭 Produttori"):
             st.markdown("\n".join(f"- **{m['maker']}**: {i18n.tr(m.get('note') or '')}" +

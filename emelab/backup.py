@@ -40,7 +40,7 @@ Q65_DIR = "q65lab"
 # what the user is shown, by first path component (anything else: «Altri file»)
 PARTS = [("db", "🗄️ Database (stazione, configurazioni, misure, QSO, stazioni EME)"),
          ("settings.json", "⚙️ Impostazioni (preset WSJT-X, schede, orizzonte, nanoHam…)"),
-         ("datasheets", "📚 I miei componenti: datasheet PDF"),
+         ("datasheets", "📚 Libreria Componenti: datasheet PDF"),
          ("nanoham", "🧩 nanoHam: registrazioni"),
          (Q65_DIR, "🧪 Q65 Lab: file WAV e risultati"),
          ("other", "📄 Altri file (letteratura, market survey, log del rotore…)")]

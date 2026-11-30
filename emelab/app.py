@@ -131,7 +131,7 @@ TABS = [  # key, label, function — "wizard" and "station" are always shown
     ("new", "➕ Nuova misura", ui._new), ("diary", "📒 Diario misure", ui._log), ("analysis", "📊 Analisi", ui._analysis),
     ("charts", "📈 Grafici", ui._charts_tab), ("stats", "📉 Statistiche QSO", ui._qso_stats_tab),
     ("pointing", "🎯 Tracking", ui._pointing_tab), ("camera", "📷 Telecamera Astronomica", ui_camera.tab), ("lna", "▷ LNA", ui._lna_tab), ("power", "⚡ RF Power", ui._power_tab), ("market", "🛒 Mercato componenti", ui_lna_market.tab),
-    ("mycat", "📚 I miei componenti", ui_mycat.tab),
+    ("mycat", "📚 Libreria Componenti", ui_mycat.tab),
      ("design", "🔧 Progetto catena", ui_chain.tab), ("prints", "🖨️ Stampa PDF", ui._prints_tab),
     ("database", "🗄️ Database", ui._database_tab), ("guide", "📖 Guida alle misure", None)]
 # 0.1.10: a new EMELab shows only these tabs, in this order (after 🧭 Assistente); the others are switched on in

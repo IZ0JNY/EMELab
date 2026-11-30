@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Ivan De Cesaris, IZ0JNY
-"""📚 I miei componenti: the components the user actually owns, in the lab or in the station setups (LNA, waveguide
+"""📚 Libreria Componenti: the components the user actually owns, in the lab or in the station setups (LNA, waveguide
 switches, cables, power devices, TWT, transistors…), each with the values of its datasheet and the PDF kept on this
 PC. A component is added by uploading its datasheet: EMELab fills in what it can read (in orange, «presunto»), the user
 checks and saves. Below, EMELab's reference catalogue with the user's corrections."""
@@ -39,7 +39,7 @@ def _where_options(D) -> list[str]:
 
 def tab(D):
     ss = _st.session_state
-    st.subheader("📚 I miei componenti")
+    st.subheader("📚 Libreria Componenti")
     st.caption("I componenti che hai davvero, in laboratorio o nei tuoi setup: LNA, switch in guida, cavi, power device, "
                "TWT, transistor… ognuno con i valori del suo datasheet e il PDF salvato su questo PC. È diverso dai "
                "«💡 Suggerimenti» della scheda LNA, che sono solo una rassegna di mercato da consultare: i componenti di "
@@ -108,7 +108,7 @@ def _starter_box(D):
         ev = st.dataframe(tab, hide_index=True, width="stretch", key=f"mc_st_tab_{band:g}", on_select="rerun",
                           selection_mode="multi-row")
         picked = [rows[i] for i in (getattr(getattr(ev, "selection", None), "rows", None) or []) if 0 <= i < len(rows)]
-        if st.button(f"➕ {i18n.tr('Aggiungi ai miei componenti')} ({len(picked)})", key="mc_st_add", type="primary",
+        if st.button(f"➕ {i18n.tr('Aggiungi alla Libreria Componenti')} ({len(picked)})", key="mc_st_add", type="primary",
                      disabled=not picked):
             for r in picked:
                 if parts._key(r["part"], r["maker"]) in have:
@@ -169,7 +169,7 @@ def _library(D, rows):
         parts.delete(D, r["id"])
         if r.get("pdf_path") and not any(x.get("pdf_path") == r["pdf_path"] for x in parts.all_parts(D)):
             pp.remove(r["pdf_path"])
-        ss["mc_flash"] = [("info", i18n.tr("Eliminato da 📚 I miei componenti") + f": {r['part']}")]
+        ss["mc_flash"] = [("info", i18n.tr("Eliminato dalla 📚 Libreria Componenti") + f": {r['part']}")]
         _st.rerun()
     if r.get("pdf_path"):
         st.caption(i18n.tr("PDF su questo PC") + f": `{r['pdf_path']}`")
@@ -277,7 +277,7 @@ def form(D, key: str, init: dict | None = None, kind: str | None = None):
         st.info(i18n.tr("È già nel catalogo EMELab: salvando, i tuoi valori sostituiscono quelli del catalogo (✅) e "
                         "puoi sempre ripristinarli.") + f" ({in_cat['part']})")
     b = st.columns([2, 1.2, 4])
-    if b[0].button("💾 Salva in 📚 I miei componenti", key=f"{stamp}_save", type="primary",
+    if b[0].button("💾 Salva nella 📚 Libreria Componenti", key=f"{stamp}_save", type="primary",
                    disabled=not part.strip(), width="stretch"):
         part_s, maker_s = part.strip(), maker.strip() or "—"
         if in_cat:
@@ -293,7 +293,7 @@ def form(D, key: str, init: dict | None = None, kind: str | None = None):
         parts.save(D, part=part_s, maker=maker_s, type=lib_t, datasheet=src.strip() or (up.name if up else None),
                    notes=notes.strip() or None, tech=tech or None, verified=1, pdf_path=pdf_path, extra=ex,
                    **{pp.LIB_COL[k]: v for k, v in vals.items() if k in pp.LIB_COL})
-        msg = i18n.tr("Salvato in 📚 I miei componenti (✅ verificato da te, solo su questo PC)") + f": {part_s}"
+        msg = i18n.tr("Salvato nella 📚 Libreria Componenti (✅ verificato da te, solo su questo PC)") + f": {part_s}"
         if pdf_path:
             msg += " · 📄 " + i18n.tr("PDF salvato")
         ss[f"{key}_flash"] = [("success", msg)]
@@ -354,7 +354,7 @@ def market_use(D, p: dict, band: float):
     mine = parts.find(D, p["part"], p["maker"]) or {}
     mex = parts.extra(mine)
     with st.container(border=True):
-        st.markdown(f"**⚡ {p['part']}** — {p['maker']}" + (" · ✅ " + i18n.tr("già in 📚 I miei componenti") if mine else ""))
+        st.markdown(f"**⚡ {p['part']}** — {p['maker']}" + (" · ✅ " + i18n.tr("già nella 📚 Libreria Componenti") if mine else ""))
         up = st.file_uploader("📄 Datasheet PDF del chip: EMELab legge i valori che mancano", type=["pdf"], key=f"{key}_up")
         found, lines = {}, {}
         if up is not None:
@@ -393,7 +393,7 @@ def market_use(D, p: dict, band: float):
                        i18n.tr("Carica il datasheet PDF qui sopra (EMELab legge i valori) oppure scrivili a mano: "
                                "senza, uso i valori tipici della tecnologia, in arancione «presunto»."))
         b = st.columns([3, 4])
-        if b[0].button("➕ Aggiungi a 📚 I miei componenti e usalo nella simulazione", key=f"{stamp}_use", type="primary",
+        if b[0].button("➕ Aggiungi alla 📚 Libreria Componenti e usalo nella simulazione", key=f"{stamp}_use", type="primary",
                        disabled=vals.get("psat_dbm") is None, width="stretch"):
             pdf_path = pp.store(up.getvalue(), p["part"], p["maker"]) if up is not None else mine.get("pdf_path")
             ex = {**mex, **{k: vals[k] for k in ("rth_jc", "pae_pct", "tj_max") if vals[k] is not None}}
@@ -402,8 +402,8 @@ def market_use(D, p: dict, band: float):
                        gain_db=vals["gain_db"], vdc=vals["vdc"], idc_a=vals["idc_a"], verified=1, pdf_path=pdf_path,
                        datasheet=p.get("source") or mine.get("datasheet"), notes=mine.get("notes") or p.get("note"), extra=ex)
             ss["pw_pick"] = (p["part"], p["maker"])
-            ss["pw_flash"] = [("success", i18n.tr("Aggiunto a 📚 I miei componenti e scelto per questa banda") +
+            ss["pw_flash"] = [("success", i18n.tr("Aggiunto alla 📚 Libreria Componenti e scelto per questa banda") +
                                f": {p['part']}" + (" · 📄 " + i18n.tr("PDF salvato") if pdf_path else ""))]
             _st.rerun()
         b[1].caption("Fonte: 🛒 Mercato componenti. Salvando, i valori diventano ✅ verificati da te e il chip compare "
-                     "nel selettore «Il tuo dispositivo» qui sopra e in 📚 I miei componenti.")
+                     "nel selettore «Il tuo dispositivo» qui sopra e nella 📚 Libreria Componenti.")
