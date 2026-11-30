@@ -2478,7 +2478,7 @@ def _mouser_box(D):
             st.dataframe(pd.DataFrame(_st.session_state["ms_res"]), hide_index=True, width="stretch",
                          column_config={"datasheet": st.column_config.LinkColumn("Datasheet"),
                                         "mouser": st.column_config.LinkColumn("Mouser")})
-            st.caption("Apri il datasheet, leggi i valori alla tua frequenza e aggiungi il componente alla libreria.")
+            st.caption("Apri il datasheet, leggi i valori alla tua frequenza e aggiungi il componente nella 📚 Libreria Componenti.")
 
 
 # ------------------------------------------------------------------ charts and fits
@@ -2711,7 +2711,7 @@ def _lna_tab(D):
     ui_lna_market.ideas_box(s)                    # the market survey is in the 🛒 Mercato componenti tab
     st.divider()
     st.info("📚 Il catalogo dei dispositivi (i tuoi LNA, switch, cavi… con i datasheet PDF) ora ha una scheda tutta sua: "
-            "«📚 I miei componenti».")
+            "«📚 Libreria Componenti».")
 
 
 POWER_BANDS = [10.368, 24.048, 47.088, 76.032, 122.25, 134.928]
@@ -3312,7 +3312,7 @@ def _catalog_box(D, kinds, key):
     ss = _st.session_state
     st.subheader("📚 Catalogo dispositivi")
     if key != "mcc":
-        st.caption("I tuoi componenti, con i datasheet PDF, si aggiungono nella scheda «📚 I miei componenti».")
+        st.caption("I tuoi componenti, con i datasheet PDF, si aggiungono nella scheda «📚 Libreria Componenti».")
     for kind_msg, msg in ss.pop(f"{key}_flash", None) or []:
         getattr(st, kind_msg)(msg)
     c = st.columns(3)
@@ -3325,7 +3325,7 @@ def _catalog_box(D, kinds, key):
         def source(r):
             if r["origin"] == "catalog":
                 return i18n.tr(r.get("source"))
-            who = i18n.tr("corretto da te") if r["origin"] == "edited" else i18n.tr("la tua libreria")
+            who = i18n.tr("corretto da te") if r["origin"] == "edited" else i18n.tr("📚 Libreria Componenti")
             return f"{who}: {r.get('source') or ''}".rstrip(": ")
         tab = pd.DataFrame([{"Sigla": r["part"], "Produttore": i18n.tr(r["maker"]), "Da GHz": _num_cell(r.get("f_lo")),
                              "A GHz": _num_cell(r.get("f_hi")), "Guadagno (dB)": _num_cell(r.get("gain_db")),
@@ -3431,9 +3431,9 @@ def _device_editor(D, key, kind, sel):
         ss[f"{key}_pick"] = (sel["part"], sel["maker"])
         ss[f"{key}_flash"] = [("info", i18n.tr("Ripristinati i valori del catalogo EMELab") + f": {sel['part']}")]
         st.rerun()
-    if sel and sel["origin"] == "mine" and b[1].button("🗑️ Elimina dalla tua libreria", key=f"{stamp}_del"):
+    if sel and sel["origin"] == "mine" and b[1].button("🗑️ Elimina dalla 📚 Libreria Componenti", key=f"{stamp}_del"):
         parts.delete(D, sel["id"])
-        ss[f"{key}_flash"] = [("info", i18n.tr("Eliminato dalla tua libreria") + f": {sel['part']}")]
+        ss[f"{key}_flash"] = [("info", i18n.tr("Eliminato dalla 📚 Libreria Componenti") + f": {sel['part']}")]
         st.rerun()
 
 
@@ -3461,7 +3461,7 @@ def _heatsink_box(dev, p_out_w, pae_default, key, n_dev=1, p_dc_w=None, extra_w=
         if miss:
             st.warning(i18n.tr("Dati mancanti per") + f" {dev['part']}: " + ", ".join(i18n.tr(m) for m in miss) +
                        ". " + i18n.tr("uso i valori tipici della tecnologia (in arancione). Per simulare con i dati veri "
-                                      "carica il suo datasheet PDF in «✏️ Correggi a mano» qui sopra o in 📚 I miei componenti."))
+                                      "carica il suo datasheet PDF in «✏️ Correggi a mano» qui sopra o nella 📚 Libreria Componenti."))
     dk = f"{key}_{(dev or {}).get('part') or 'x'}".replace(" ", "_")          # new device → its own defaults
     c = st.columns(4)
     techs = list(cooling.LIFE)
@@ -3875,9 +3875,9 @@ def _cooling_catalog(key, lib):
             openems_local.save_settings(cool_lib=cp.revert(lib, sel))
             ss[f"{key}_cflash"] = [("info", i18n.tr("Ripristinati i valori del catalogo EMELab") + f": {sel['part']}")]
             st.rerun()
-        if sel and sel["origin"] == "mine" and b[1].button("🗑️ Elimina dalla tua libreria", key=f"{stamp}_del"):
+        if sel and sel["origin"] == "mine" and b[1].button("🗑️ Elimina dalla 📚 Libreria Componenti", key=f"{stamp}_del"):
             openems_local.save_settings(cool_lib=cp.revert(lib, sel))
-            ss[f"{key}_cflash"] = [("info", i18n.tr("Eliminato dalla tua libreria") + f": {sel['part']}")]
+            ss[f"{key}_cflash"] = [("info", i18n.tr("Eliminato dalla 📚 Libreria Componenti") + f": {sel['part']}")]
             st.rerun()
         if sel:
             links = catalog.search_links(sel["part"], sel["maker"] if sel["maker"] != "—" else "")

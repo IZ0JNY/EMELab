@@ -1,4 +1,4 @@
-"""📚 My Device Catalogue: a component added from its datasheet PDF. The reader finds part number, maker, category
+"""📚 Device Library: a component added from its datasheet PDF. The reader finds part number, maker, category
 and the values of each category (LNA, waveguide switch, cable with connectors, GaN FET, TWT); the PDF is kept on this
 PC and linked to the component; the tab saves a component typed by hand and keeps it when it is saved again."""
 import io
@@ -166,7 +166,7 @@ ui._power_tab(db.DB())
 
 def test_market_chip_used_in_the_sspa_simulation(tmp_path, monkeypatch):
     """a power chip of the market survey: the missing thermal data are asked for, then one click adds it to
-    My Device Catalogue and selects it for the band in ⚡ RF Power"""
+    Device Library and selects it for the band in ⚡ RF Power"""
     pytest.importorskip("streamlit")
     monkeypatch.setenv("EMELAB_CONFIG", str(tmp_path))
     from streamlit.testing.v1 import AppTest

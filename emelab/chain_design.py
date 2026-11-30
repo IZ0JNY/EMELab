@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Ivan De Cesaris, IZ0JNY
 """🔧 Progetto catena: the receive and transmit chains of a band built from the devices of the user's catalogue
-(📚 I miei componenti, EMELab's reference catalogue with the user's corrections, the 🛒 market survey), each stage
+(📚 Libreria Componenti, EMELab's reference catalogue with the user's corrections, the 🛒 market survey), each stage
 with an alternative B, and how much the station gains by putting one device or the other: ΔNF, ΔTsys, ΔG/T, Δpower at
 the feed, Δheat and their sum on the own echo. `suggest()` reads the chain together with the measurements (Sun/Moon
 noise, pointing corrections at the peak) and the QSO reports and ranks what to improve first, with the expected gain.
