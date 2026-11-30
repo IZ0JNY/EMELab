@@ -1,0 +1,175 @@
+"""Noise radiometer from SDRconnect (WebSocket API): power from IQ, spur filter, windows, WebSocket client, DEMO."""
+import base64
+import hashlib
+import json
+import math
+import socket
+import struct
+import threading
+import time
+
+import numpy as np
+import pytest
+
+from emelab import sdrconnect as sc
+from emelab import ui_noise
+
+pytest.importorskip("scipy")
+
+
+def _noise(rng, n, p_dbfs, fs=2e6, birdie=None):
+    amp = math.sqrt(10 ** (p_dbfs / 10) / 2)
+    iq = (rng.standard_normal(n) + 1j * rng.standard_normal(n)) * amp
+    if birdie:
+        iq += birdie[1] * np.exp(2j * np.pi * birdie[0] / fs * np.arange(n))
+    return iq
+
+
+def _read(p, p_dbfs, blocks=8, birdie=None, seed=1):
+    rng = np.random.default_rng(seed)
+    I, out = sc.Integrator(p, 2e6), []
+    for _ in range(blocks):
+        out += I.push(_noise(rng, 65536, p_dbfs, birdie=birdie))
+    return out
+
+
+@pytest.mark.parametrize("window", sc.WINDOWS)
+@pytest.mark.parametrize("method", ["continuum", "median"])
+def test_level_matches_band_power(window, method):
+    """−40 dBFS white noise over 2 MHz → about −43 dBFS in the ~1 MHz measurement band, with every window."""
+    p = sc.Params(window=window, method=method, integ_s=0.2)
+    r = _read(p, -40.0)
+    bins = r[0]["bins"]
+    exp = -40 + 10 * math.log10(bins / p.fft_n)
+    assert abs(r[0]["db"] - exp) < 0.1
+
+
+def test_y_step_and_spur_filter():
+    p = sc.Params(integ_s=0.2)
+    cold = _read(p, -40.0, birdie=(150e3, 0.02))[0]
+    hot = _read(p, -30.0, birdie=(150e3, 0.02), seed=2)[0]
+    assert cold["spurs"] >= 1                                # the birdie is left out
+    assert abs((hot["db"] - cold["db"]) - 10.0) < 0.1
+    nospur = _read(sc.Params(integ_s=0.2, spur_filter=False), -40.0, birdie=(150e3, 0.02))[0]
+    assert nospur["db"] > cold["db"] + 0.5                   # without the filter the birdie raises the level
+
+
+def test_mask_notches_dc_and_offset():
+    p = sc.Params(fft_n=1024, bw_hz=400e3, offset_hz=300e3, dc_hz=0, notches=[(300e3, 100e3)])
+    m = sc.bin_mask(p, 2e6)
+    f = (np.arange(1024) - 512) * 2e6 / 1024
+    assert m.sum() > 0 and np.all(np.abs(f[m] - 300e3) <= 200e3)
+    assert not np.any(np.abs(f[m] - 300e3) <= 50e3)
+
+
+def test_params_from_dict_clamps():
+    p = sc.Params.from_dict({"method": "x", "window": "y", "fft_n": 10, "integ_s": 999, "notches": [[1, 0], [2e3, 5e3]]})
+    assert p.method == "continuum" and p.window == "blackmanharris" and p.fft_n == 256 and p.integ_s == 60
+    assert p.notches == [(2e3, 5e3)]
+    assert sc.sigma_db(1e6, 1.0) == pytest.approx(0.004343, rel=1e-3)
+
+
+def test_parse_notches():
+    assert ui_noise.parse_notches("150:10; -320:5, x:1; 3:0") == [(150e3, 10e3), (-320e3, 5e3)]
+    assert ui_noise.y_of({"db": -40, "sem": 0.003}, {"db": -27.5, "sem": 0.004}) == {"y_db": 12.5, "y_err": 0.005}
+
+
+# ---------------------------------------------------------------- WebSocket against a tiny fake SDRconnect
+def _frame(op, payload):
+    n = len(payload)
+    h = bytes([0x80 | op]) + (bytes([n]) if n < 126 else bytes([126]) + struct.pack(">H", n) if n < 65536
+                              else bytes([127]) + struct.pack(">Q", n))
+    return h + payload
+
+
+def _recv_client_frame(conn):
+    b0, b1 = conn.recv(2)
+    n = b1 & 0x7F
+    if n == 126:
+        n = struct.unpack(">H", conn.recv(2))[0]
+    mask = conn.recv(4)
+    data = b""
+    while len(data) < n:
+        data += conn.recv(n - len(data))
+    return b0 & 0x0F, bytes(d ^ mask[i % 4] for i, d in enumerate(data))
+
+
+def _fake_server(got):
+    srv = socket.socket()
+    srv.bind(("127.0.0.1", 0))
+    srv.listen(1)
+
+    def run():
+        conn, _ = srv.accept()
+        req = b""
+        while b"\r\n\r\n" not in req:
+            req += conn.recv(1024)
+        key = [l.split(b": ")[1] for l in req.split(b"\r\n") if l.lower().startswith(b"sec-websocket-key")][0]
+        acc = base64.b64encode(hashlib.sha1(key + b"258EAFA5-E914-47DA-95CA-C5AB0DC85B11").digest())
+        conn.sendall(b"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+                     b"Sec-WebSocket-Accept: " + acc + b"\r\n\r\n")
+        conn.settimeout(2)
+        try:
+            while True:
+                op, data = _recv_client_frame(conn)
+                j = json.loads(data)
+                got.append(j)
+                if j["property"] == "iq_stream_enable" and j["value"] == "true":
+                    break
+            conn.sendall(_frame(1, json.dumps({"event_type": "property_changed", "property": "device_sample_rate",
+                                               "value": "2000000"}).encode()))
+            conn.sendall(_frame(1, json.dumps({"event_type": "property_changed", "property": "lna_state",
+                                               "value": "3"}).encode()))
+            rng = np.random.default_rng(3)
+            for _ in range(40):
+                iq = _noise(rng, 16384, -30.0)
+                a = np.empty(2 * iq.size, "<i2")
+                a[0::2] = np.clip(iq.real * 32768, -32767, 32767)
+                a[1::2] = np.clip(iq.imag * 32768, -32767, 32767)
+                conn.sendall(_frame(2, struct.pack("<H", 2) + a.tobytes()))
+            time.sleep(1.0)
+        except Exception:
+            pass
+        finally:
+            conn.close()
+            srv.close()
+
+    threading.Thread(target=run, daemon=True).start()
+    return srv.getsockname()[1]
+
+
+def test_websocket_reader_against_fake_sdrconnect():
+    got = []
+    port = _fake_server(got)
+    r = sc.Radiometer("127.0.0.1", port, sc.Params(integ_s=0.1), demo=False)
+    try:
+        for _ in range(50):
+            if r.readings:
+                break
+            time.sleep(0.1)
+        assert any(j["property"] == "iq_stream_enable" for j in got)
+        assert r.props.get("lna_state") == "3"
+        assert r.readings, r.error
+        bins = sc.Integrator(r.params, 2e6).used_bins
+        assert abs(r.readings[0][1] - (-30 + 10 * math.log10(bins / r.params.fft_n))) < 0.3
+    finally:
+        r.stop()
+
+
+def test_demo_reader_gives_y():
+    r = sc.Radiometer(params=sc.Params(integ_s=0.1), demo=True)
+    try:
+        time.sleep(0.8)
+        cold = r.window(0.5)
+        r.demo_hot_db = 6.0
+        time.sleep(0.8)
+        hot = r.window(0.3)
+        assert cold and hot and abs(hot["db"] - cold["db"] - 6.0) < 0.3
+    finally:
+        r.stop()
+
+
+def test_unsteady_window():
+    p = sc.Params()
+    assert ui_noise.unsteady({"n": 10, "sd": 1.5}, p)
+    assert not ui_noise.unsteady({"n": 10, "sd": 0.005}, p)

@@ -1,0 +1,442 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Ivan De Cesaris, IZ0JNY
+"""Noise radiometer on the 144 MHz IF from SDRconnect (SDRplay, RSP1A) through its WebSocket API (v1.0.3).
+
+SDRconnect sends JSON text frames ({"event_type", "property", "value"}) and binary frames that start with a 2-byte
+little-endian payload type: 2 = IQ of the primary device, signed 16-bit interleaved (IQIQ). EMELab only asks for the
+IQ stream (`iq_stream_enable`) and reads a few properties (sample rate, centre frequency, LNA state, overload); it
+never changes the gain. The WebSocket API has no IF gain reduction nor RF AGC property: AGC off and a fixed gain are
+set by hand in SDRconnect, EMELab checks that they stay the same during a measurement.
+
+Measurement (like the Continuum mode of SDR Console, with its options):
+* FFT of `fft_n` points (window: Blackman-Harris by default, Hann, Hamming, flat-top, rectangular), averaged over the integration time;
+* measurement band: `bw_hz` wide, centred `offset_hz` from the centre frequency (inside the sampled band);
+* the DC bins and the bins of a «notch» list are left out; with the spur filter on, bins standing more than
+  `spur_db` above the median of the band are left out too (birdies, carriers, the EME signal itself);
+* method «continuum» = integral (mean power) of the remaining bins, «median» = median of the bins (robust, corrected
+  by ln 2 for the exponential distribution of noise power per bin), «min» = lower 25 % mean (very robust, biased);
+* result in dBFS (full scale = 1.0 for IQ/32768), one value every `integ_s`, optionally smoothed (moving average).
+
+Radiometer equation: σ(dB) ≈ 4.34 / √(B·τ), e.g. 0.004 dB with 1 MHz and 1 s.
+A minimal RFC 6455 client is included so that no extra package is needed on the EME PC."""
+from __future__ import annotations
+
+import base64
+import json
+import math
+import os
+import socket
+import struct
+import threading
+import time
+from collections import deque
+from dataclasses import dataclass, asdict, field
+from datetime import datetime, timezone
+
+import numpy as np
+
+DEFAULT_PORT = 5454                      # SDRconnect WebSocket port: check it in SDRconnect's settings
+IQ_PRIMARY = 2
+METHODS = ("continuum", "median", "min")
+WINDOWS = ("blackmanharris", "hann", "hamming", "flattop", "rect")    # FFT windows (Blackman-Harris 4 terms: −92 dB)
+
+
+def window(name: str, n: int) -> np.ndarray:
+    """FFT window; the noise power is normalised by Σw², so every window gives the same level on white noise."""
+    from scipy.signal import get_window
+    if name == "rect":
+        return np.ones(n, np.float32)
+    return get_window(name if name in WINDOWS else "blackmanharris", n, fftbins=True).astype(np.float32)
+
+
+# ---------------------------------------------------------------- settings
+@dataclass
+class Params:
+    sample_rate: float = 2_000_000.0     # only used for DEMO; with SDRconnect the device's own rate is read
+    fft_n: int = 4096
+    bw_hz: float = 1_000_000.0           # measurement bandwidth
+    offset_hz: float = 0.0               # centre of the measurement band from the centre frequency
+    integ_s: float = 1.0                 # integration time (one value per integ_s)
+    smooth_n: int = 1                    # moving average of the last n values (1 = off)
+    method: str = "continuum"
+    window: str = "blackmanharris"
+    dc_hz: float = 5_000.0               # half-width left out around DC (0 Hz)
+    spur_filter: bool = True
+    spur_db: float = 3.0
+    notches: list = field(default_factory=list)   # [(offset_hz, width_hz), …] left out
+
+    @classmethod
+    def from_dict(cls, d: dict | None) -> "Params":
+        d = dict(d or {})
+        ok = {k: d[k] for k in cls.__dataclass_fields__ if k in d}
+        p = cls(**ok)
+        p.method = p.method if p.method in METHODS else "continuum"
+        p.window = p.window if p.window in WINDOWS else "blackmanharris"
+        p.fft_n = int(min(max(p.fft_n, 256), 65536))
+        p.integ_s = float(min(max(p.integ_s, 0.1), 60.0))
+        p.smooth_n = int(min(max(p.smooth_n, 1), 120))
+        p.notches = [(float(a), float(b)) for a, b in (p.notches or []) if b and float(b) > 0]
+        return p
+
+    def to_dict(self) -> dict:
+        return asdict(self)
+
+
+def sigma_db(bw_hz: float, integ_s: float) -> float:
+    """Radiometer equation: spread of one reading (dB)."""
+    return 4.343 / math.sqrt(max(bw_hz * integ_s, 1.0))
+
+
+# ---------------------------------------------------------------- power from IQ
+def bin_mask(p: Params, fs: float) -> np.ndarray:
+    """True for the FFT bins (fft-shifted order) used for the measurement."""
+    f = (np.arange(p.fft_n) - p.fft_n // 2) * fs / p.fft_n
+    half = min(p.bw_hz, fs * 0.9) / 2
+    m = np.abs(f - p.offset_hz) <= half
+    m &= np.abs(f) <= fs * 0.45                       # anti-alias roll-off at the band edges
+    if p.dc_hz > 0:
+        m &= np.abs(f) > p.dc_hz
+    for c, w in p.notches:
+        m &= np.abs(f - c) > w / 2
+    return m
+
+
+class Integrator:
+    """Accumulates IQ, gives one reading (dBFS) per integration time."""
+
+    def __init__(self, p: Params, fs: float):
+        self.p, self.fs = p, float(fs)
+        self.win = window(p.window, p.fft_n)
+        self.wpow = float(np.sum(self.win ** 2))
+        self.mask = bin_mask(p, self.fs)
+        self.buf = np.zeros(0, np.complex64)
+        self.acc = np.zeros(p.fft_n)
+        self.nacc = 0
+        self.need = max(1, int(round(p.integ_s * self.fs / p.fft_n)))
+        self.used_bins = int(self.mask.sum())
+
+    def push(self, iq: np.ndarray) -> list[dict]:
+        """iq: complex samples (full scale 1.0). Returns the readings completed by these samples."""
+        out = []
+        self.buf = np.concatenate([self.buf, iq.astype(np.complex64)])
+        n = self.p.fft_n
+        k = len(self.buf) // n
+        if k:
+            blk = self.buf[:k * n].reshape(k, n) * self.win
+            spec = np.abs(np.fft.fftshift(np.fft.fft(blk, axis=1), axes=1)) ** 2 / (self.wpow * n)
+            self.buf = self.buf[k * n:]
+            for row in spec:
+                self.acc += row
+                self.nacc += 1
+                if self.nacc >= self.need:
+                    out.append(self._reading(self.acc / self.nacc))
+                    self.acc[:] = 0
+                    self.nacc = 0
+        return out
+
+    def _reading(self, spec: np.ndarray) -> dict:
+        v = spec[self.mask]
+        if v.size == 0:
+            return {"db": None, "bins": 0, "spurs": 0}
+        spurs = 0
+        if self.p.spur_filter and v.size > 8:
+            med = float(np.median(v))
+            keep = v <= med * 10 ** (self.p.spur_db / 10)
+            spurs = int((~keep).sum())
+            v = v[keep]
+        if self.p.method == "median":
+            pw = float(np.median(v)) / _median_ratio(self.need)
+        elif self.p.method == "min":
+            q = np.sort(v)[: max(1, v.size // 4)]
+            pw = float(np.mean(q))
+        else:
+            pw = float(np.mean(v))
+        bw = v.size * self.fs / self.p.fft_n
+        return {"db": 10 * math.log10(pw * v.size) if pw > 0 else None, "bins": int(v.size), "spurs": spurs,
+                "bw_hz": bw}
+
+
+
+def _median_ratio(k: int) -> float:
+    """Median / mean of a noise bin averaged over k FFTs (Gamma(k) distribution): ln 2 for k = 1, → 1 for many."""
+    from scipy.stats import gamma
+    return float(gamma.median(max(k, 1), scale=1.0 / max(k, 1)))
+
+
+def iq_from_bytes(b: bytes) -> np.ndarray:
+    a = np.frombuffer(b, dtype="<i2").astype(np.float32) / 32768.0
+    if a.size % 2:
+        a = a[:-1]
+    return a[0::2] + 1j * a[1::2]
+
+
+# ---------------------------------------------------------------- minimal WebSocket client (RFC 6455)
+class WSClient:
+    def __init__(self, host: str, port: int, timeout: float = 3.0, path: str = "/"):
+        self.sock = socket.create_connection((host, port), timeout=timeout)
+        key = base64.b64encode(os.urandom(16)).decode()
+        req = (f"GET {path} HTTP/1.1\r\nHost: {host}:{port}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+               f"Sec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n\r\n")
+        self.sock.sendall(req.encode())
+        head = b""
+        while b"\r\n\r\n" not in head:
+            c = self.sock.recv(1024)
+            if not c:
+                raise ConnectionError("connection closed during the handshake")
+            head += c
+        head, self._rest = head.split(b"\r\n\r\n", 1)
+        if b" 101 " not in head.split(b"\r\n", 1)[0]:
+            raise ConnectionError(head.split(b"\r\n", 1)[0].decode(errors="replace"))
+        self.sock.settimeout(timeout)
+
+    def _read(self, n: int) -> bytes:
+        out = self._rest[:n]
+        self._rest = self._rest[n:]
+        while len(out) < n:
+            c = self.sock.recv(max(65536, n - len(out)))
+            if not c:
+                raise ConnectionError("connection closed")
+            out += c
+        if len(out) > n:
+            self._rest, out = out[n:] + self._rest, out[:n]
+        return out
+
+    def send(self, data, opcode: int = 1):
+        payload = data.encode() if isinstance(data, str) else bytes(data)
+        hdr = bytearray([0x80 | opcode])
+        n = len(payload)
+        if n < 126:
+            hdr.append(0x80 | n)
+        elif n < 65536:
+            hdr.append(0x80 | 126)
+            hdr += struct.pack(">H", n)
+        else:
+            hdr.append(0x80 | 127)
+            hdr += struct.pack(">Q", n)
+        mask = os.urandom(4)
+        hdr += mask
+        m = np.frombuffer(mask * (n // 4 + 1), np.uint8)[:n]
+        self.sock.sendall(bytes(hdr) + (np.frombuffer(payload, np.uint8) ^ m).tobytes())
+
+    def recv(self) -> tuple[int, bytes]:
+        """(opcode, payload) of the next complete message; answers pings by itself."""
+        parts, op0 = [], None
+        while True:
+            b0, b1 = self._read(2)
+            op, n = b0 & 0x0F, b1 & 0x7F
+            if n == 126:
+                n = struct.unpack(">H", self._read(2))[0]
+            elif n == 127:
+                n = struct.unpack(">Q", self._read(8))[0]
+            mask = self._read(4) if b1 & 0x80 else None
+            data = self._read(n)
+            if mask:
+                data = (np.frombuffer(data, np.uint8) ^ np.frombuffer(mask * (n // 4 + 1), np.uint8)[:n]).tobytes()
+            if op == 9:
+                self.send(data, 10)
+                continue
+            if op == 10:
+                continue
+            if op == 8:
+                raise ConnectionError("closed by SDRconnect")
+            if op != 0:
+                op0 = op
+            parts.append(data)
+            if b0 & 0x80:
+                return op0 or op, b"".join(parts)
+
+    def close(self):
+        try:
+            self.send(b"", 8)
+        except Exception:
+            pass
+        try:
+            self.sock.close()
+        except Exception:
+            pass
+
+
+def msg(event: str, prop: str, value="") -> str:
+    return json.dumps({"event_type": event, "property": prop, "value": str(value)})
+
+
+# ---------------------------------------------------------------- reader thread
+WATCH = ("device_sample_rate", "device_center_frequency", "lna_state", "overload", "signal_power", "started",
+         "selected_device_name")
+
+
+class Radiometer:
+    """Background reader: SDRconnect (or DEMO) → readings [(utc, dBFS)]."""
+
+    def __init__(self, host: str = "127.0.0.1", port: int = DEFAULT_PORT, params: Params | None = None,
+                 demo: bool = False, keep_s: float = 4 * 3600):
+        self.host, self.port, self.demo = host, int(port), demo
+        self.params = params or Params()
+        self.readings: deque = deque(maxlen=int(keep_s / max(self.params.integ_s, 0.1)) + 10)
+        self.props: dict = {}
+        self.error = ""
+        self.connected = False
+        self.frames = 0
+        self.overloads = 0
+        self.gain_changes = 0
+        self.demo_hot_db = 0.0           # DEMO: extra noise of the «source» (Y), set by the page
+        self._stop = threading.Event()
+        self._lock = threading.Lock()
+        self._integ = None
+        self._t = threading.Thread(target=self._run, daemon=True, name="sdrconnect")
+        self._t.start()
+
+    # -- public
+    def set_params(self, p: Params):
+        with self._lock:
+            self.params = p
+            self._integ = None
+
+    def stop(self):
+        self._stop.set()
+
+    @property
+    def alive(self) -> bool:
+        return self._t.is_alive()
+
+    def series(self, since_s: float | None = None) -> list[tuple[datetime, float]]:
+        with self._lock:
+            r = list(self.readings)
+        if since_s is not None and r:
+            t0 = r[-1][0].timestamp() - since_s
+            r = [x for x in r if x[0].timestamp() >= t0]
+        n = max(1, self.params.smooth_n)
+        if n > 1 and len(r) > 1:
+            v = np.array([x[1] for x in r])
+            c = np.cumsum(np.insert(v, 0, 0.0))
+            sm = [(c[i + 1] - c[max(0, i + 1 - n)]) / (i + 1 - max(0, i + 1 - n)) for i in range(len(v))]
+            r = [(r[i][0], float(sm[i])) for i in range(len(r))]
+        return r
+
+    def window(self, seconds: float) -> dict | None:
+        """Mean, spread and number of raw readings in the last `seconds` (for cold sky / source)."""
+        with self._lock:
+            r = list(self.readings)
+        if not r:
+            return None
+        t1 = r[-1][0]
+        v = [x[1] for x in r if (t1 - x[0]).total_seconds() <= seconds]
+        if not v:
+            return None
+        lin = [10 ** (x / 10) for x in v]
+        m = 10 * math.log10(sum(lin) / len(lin))
+        sd = float(np.std(v, ddof=1)) if len(v) > 1 else 0.0
+        return {"db": round(m, 3), "sd": round(sd, 3), "n": len(v), "sem": round(sd / math.sqrt(len(v)), 4),
+                "from": r[-len(v)][0], "to": t1}
+
+    @property
+    def fs(self) -> float:
+        try:
+            return float(self.props.get("device_sample_rate") or 0) or self.params.sample_rate
+        except (TypeError, ValueError):
+            return self.params.sample_rate
+
+    # -- internals
+    def _feed(self, iq: np.ndarray):
+        with self._lock:
+            if self._integ is None or self._integ.fs != self.fs:
+                self._integ = Integrator(self.params, self.fs)
+            for r in self._integ.push(iq):
+                if r["db"] is not None:
+                    self.readings.append((datetime.now(timezone.utc), r["db"]))
+                    self.last = r
+
+    def _prop(self, p: str, v):
+        if p == "lna_state" and "lna_state" in self.props and self.props["lna_state"] != v:
+            self.gain_changes += 1
+        if p == "overload" and str(v).lower() == "true":
+            self.overloads += 1
+        self.props[p] = v
+
+    def _run(self):
+        while not self._stop.is_set():
+            try:
+                self._demo_loop() if self.demo else self._ws_loop()
+            except Exception as e:                        # noqa: BLE001 - shown in the page, retried
+                self.error = f"{type(e).__name__}: {e}"
+            self.connected = False
+            self._stop.wait(2.0)
+
+    def _ws_loop(self):
+        ws = WSClient(self.host, self.port)
+        try:
+            self.connected, self.error = True, ""
+            for p in WATCH:
+                ws.send(msg("get_property", p))
+            ws.send(msg("set_property", "iq_stream_enable", "true"))
+            while not self._stop.is_set():
+                try:
+                    op, data = ws.recv()
+                except socket.timeout:
+                    continue
+                if op == 1:
+                    try:
+                        j = json.loads(data.decode("utf-8", "replace"))
+                    except ValueError:
+                        continue
+                    if j.get("property"):
+                        self._prop(j["property"], j.get("value"))
+                elif op == 2 and len(data) > 2:
+                    typ = struct.unpack("<H", data[:2])[0]
+                    if typ == IQ_PRIMARY:
+                        self.frames += 1
+                        self._feed(iq_from_bytes(data[2:]))
+            try:
+                ws.send(msg("set_property", "iq_stream_enable", "false"))
+            except Exception:
+                pass
+        finally:
+            ws.close()
+
+    def _demo_loop(self):
+        """Simulated receiver: white noise + a birdie, level raised by demo_hot_db while «on source»."""
+        rng = np.random.default_rng()
+        self.props.update({"device_sample_rate": self.params.sample_rate, "device_center_frequency": 144_000_000,
+                           "lna_state": 4, "overload": "false", "selected_device_name": "DEMO"})
+        self.connected, self.error = True, ""
+        chunk = 65536
+        t_next = time.monotonic()
+        while not self._stop.is_set():
+            fs = self.fs
+            drift = 0.02 * math.sin(time.monotonic() / 300)          # slow gain drift, as a real LNA
+            amp = math.sqrt(10 ** ((-40 + self.demo_hot_db + drift) / 10) / 2)
+            iq = (rng.standard_normal(chunk) + 1j * rng.standard_normal(chunk)) * amp
+            n = np.arange(chunk)
+            iq += 0.01 * np.exp(2j * np.pi * 150_000 / fs * n)       # a birdie at +150 kHz
+            self.frames += 1
+            self._feed(iq)
+            t_next += chunk / fs
+            self._stop.wait(max(0.0, t_next - time.monotonic()))
+
+
+_RADIO: Radiometer | None = None
+
+
+def radiometer(host: str, port: int, params: Params, demo: bool) -> Radiometer:
+    """The one running reader, restarted when host/port/demo change; parameters are applied live."""
+    global _RADIO
+    r = _RADIO
+    if r is not None and (r.host, r.port, r.demo) == (host, int(port), demo) and r.alive:
+        if r.params != params:
+            r.set_params(params)
+        return r
+    if r is not None:
+        r.stop()
+    _RADIO = Radiometer(host, port, params, demo)
+    return _RADIO
+
+
+def current() -> Radiometer | None:
+    return _RADIO
+
+
+def stop():
+    global _RADIO
+    if _RADIO is not None:
+        _RADIO.stop()
+    _RADIO = None
