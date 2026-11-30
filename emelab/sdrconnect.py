@@ -2,7 +2,7 @@
 # Copyright (C) 2026 Ivan De Cesaris, IZ0JNY
 """Noise radiometer on the 144 MHz IF from SDRconnect (SDRplay, RSP1A) through its WebSocket API (v1.0.3).
 
-SDRconnect sends JSON text frames ({"event_type", "property", "value"}) and binary frames that start with a 2-byte
+SDRconnect sends JSON text frames ({"event_type", "property", "value"}; API 1.0.4: `iq_stream_enable` is an event type) and binary frames that start with a 2-byte
 little-endian payload type: 2 = IQ of the primary device, signed 16-bit interleaved (IQIQ). EMELab only asks for the
 IQ stream (`iq_stream_enable`) and reads a few properties (sample rate, centre frequency, LNA state, overload); it
 never changes the gain. The WebSocket API has no IF gain reduction nor RF AGC property: AGC off and a fixed gain are
@@ -38,6 +38,8 @@ import numpy as np
 DEFAULT_PORT = 5454                      # SDRconnect WebSocket port: check it in SDRconnect's settings
 IQ_PRIMARY = 2
 METHODS = ("continuum", "median", "min")
+DISPLAY_S = 0.1                          # fast display: one spectrum / power point every 0.1 s (10 per second)
+DISPLAY_BINS = 1024
 WINDOWS = ("blackmanharris", "hann", "hamming", "flattop", "rect")    # FFT windows (Blackman-Harris 4 terms: −92 dB)
 
 
@@ -114,6 +116,10 @@ class Integrator:
         self.nacc = 0
         self.need = max(1, int(round(p.integ_s * self.fs / p.fft_n)))
         self.used_bins = int(self.mask.sum())
+        self.dacc = np.zeros(p.fft_n)        # fast display: spectrum and band power every DISPLAY_S
+        self.dn = 0
+        self.dneed = max(1, int(round(DISPLAY_S * self.fs / p.fft_n)))
+        self.frames: list[dict] = []          # display frames completed by the last push()
 
     def push(self, iq: np.ndarray) -> list[dict]:
         """iq: complex samples (full scale 1.0). Returns the readings completed by these samples."""
@@ -126,6 +132,12 @@ class Integrator:
             spec = np.abs(np.fft.fftshift(np.fft.fft(blk, axis=1), axes=1)) ** 2 / (self.wpow * n)
             self.buf = self.buf[k * n:]
             for row in spec:
+                self.dacc += row
+                self.dn += 1
+                if self.dn >= self.dneed:
+                    self.frames.append(self._frame(self.dacc / self.dn))
+                    self.dacc[:] = 0
+                    self.dn = 0
                 self.acc += row
                 self.nacc += 1
                 if self.nacc >= self.need:
@@ -133,6 +145,18 @@ class Integrator:
                     self.acc[:] = 0
                     self.nacc = 0
         return out
+
+    def _frame(self, spec: np.ndarray) -> dict:
+        """Fast display frame: band power (mean of the band bins, spur filter applied) and the spectrum in dBFS,
+        reduced to at most DISPLAY_BINS points by averaging neighbouring bins."""
+        v = spec[self.mask]
+        if self.p.spur_filter and v.size > 8:
+            v = v[v <= float(np.median(v)) * 10 ** (self.p.spur_db / 10)]
+        p = float(np.mean(v)) * v.size if v.size else 0.0
+        k = max(1, self.p.fft_n // DISPLAY_BINS)
+        sp = spec[: (self.p.fft_n // k) * k].reshape(-1, k).mean(axis=1)
+        return {"p": 10 * math.log10(p) if p > 0 else None,
+                "spec": (10 * np.log10(np.maximum(sp, 1e-20))).astype(np.float32)}
 
     def _reading(self, spec: np.ndarray) -> dict:
         v = spec[self.mask]
@@ -341,10 +365,17 @@ class Radiometer:
         with self._lock:
             if self._integ is None or self._integ.fs != self.fs:
                 self._integ = Integrator(self.params, self.fs)
+            now = datetime.now(timezone.utc)
             for r in self._integ.push(iq):
                 if r["db"] is not None:
-                    self.readings.append((datetime.now(timezone.utc), r["db"]))
+                    self.readings.append((now, r["db"]))
                     self.last = r
+            frames, self._integ.frames = self._integ.frames, []
+        if frames:
+            last = self.readings[-1][1] if self.readings else None
+            for f in frames:
+                f.update(t=now.timestamp(), r=last)
+            live().publish(self, frames)
 
     def _prop(self, p: str, v):
         if p == "lna_state" and "lna_state" in self.props and self.props["lna_state"] != v:
@@ -368,7 +399,8 @@ class Radiometer:
             self.connected, self.error = True, ""
             for p in WATCH:
                 ws.send(msg("get_property", p))
-            ws.send(msg("set_property", "iq_stream_enable", "true"))
+            ws.send(msg("iq_stream_enable", "", "true"))          # API 1.0.4: an event_type
+            ws.send(msg("set_property", "iq_stream_enable", "true"))  # as written in API 1.0.3
             while not self._stop.is_set():
                 try:
                     op, data = ws.recv()
@@ -387,7 +419,7 @@ class Radiometer:
                         self.frames += 1
                         self._feed(iq_from_bytes(data[2:]))
             try:
-                ws.send(msg("set_property", "iq_stream_enable", "false"))
+                ws.send(msg("iq_stream_enable", "", "false"))
             except Exception:
                 pass
         finally:
@@ -413,6 +445,85 @@ class Radiometer:
             t_next += chunk / fs
             self._stop.wait(max(0.0, t_next - time.monotonic()))
 
+
+# ---------------------------------------------------------------- fast display: Server-Sent Events on 127.0.0.1
+class LiveServer:
+    """Pushes the display frames (power, spectrum) to the page about 10 times per second: the chart is drawn in the
+    browser (canvas), not by Streamlit, so it does not wait for a rerun. Only on 127.0.0.1."""
+
+    def __init__(self, port: int = 0):
+        import http.server
+        srv = self
+
+        class H(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def do_GET(self):
+                if not self.path.startswith("/stream"):
+                    self.send_error(404)
+                    return
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream")
+                self.send_header("Cache-Control", "no-cache")
+                self.send_header("Access-Control-Allow-Origin", "*")
+                self.end_headers()
+                seq = srv.seq
+                try:
+                    while True:
+                        with srv.cond:
+                            srv.cond.wait_for(lambda: srv.seq != seq, timeout=5.0)
+                            new = [m for n, m in srv.msgs if n > seq] if srv.seq != seq else []
+                            seq = srv.seq
+                        out = "".join(f"data: {m}\n\n" for m in new) or ": ping\n\n"
+                        self.wfile.write(out.encode())
+                        self.wfile.flush()
+                except Exception:
+                    return
+
+        self.cond = threading.Condition()
+        self.msgs: deque = deque(maxlen=50)
+        self.seq = 0
+        self.httpd = http.server.ThreadingHTTPServer(("127.0.0.1", port), H)
+        self.httpd.daemon_threads = True
+        self.port = self.httpd.server_address[1]
+        threading.Thread(target=self.httpd.serve_forever, daemon=True, name="noise-live").start()
+
+    def publish(self, rad: "Radiometer", frames: list[dict]):
+        p, fs = rad.params, rad.fs
+        try:
+            fc = float(rad.props.get("device_center_frequency") or 0)
+        except (TypeError, ValueError):
+            fc = 0.0
+        ov = str(rad.props.get("overload", "")).lower() == "true"
+        for f in frames:
+            sp = f["spec"]
+            m = json.dumps({"t": round(f["t"], 3), "p": None if f["p"] is None else round(f["p"], 4),
+                            "r": None if f["r"] is None else round(f["r"], 4), "fc": fc, "fs": fs,
+                            "bw": p.bw_hz, "off": p.offset_hz, "ov": ov, "demo": rad.demo,
+                            "spec": [round(float(x), 1) for x in sp]}, separators=(",", ":"))
+            with self.cond:
+                self.seq += 1
+                self.msgs.append((self.seq, m))
+                self.cond.notify_all()
+
+
+_LIVE: LiveServer | None = None
+_LIVE_LOCK = threading.Lock()
+
+
+def live() -> LiveServer:
+    global _LIVE
+    with _LIVE_LOCK:
+        if _LIVE is None:
+            try:
+                _LIVE = LiveServer(LIVE_PORT)
+            except OSError:
+                _LIVE = LiveServer(0)          # port busy: any free one (the page asks for the port it is given)
+        return _LIVE
+
+
+LIVE_PORT = 8771
 
 _RADIO: Radiometer | None = None
 
@@ -440,3 +551,85 @@ def stop():
     if _RADIO is not None:
         _RADIO.stop()
     _RADIO = None
+
+
+# ---------------------------------------------------------------- is SDRconnect installed? is there a newer one?
+SDRCONNECT_PAGE = "https://www.sdrplay.com/sdrconnect/"
+SDRCONNECT_DOWNLOAD = "https://sdrplay.com/download/sdrconnect-windows-x64/"
+_VER_RE = r"current version is\s*v?(\d+(?:\.\d+){1,3})"
+
+
+def _ver_tuple(v: str | None) -> tuple:
+    import re
+    return tuple(int(x) for x in re.findall(r"\d+", v or "")[:4])
+
+
+def installed() -> dict | None:
+    """SDRconnect from the Windows «installed programs» list (registry, read only): {version, folder, exe}, or None.
+    Also looks in the usual Program Files folder when the registry has no entry."""
+    found = None
+    try:
+        import winreg
+    except ImportError:                            # not Windows
+        winreg = None
+    if winreg is not None:
+        roots = [(winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall"),
+                 (winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall"),
+                 (winreg.HKEY_CURRENT_USER, r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall")]
+        for hive, path in roots:
+            try:
+                k = winreg.OpenKey(hive, path)
+            except OSError:
+                continue
+            for i in range(winreg.QueryInfoKey(k)[0]):
+                try:
+                    sk = winreg.OpenKey(k, winreg.EnumKey(k, i))
+                    name = str(winreg.QueryValueEx(sk, "DisplayName")[0])
+                except OSError:
+                    continue
+                if "sdrconnect" not in name.lower().replace(" ", ""):
+                    continue
+                def val(n):
+                    try:
+                        return str(winreg.QueryValueEx(sk, n)[0])
+                    except OSError:
+                        return ""
+                found = {"name": name, "version": val("DisplayVersion"), "folder": val("InstallLocation")}
+                break
+            if found:
+                break
+    for base in (os.environ.get("ProgramFiles", r"C:\Program Files"), os.environ.get("ProgramFiles(x86)", "")):
+        if not base:
+            continue
+        for sub in ("SDRplay\\SDRconnect", "SDRconnect"):
+            exe = os.path.join(base, sub, "SDRconnect.exe")
+            if os.path.isfile(exe):
+                found = dict(found or {"name": "SDRconnect", "version": ""}, exe=exe,
+                             folder=(found or {}).get("folder") or os.path.dirname(exe))
+                return found
+    return found
+
+
+_LATEST: dict = {}
+
+
+def latest_version(text: str | None = None, max_age_s: float = 12 * 3600) -> str | None:
+    """Current SDRconnect version from sdrplay.com («The current version is 1.0.11»), checked at most twice a day."""
+    import re
+    if text is None:
+        if _LATEST and time.time() - _LATEST["t"] < max_age_s:
+            return _LATEST["v"]
+        try:
+            from .weather import _get
+            text = _get(SDRCONNECT_PAGE, 8).decode("utf-8", "replace")
+        except Exception:
+            _LATEST.update(t=time.time(), v=None)
+            return None
+    m = re.search(_VER_RE, re.sub(r"<[^>]+>", " ", text), re.I)
+    v = m.group(1) if m else None
+    _LATEST.update(t=time.time(), v=v)
+    return v
+
+
+def newer_available(inst: str | None, latest: str | None) -> bool:
+    return bool(inst and latest and _ver_tuple(latest) > _ver_tuple(inst))

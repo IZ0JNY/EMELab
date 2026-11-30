@@ -114,7 +114,7 @@ def _fake_server(got):
                 op, data = _recv_client_frame(conn)
                 j = json.loads(data)
                 got.append(j)
-                if j["property"] == "iq_stream_enable" and j["value"] == "true":
+                if j["event_type"] == "iq_stream_enable" and j["value"] == "true":
                     break
             conn.sendall(_frame(1, json.dumps({"event_type": "property_changed", "property": "device_sample_rate",
                                                "value": "2000000"}).encode()))
@@ -147,7 +147,7 @@ def test_websocket_reader_against_fake_sdrconnect():
             if r.readings:
                 break
             time.sleep(0.1)
-        assert any(j["property"] == "iq_stream_enable" for j in got)
+        assert any(j["event_type"] == "iq_stream_enable" for j in got)
         assert r.props.get("lna_state") == "3"
         assert r.readings, r.error
         bins = sc.Integrator(r.params, 2e6).used_bins
@@ -173,3 +173,27 @@ def test_unsteady_window():
     p = sc.Params()
     assert ui_noise.unsteady({"n": 10, "sd": 1.5}, p)
     assert not ui_noise.unsteady({"n": 10, "sd": 0.005}, p)
+
+
+def test_if_to_rf_with_the_transverter_of_the_setup_in_use():
+    from emelab import icom
+    trvs = icom.DEFAULT_TRANSVERTERS
+    assert ui_noise.transverter_for(24.048, trvs)["name"] == "24GHz"
+    assert ui_noise.transverter_for(47.088, trvs)["name"] == "47GHz"
+    assert ui_noise.transverter_for(76.032, trvs) is None
+    p = sc.Params(bw_hz=1e6, offset_hz=100e3)
+    r = ui_noise.rf_info(144_000_000, p, ui_noise.transverter_for(10.368, trvs))
+    assert r["lo_hz"] == 10_224_000_000 and r["rf_hz"] == pytest.approx(10_368_100_000)
+    assert r["rf_lo_hz"] == pytest.approx(10_367_600_000) and r["in_if_band"]
+    r = ui_noise.rf_info(144_000_000, sc.Params(), ui_noise.transverter_for(24.048, trvs))
+    assert r["rf_hz"] == pytest.approx(24_048_000_000)
+    assert not ui_noise.rf_info(150_000_000, sc.Params(), ui_noise.transverter_for(47.088, trvs))["in_if_band"]
+    assert ui_noise.rf_info(None, sc.Params(), trvs[0]) is None
+
+
+def test_sdrconnect_version_check():
+    page = "<p>The current version is <b>1.0.11</b> and the minimum version of the nRSP-ST firmware is 1.0.23</p>"
+    assert sc.latest_version(page) == "1.0.11"
+    assert sc.newer_available("1.0.6", "1.0.11") and not sc.newer_available("1.0.11", "1.0.11")
+    assert not sc.newer_available(None, "1.0.11") and not sc.newer_available("1.0.11", None)
+    assert sc.installed() is None or isinstance(sc.installed(), dict)

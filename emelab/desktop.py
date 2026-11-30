@@ -46,6 +46,8 @@ def python_exe() -> str:
 APPS = {
     "emelab": dict(main="emelab_main.py", title="EMELab — Laboratorio di misure e pianificazione EME",
                    app_id="IZ0JNY.EMELab", ico="emelab.ico", name="EMELab", emoji="🌕"),
+    "noise": dict(main="emelab_noise.py", title="EMELab — Sun/Moon Noise (RSP1A)",
+                  app_id="IZ0JNY.EMELab.Noise", ico="emelab.ico", name="EMELab Sun-Moon Noise", emoji="☀️"),
 }
 APP = APPS["emelab"]
 APP_ID = APP["app_id"]
@@ -152,7 +154,8 @@ def start_server(port: int, address: str = "127.0.0.1", mode: str = "window") ->
            "--server.port", str(port), "--server.address", address, "--server.headless", "true",
            "--browser.gatherUsageStats", "false", "--server.fileWatcherType", "none",
            "--global.developmentMode", "false", "--server.maxUploadSize", "200", "--theme.base", "light"]
-    log = open(config_dir() / "server.log", "w", encoding="utf-8")
+    log = open(config_dir() / ("server.log" if APP is APPS["emelab"] else f"server-{APP['main'][:-3]}.log"), "w",
+               encoding="utf-8")
     return subprocess.Popen(cmd, cwd=str(ROOT), env=env, stdout=log, stderr=subprocess.STDOUT, creationflags=NO_WINDOW)
 
 
@@ -224,7 +227,7 @@ def main(argv=None) -> int:
     ap.add_argument("--port", type=int, default=0)
     ap.add_argument("--address", default="127.0.0.1")
     ap.add_argument("--selftest", action="store_true")
-    ap.add_argument("--app", choices=list(APPS), default="emelab", help="emelab")
+    ap.add_argument("--app", choices=list(APPS), default="emelab", help="emelab | noise (only ☀️ Sun/Moon Noise)")
     a = ap.parse_args(argv)
     if a.selftest:
         return selftest()

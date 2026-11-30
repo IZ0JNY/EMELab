@@ -47,7 +47,7 @@ New-Item -ItemType Directory -Force "$build\app" | Out-Null
 Copy-Item -Recurse "$root\emelab" "$build\app\emelab"
 Copy-Item -Recurse "$root\.streamlit" "$build\app\.streamlit"
 Copy-Item -Recurse "$root\docs" "$build\app\docs"
-Copy-Item "$root\emelab_main.py", "$root\README.md", "$root\LICENSE" "$build\app\"
+Copy-Item "$root\emelab_main.py", "$root\emelab_noise.py", "$root\README.md", "$root\LICENSE" "$build\app\"
 Copy-Item "$root\LICENSE" "$build\LICENSE.txt"
 Copy-Item "$root\windows\emelab.ico" "$build\"
 Get-ChildItem -Recurse -Directory -Filter "__pycache__" "$build\app" | Remove-Item -Recurse -Force
@@ -66,6 +66,8 @@ if (Test-Path $q65) {
 # EMELab icon comes from the shortcuts (and from the window, set at run time).
 Set-Content -Encoding ascii "$build\EMELab.bat" "@start `"`" `"%~dp0python\pythonw.exe`" -m emelab.desktop %*`r`n"
 Set-Content -Encoding ascii "$build\EMELab (browser).bat" "@start `"`" `"%~dp0python\pythonw.exe`" -m emelab.desktop --browser`r`n"
+Set-Content -Encoding ascii "$build\EMELab Sun-Moon Noise.bat" "@start `"`" `"%~dp0python\pythonw.exe`" -m emelab.desktop --app noise`r`n"
+Set-Content -Encoding ascii "$build\EMELab Sun-Moon Noise (browser).bat" "@start `"`" `"%~dp0python\pythonw.exe`" -m emelab.desktop --app noise --browser`r`n"
 Set-Content -Encoding utf8 "$build\LEGGIMI.txt" @"
 EMELab $Version - Laboratorio di misure e pianificazione EME (10-134 GHz)
 Avvio: doppio clic su EMELab.bat (finestra propria) oppure "EMELab (browser).bat".

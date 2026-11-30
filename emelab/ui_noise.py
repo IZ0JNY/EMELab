@@ -13,7 +13,6 @@ import html
 import math
 from datetime import datetime, timezone
 
-import plotly.graph_objects as go
 import streamlit as _st
 
 from emelab import active, i18n, sdrconnect as sc
@@ -29,7 +28,6 @@ METHOD_TXT = {"continuum": "Continuum (integrale della potenza)", "median": "Med
 WINDOW_TXT = {"blackmanharris": "Blackman-Harris", "hann": "Hann", "hamming": "Hamming", "flattop": "Flat-top",
               "rect": "Rettangolare"}
 FFT_N = [1024, 2048, 4096, 8192, 16384, 32768]
-GRAPH_MIN = [2, 5, 15, 30, 60]
 
 
 def _frag(run_every):
@@ -43,7 +41,6 @@ def load_cfg() -> dict:
     d.setdefault("host", "127.0.0.1")
     d.setdefault("port", sc.DEFAULT_PORT)
     d.setdefault("win_s", 10)
-    d.setdefault("graph_min", 5)
     d["params"] = sc.Params.from_dict(d.get("params")).to_dict()
     return d
 
@@ -77,14 +74,48 @@ def tab(D):
     st.markdown("### ☀️🌙 " + i18n.tr("Rumore di Sole e Luna dall'IF a 144 MHz"))
     st.caption("RSP1A in SDRconnect sull'uscita IF del transverter (con splitter e protezione TX). AGC spento e "
                "guadagno fisso si impostano in SDRconnect: EMELab legge solo i campioni IQ e non muove mai la parabola.")
+    _install_box()
     _connection(cfg)
     _params(cfg)
     rad = sc.radiometer(cfg["host"], int(cfg["port"]), sc.Params.from_dict(cfg["params"]), cfg["source"] == "demo")
     _live(D, cfg)
-    _ = rad
+    _fast_chart(D, rad)
+    _live_measure(D, cfg)
+
+
+def _fast_chart(D, rad):
+    """Power, spectrum and waterfall drawn in the browser, ~10 updates per second (not by Streamlit reruns)."""
+    import streamlit.components.v1 as components
+    from emelab import noise_live
+    r = _rf_now(D, rad) or {}
+    lbl = " · ".join(x for x in (r.get("name"), r.get("model")) if x)
+    components.html(noise_live.html(sc.live().port, r.get("lo_hz", 0), lbl), height=510)
 
 
 # ---------------------------------------------------------------- connection and parameters
+def _install_box():
+    """Is SDRconnect installed on this PC, which version, and is there a newer one on sdrplay.com?"""
+    if "nz_inst" not in S:
+        S["nz_inst"] = sc.installed()
+        S["nz_latest"] = sc.latest_version()
+    inst, latest = S["nz_inst"], S["nz_latest"]
+    if not inst:
+        st.warning(i18n.tr("SDRconnect non risulta installato su questo PC.") + " " +
+                   i18n.tr("Scaricalo da sdrplay.com (contiene anche i driver dell'RSP1A), installalo e riapri questa scheda.") +
+                   (f" {i18n.tr('Versione attuale')}: {latest}." if latest else ""))
+        st.link_button("⬇️ " + i18n.tr("Scarica SDRconnect"), sc.SDRCONNECT_DOWNLOAD)
+        return
+    ver = inst.get("version") or "?"
+    if sc.newer_available(inst.get("version"), latest):
+        c = st.columns([4, 1])
+        c[0].info(f"🆕 SDRconnect {latest} " + i18n.tr("disponibile") + f" ({i18n.tr('installato')}: {ver}).")
+        c[1].link_button("⬇️ " + i18n.tr("Scarica SDRconnect"), sc.SDRCONNECT_DOWNLOAD)
+    else:
+        st.caption(f"✅ SDRconnect {ver} " + i18n.tr("installato") +
+                   (f" · {i18n.tr('ultima versione')} {latest}" if latest else "") +
+                   (f" · {inst['folder']}" if inst.get("folder") else ""))
+
+
 def _connection(cfg):
     rad = sc.current()
     with st.expander(i18n.tr("🔌 Collegamento"), expanded=not (rad and rad.connected)):
@@ -144,6 +175,56 @@ def _params(cfg):
             save_cfg(cfg)
 
 
+# ---------------------------------------------------------------- IF → RF with the transverter of the setup in use
+def transverter_for(f_ghz: float | None, trvs: list[dict]) -> dict | None:
+    """The transverter (Radio tab list) of the band of the setup in use: the one whose RF is nearest, within 10 %."""
+    if not f_ghz:
+        return None
+    on = [t for t in trvs if t.get("on", True) and t.get("rf_mhz")]
+    if not on:
+        return None
+    t = min(on, key=lambda t: abs(float(t["rf_mhz"]) - f_ghz * 1000))
+    return t if abs(float(t["rf_mhz"]) - f_ghz * 1000) <= 0.1 * f_ghz * 1000 else None
+
+
+def rf_info(if_center_hz, p: sc.Params, trv: dict | None) -> dict | None:
+    """RF frequencies of the measurement band: IF centre + offset ± bw/2, plus the transverter LO (RF − IF)."""
+    if not trv or not if_center_hz:
+        return None
+    from emelab import icom
+    lo = icom.lo_hz(trv)
+    if_c = float(if_center_hz) + p.offset_hz
+    if_lo, if_hi = float(trv["if_mhz"]) * 1e6, (float(trv["if_mhz"]) + icom.IF_SPAN_MHZ) * 1e6
+    return {"name": trv.get("name"), "model": trv.get("model", ""), "lo_hz": lo, "if_hz": if_c, "rf_hz": if_c + lo,
+            "rf_lo_hz": if_c + lo - p.bw_hz / 2, "rf_hi_hz": if_c + lo + p.bw_hz / 2,
+            "in_if_band": if_lo - p.bw_hz / 2 <= if_c <= if_hi + p.bw_hz / 2}
+
+
+def _rf_now(D, rad) -> dict | None:
+    from emelab import icom
+    try:
+        setup = active.setup(D)
+        trvs = openems_local.load_settings().get("radio_trvs") or icom.DEFAULT_TRANSVERTERS
+        return rf_info(rad.props.get("device_center_frequency"), rad.params,
+                       transverter_for(float(setup["band_ghz"]) if setup else None, trvs))
+    except Exception:
+        return None
+
+
+def _rf_box(D, rad) -> str:
+    r = _rf_now(D, rad)
+    if not r:
+        return ""
+    from emelab import stations
+    band = stations.band_label(stations.band_of(r["rf_hz"] / 1e6)) if stations.band_of(r["rf_hz"] / 1e6) else (r["name"] or "")
+    warn = "" if r["in_if_band"] else (f" <b style='color:{BAD}'>" + html.escape(
+        i18n.tr("IF fuori dalla banda del transverter")) + "</b>")
+    return (f"<div style='font-size:1.6rem;font-weight:700;margin:2px 0 6px'>📡 {r['rf_hz'] / 1e6:,.3f} MHz "
+            f"<span style='font-size:0.95rem;font-weight:500;opacity:.8'>{html.escape(band)} · "
+            f"{r['rf_lo_hz'] / 1e6:,.3f} – {r['rf_hi_hz'] / 1e6:,.3f} MHz · IF {r['if_hz'] / 1e6:,.3f} MHz + LO "
+            f"{r['lo_hz'] / 1e6:,.3f} MHz · {html.escape(r['model'])}</span>{warn}</div>").replace(",", ".")
+
+
 # ---------------------------------------------------------------- live
 def _status(rad) -> str:
     if rad is None:
@@ -184,32 +265,22 @@ def _live(D, cfg):
     rad = sc.current()
     if rad is None:
         return
-    st.markdown(_status(rad), unsafe_allow_html=True)
-    c = st.columns([1, 1, 1, 1.2])
-    ser = rad.series(cfg["graph_min"] * 60)
-    last = ser[-1][1] if ser else None
+    st.markdown(_status(rad) + _rf_box(D, rad), unsafe_allow_html=True)
+    c = st.columns(2)
     w = rad.window(cfg["win_s"])
-    c[0].metric("Livello adesso", f"{last:.3f} dBFS" if last is not None else "—")
-    c[1].metric(f"Media ultimi {cfg['win_s']} s", f"{w['db']:.3f} dBFS" if w else "—",
+    c[0].metric(f"Media ultimi {cfg['win_s']} s", f"{w['db']:.3f} dBFS" if w else "—",
                 help=f"σ {w['sd']:.4f} dB · n {w['n']}" if w else None)
     p = rad.params
-    c[2].metric("σ misurato / teorico", f"{w['sd']:.4f} / {sc.sigma_db(p.bw_hz, p.integ_s):.4f} dB" if w else "—",
+    c[1].metric("σ misurato / teorico", f"{w['sd']:.4f} / {sc.sigma_db(p.bw_hz, p.integ_s):.4f} dB" if w else "—",
                 help="Se il misurato è molto più grande del teorico, il guadagno deriva o c'è QRM nella banda.")
-    gm = c[3].select_slider("Grafico (minuti)", GRAPH_MIN, value=cfg["graph_min"], key="nz_gmin")
-    if gm != cfg["graph_min"]:
-        cfg["graph_min"] = gm
-        save_cfg(cfg)
-    if ser:
-        fig = go.Figure(go.Scatter(x=[t.replace(tzinfo=None) for t, _ in ser], y=[v for _, v in ser], mode="lines",
-                                   line=dict(color="#4c78a8")))
-        for key, col in (("nz_cold", "#4c78a8"), ("nz_hot", "#f58518")):
-            r = S.get(key)
-            if r:
-                fig.add_hline(y=r["db"], line_dash="dot", line_color=col)
-        fig.update_layout(height=260, margin=dict(l=10, r=10, t=10, b=10), xaxis_title="UTC", yaxis_title="dBFS",
-                          showlegend=False)
-        st.plotly_chart(fig, width="stretch", key="nz_fig")
-    _measure(D, cfg, rad, w)
+
+
+@_frag(1)
+def _live_measure(D, cfg):
+    rad = sc.current()
+    if rad is None:
+        return
+    _measure(D, cfg, rad, rad.window(cfg["win_s"]))
 
 
 # ---------------------------------------------------------------- Y
