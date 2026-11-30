@@ -123,7 +123,7 @@ def box(D, nf1: float, g1: float, nf2: float, l_pre: float, t_ant: float, tphys:
     else:
         rows = [d for d in parts.devices(D, band or 10.368, "LNA") if d.get("cryo_k")]
         if not rows:
-            st.info("Nessun LNA criogenico in catalogo per questa banda: aggiungilo nella libreria con NF e temperatura.")
+            st.info("Nessun LNA criogenico in catalogo per questa banda: aggiungilo in 📚 I miei componenti con NF e temperatura.")
             return
         c = st.columns([2, 1, 1])
         i = c[0].selectbox("LNA criogenico", range(len(rows)), key="lc_dev",

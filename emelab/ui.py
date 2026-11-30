@@ -2478,7 +2478,7 @@ def _mouser_box(D):
             st.dataframe(pd.DataFrame(_st.session_state["ms_res"]), hide_index=True, width="stretch",
                          column_config={"datasheet": st.column_config.LinkColumn("Datasheet"),
                                         "mouser": st.column_config.LinkColumn("Mouser")})
-            st.caption("Apri il datasheet, leggi i valori alla tua frequenza e aggiungi il componente alla libreria.")
+            st.caption("Apri il datasheet, leggi i valori alla tua frequenza e aggiungi il componente in 📚 I miei componenti.")
 
 
 # ------------------------------------------------------------------ charts and fits
@@ -3325,7 +3325,7 @@ def _catalog_box(D, kinds, key):
         def source(r):
             if r["origin"] == "catalog":
                 return i18n.tr(r.get("source"))
-            who = i18n.tr("corretto da te") if r["origin"] == "edited" else i18n.tr("la tua libreria")
+            who = i18n.tr("corretto da te") if r["origin"] == "edited" else i18n.tr("📚 I miei componenti")
             return f"{who}: {r.get('source') or ''}".rstrip(": ")
         tab = pd.DataFrame([{"Sigla": r["part"], "Produttore": i18n.tr(r["maker"]), "Da GHz": _num_cell(r.get("f_lo")),
                              "A GHz": _num_cell(r.get("f_hi")), "Guadagno (dB)": _num_cell(r.get("gain_db")),
@@ -3431,9 +3431,9 @@ def _device_editor(D, key, kind, sel):
         ss[f"{key}_pick"] = (sel["part"], sel["maker"])
         ss[f"{key}_flash"] = [("info", i18n.tr("Ripristinati i valori del catalogo EMELab") + f": {sel['part']}")]
         st.rerun()
-    if sel and sel["origin"] == "mine" and b[1].button("🗑️ Elimina dalla tua libreria", key=f"{stamp}_del"):
+    if sel and sel["origin"] == "mine" and b[1].button("🗑️ Elimina da 📚 I miei componenti", key=f"{stamp}_del"):
         parts.delete(D, sel["id"])
-        ss[f"{key}_flash"] = [("info", i18n.tr("Eliminato dalla tua libreria") + f": {sel['part']}")]
+        ss[f"{key}_flash"] = [("info", i18n.tr("Eliminato da 📚 I miei componenti") + f": {sel['part']}")]
         st.rerun()
 
 
@@ -3875,9 +3875,9 @@ def _cooling_catalog(key, lib):
             openems_local.save_settings(cool_lib=cp.revert(lib, sel))
             ss[f"{key}_cflash"] = [("info", i18n.tr("Ripristinati i valori del catalogo EMELab") + f": {sel['part']}")]
             st.rerun()
-        if sel and sel["origin"] == "mine" and b[1].button("🗑️ Elimina dalla tua libreria", key=f"{stamp}_del"):
+        if sel and sel["origin"] == "mine" and b[1].button("🗑️ Elimina da 📚 I miei componenti", key=f"{stamp}_del"):
             openems_local.save_settings(cool_lib=cp.revert(lib, sel))
-            ss[f"{key}_cflash"] = [("info", i18n.tr("Eliminato dalla tua libreria") + f": {sel['part']}")]
+            ss[f"{key}_cflash"] = [("info", i18n.tr("Eliminato da 📚 I miei componenti") + f": {sel['part']}")]
             st.rerun()
         if sel:
             links = catalog.search_links(sel["part"], sel["maker"] if sel["maker"] != "—" else "")

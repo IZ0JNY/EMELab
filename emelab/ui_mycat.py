@@ -169,7 +169,7 @@ def _library(D, rows):
         parts.delete(D, r["id"])
         if r.get("pdf_path") and not any(x.get("pdf_path") == r["pdf_path"] for x in parts.all_parts(D)):
             pp.remove(r["pdf_path"])
-        ss["mc_flash"] = [("info", i18n.tr("Eliminato dalla tua libreria") + f": {r['part']}")]
+        ss["mc_flash"] = [("info", i18n.tr("Eliminato da 📚 I miei componenti") + f": {r['part']}")]
         _st.rerun()
     if r.get("pdf_path"):
         st.caption(i18n.tr("PDF su questo PC") + f": `{r['pdf_path']}`")
@@ -347,7 +347,7 @@ def market_pick(D, band: float):
 
 def market_use(D, p: dict, band: float):
     """A power chip clicked in the market survey: its values, what the simulation still needs (and the datasheet PDF to
-    read it from), then one click puts it in My Device Catalogue and selects it in ⚡ RF Power."""
+    read it from), then one click puts it in Device Library and selects it in ⚡ RF Power."""
     from emelab import stations as stn
     ss = _st.session_state
     key = "mku_" + "".join(ch if ch.isalnum() else "_" for ch in f"{p['part']}_{p['maker']}")

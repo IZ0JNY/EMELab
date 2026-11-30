@@ -3,7 +3,7 @@
 """Backup and restore of all EMELab data in one dated .zip archive (Ivan, 28/11/2026).
 
 What goes in: everything of the user in EMELab's settings folder (%APPDATA%\\EMELab): the SQLite database (station,
-setups, measurements, QSO, EME stations…), settings.json (presets, tabs, horizon, nanoHam…), My Device Catalogue
+setups, measurements, QSO, EME stations…), settings.json (presets, tabs, horizon, nanoHam…), Device Library
 and its datasheet PDFs, the user literature, the market survey, the rotor log, the nanoHam logs, the Q65 Lab files.
 What stays out: caches that come back by themselves (the WebView profile, the Copernicus terrain tiles, server.log),
 the SQLite -wal/-shm side files and the safety backups themselves.
