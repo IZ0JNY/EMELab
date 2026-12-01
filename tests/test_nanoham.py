@@ -180,7 +180,7 @@ def test_live_choice_defaults_and_band_board():
     chans = {c.n: c.live for c in nh.nanoham_channels()}
     assert [n for n, v in chans.items() if v] == [1, 5, 6, 7]
     # settings saved before «Nel Live»: the default choice; an explicit choice is kept
-    b = nh.Board.from_dict({"name": "24GHz", "channels": [{"n": 1, "name": "V Helix"}, {"n": 2, "name": "V M", "live": True},
+    b = nh.board_from_dict({"name": "24GHz", "channels": [{"n": 1, "name": "V Helix"}, {"n": 2, "name": "V M", "live": True},
                                                           {"n": 5, "name": "T", "live": False}]})
     assert [c.live for c in b.channels] == [True, True, False]
     boards = nh.default_boards()
@@ -202,3 +202,182 @@ def test_live_items_and_strip():
     assert "nanoHam 10GHz" in h and "72.0 °C" in h and "class='bad'" in h
     assert ui_live.nanoham_strip(b, "NO PORTA", items) == ""
     assert ui_live.nanoham_strip(None, "", []) == ""
+
+
+# ---------------------------------------------------------------- nanoHam Console 0.6.5 inside the tab
+def test_console_files_copied_unchanged():
+    """link.py, analysis.py and __init__.py come from nanoHam Console through tools/sync_nanoham_console.py."""
+    from pathlib import Path
+    from emelab import nanoham as nh
+    d = Path(nh.__file__).parent / "nanoham_pc"
+    assert sorted(p.name for p in d.glob("*.py")) == ["__init__.py", "analysis.py", "link.py"]
+    src = (d / "SOURCE.txt").read_text(encoding="utf-8")
+    assert "sync_nanoham_console.py" in src and "commit:" in src
+    assert nh.Board is nh._pc.Board and nh.reader is nh._pc.reader       # a wrapper, not a copy
+    assert nh.CONSOLE_VERSION
+
+
+def test_sync_script_finds_the_package_anywhere(tmp_path):
+    import importlib.util
+    from pathlib import Path
+    spec = importlib.util.spec_from_file_location("sync_nh", Path(__file__).parent.parent / "tools" / "sync_nanoham_console.py")
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    pkg = tmp_path / "nanoHam" / "pc-console" / "nanoham_pc"       # folders renamed in the nanoHam repo
+    pkg.mkdir(parents=True)
+    for f in m.FILES:
+        (pkg / f).write_text(f"# {f}\n", encoding="utf-8")
+    out = m.sync(tmp_path / "nanoHam", tmp_path / "dest")
+    assert [p.read_text(encoding="utf-8") for p in out] == [f"# {f}\n" for f in m.FILES]
+    assert "pc-console/nanoham_pc" in (tmp_path / "dest" / "SOURCE.txt").read_text(encoding="utf-8")
+
+
+def test_live_choice_saved_with_the_board(tmp_path, monkeypatch):
+    monkeypatch.setenv("EMELAB_CONFIG", str(tmp_path))
+    from emelab import nanoham as nh, ui_nanoham
+    d = ui_nanoham.load_cfg()
+    b = d["boards"][1]
+    for c in b.channels:
+        c.live = c.n in (2, 9)
+    b.mode, b.wifi_ssid, b.wifi_name = "BOTH", "casa", "nanoham-24g"
+    b.outputs[0].name = "Ventola"
+    ui_nanoham.save_cfg(d)
+    e = ui_nanoham.load_cfg()["boards"][1]
+    assert [c.n for c in e.channels if nh.is_live(c)] == [2, 9]
+    assert (e.mode, e.wifi_ssid, e.wifi_name, e.outputs[0].name, e.baud) == ("BOTH", "casa", "nanoham-24g", "Ventola", 115200)
+    nh.SERVICE.configure([], start=False)
+
+
+def test_auto_port_for_the_setup_in_use():
+    from emelab import nanoham as nh
+    boards = nh.default_boards()
+    ports = [("COM3", "Arduino", 0x2341), ("COM7", "USB Serial Port", 0x0403)]
+    assert nh.auto_port(boards, "24G", ports) and boards[1].port == "COM7"
+    assert not nh.auto_port(boards, "10G", ports)              # the cable is already the 24GHz board's
+    assert boards[0].port == ""
+
+
+def test_link_labels():
+    from emelab import nanoham as nh
+    b = nh.new_board("10GHz")
+    assert nh.link_label(b, None) == "LINK OPTICAL"
+    assert nh.link_label(b, {"mode": "BOTH", "state": "OK"}) == "LINK OPTICAL + Wi-Fi"
+    b.source = "wifi"
+    assert nh.link_label(b, None) == "LINK Wi-Fi"
+
+
+class _FakeRd:
+    def __init__(self, state="LINK", w=None):
+        self.state, self.w, self.sent = state, w, []
+
+    def status(self, now=None):
+        return self.state
+
+    def wifi(self):
+        return self.w
+
+    def send(self, data):
+        self.sent.append(data)
+        return True
+
+
+def test_guard_fiber_silent_goes_to_wifi_and_back(monkeypatch):
+    from emelab import nanoham as nh
+    b = nh.new_board("10GHz")
+    b.port, b.mode, b.wifi_ssid, b.host = "COM7", "BOTH", "casa", "nanoham.local"
+    fiber, wifi = _FakeRd("NO DATA"), _FakeRd("LINK", {"mode": "WIFI", "state": "OK", "ssid": "casa"})
+    monkeypatch.setattr(nh, "link_state", lambda bd, rd, now=None: rd.state if rd else "NO PORTA")
+    rd_of = lambda bd: wifi if bd.wifi else fiber
+    g = nh.Guard()
+    g.step(b, 100.0, rd_of)
+    g.step(b, 105.0, rd_of)
+    assert not g.on_wifi                                         # silent for 5 s: still on the fiber
+    g.step(b, 107.0, rd_of)
+    assert g.on_wifi                                             # silent for more than 6 s: the Wi-Fi
+    g.step(b, 108.0, rd_of)
+    assert wifi.sent == [b"WIFIMODE,BOTH\n"]                    # the board was on «Wi-Fi only»
+    wifi.w = {"mode": "BOTH", "state": "OK", "ssid": "casa"}
+    g.step(b, 112.0, rd_of)
+    assert g.on_wifi
+    g.step(b, 113.5, rd_of)
+    assert not g.on_wifi                                         # 5 s after WIFIMODE: try the fiber again
+
+
+def test_guard_fiber_sets_wifimode_as_chosen(monkeypatch):
+    from emelab import nanoham as nh
+    b = nh.new_board("24GHz")
+    b.port, b.mode = "COM7", "FIBER"
+    fiber = _FakeRd("LINK", {"mode": "BOTH", "state": "OK", "ssid": "casa"})
+    monkeypatch.setattr(nh, "link_state", lambda bd, rd, now=None: rd.state if rd else "NO PORTA")
+    g = nh.Guard()
+    g.step(b, 100.0, lambda bd: fiber)
+    g.step(b, 101.0, lambda bd: fiber)                           # at most one every 10 s
+    assert fiber.sent == [b"WIFIMODE,FIBER\n"] and not g.on_wifi
+
+
+def test_alarms_quiet_at_start(monkeypatch):
+    from emelab import nanoham as nh
+    b = nh.new_board("47GHz")
+    b.port = "COM9"
+    monkeypatch.setattr(nh, "link_state", lambda bd, rd, now=None: "LINK")
+    rd = object()
+    assert not nh.armed(b, rd, 1000.0)
+    assert not nh.armed(b, rd, 1003.0)
+    assert nh.armed(b, rd, 1005.5)
+
+
+def test_demo_outputs_wifi_scan_and_label():
+    from emelab import nanoham as nh
+    r = nh.Reader(nh.DEMO_PORT)
+    try:
+        time.sleep(0.3)
+        assert r.set_output(1, True)
+        time.sleep(0.4)
+        assert r.raw(21) == 1.0
+        nets = r.scan_wifi(timeout_s=3)
+        assert nets and nets[0]["rssi"] >= nets[-1]["rssi"]
+        assert r.set_label("Ampli 10G")
+        assert r.board_id()["label"] == "Ampli 10G"
+    finally:
+        r.stop()
+
+
+def test_graph_types_and_bins():
+    from emelab import nanoham as nh, ui_nanoham
+    assert nh.bins_of([(0.0, 1.0), (0.5, 3.0), (9.9, 5.0)], 0.0, 10.0, 10) == [2.0] + [None] * 8 + [5.0]
+    b = nh.new_board("10GHz")
+    r = _rd()
+    r.stop()
+    now = time.time()
+    for k in range(20):
+        r.feed(f"CH1,{7 + k / 100:.3f}", now - 20 + k)
+    for kind in nh.GRAPH_TYPES:
+        fig = ui_nanoham.figure(b, {"title": "kV", "series": [1], "height": 260, "type": kind}, 1, now, rd=r)
+        tr = fig.data[0]
+        assert (tr.type == "bar") == (kind == "bars")
+        if kind == "step":
+            assert tr.line.shape == "hv"
+        if kind == "area":
+            assert tr.fill == "tozeroy"
+    assert nh.clean_graphs([{"title": "x", "series": ["1", 2, 2], "type": "pie"}]) == \
+        [{"title": "x", "series": [1, 2], "height": 260, "type": "line"}]
+
+
+def test_analysis_of_a_log(tmp_path):
+    from emelab import nanoham as nh, ui_nanoham
+    r = _rd()
+    r.stop()
+    b = nh.new_board("10GHz")
+    log = nh.CsvLog(tmp_path)
+    t0 = time.time() - 120
+    p = None
+    for k in range(100):
+        r.feed(f"CH1,{7.0 + 0.001 * k:.3f}", t0 + k)
+        r.feed(f"CH7,{1 if 30 <= k < 50 else 0}", t0 + k)
+        p = log.write(b, r, 1.0, t0 + k) or p
+    data = nh.analysis.load_csv([str(p)])
+    res = nh.analysis.analyze(data)
+    rows = ui_nanoham.channel_rows(res)
+    helix = next(x for x in rows if x["Misura"] == "V Helix")
+    assert 7.0 <= helix["Media"] <= 7.1
+    assert "TRANSMISSION" in nh.analysis.summary(res, "en") and "TRASMISSIONE" in nh.analysis.summary(res, "it")

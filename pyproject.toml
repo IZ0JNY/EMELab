@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "emelab"
-version = "0.1.30"
+version = "0.1.31"
 description = "EMELab — EME measurements, planning, log and station design from 10 to 134 GHz (companion of FeedLab)"
 readme = "README.md"
 license = {text = "GPL-3.0-or-later"}
@@ -17,4 +17,4 @@ dependencies = ["numpy>=1.24", "scipy>=1.10", "matplotlib>=3.7", "plotly>=5.18",
 test = ["pytest"]
 
 [tool.setuptools]
-packages = ["emelab"]
+packages = ["emelab", "emelab.nanoham_pc"]

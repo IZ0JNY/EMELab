@@ -1,0 +1,8 @@
+Copied unchanged from nanoHam Console by tools/sync_nanoham_console.py: do not edit these files here,
+change them in the nanoHam repo and run the script again.
+
+repo:   https://github.com/IZ0JNY/nanoHam.git
+folder: pc-app/nanoham_pc
+branch: claude/project-thread-8rbymv
+commit: 080ae0a8b178497498155e735c4827651d02ce2f
+files:  __init__.py, link.py, analysis.py
