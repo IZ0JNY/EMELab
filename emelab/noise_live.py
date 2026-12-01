@@ -29,7 +29,7 @@ const T = CFG.txt;
 const host = document.getElementById('nz');
 host.innerHTML = `<div class="hd"><b>${T.power}</b><span class="big" id="pv">—</span><span class="st" id="st">${T.wait}</span>
  <span style="flex:1"></span>${[30,120,600].map(s=>`<button class="btn" data-s="${s}">${s<120?s+' s':(s/60)+' min'}</button>`).join('')}</div>
- <canvas id="cp" height="170"></canvas><div class="hd"><b style="white-space:nowrap">${T.spec}</b><span class="big" id="rfc" style="white-space:nowrap"></span><span style="white-space:nowrap;align-self:center"><span class="st">${T.width}</span> <button class="bwb" data-d="down" title="${T.narrow}">−</button> <b id="bwv" style="font-size:20px;font-variant-numeric:tabular-nums;display:inline-block;min-width:76px;text-align:center"></b> <button class="bwb" data-d="up" title="${T.widen}">+</button></span><div class="lg" style="display:flex;gap:18px;font-size:12px;color:#444;margin-left:auto;align-self:center;white-space:nowrap"><span><i style="display:inline-block;width:14px;height:10px;background:rgba(245,133,24,.35);border-left:2px solid #c05a00;margin-right:5px"></i>${T.tband}</span><span><i style="display:inline-block;width:14px;height:10px;background:rgba(120,120,120,.35);margin-right:5px"></i>${T.tdc} <span class="lgi">ⓘ<span class="tipbox">${T.dcnote}</span></span></span><span><i style="display:inline-block;width:14px;height:10px;background:rgba(224,49,49,.4);margin-right:5px"></i>${T.tnotch}</span><span><i style="display:inline-block;width:14px;height:10px;background:rgba(47,158,68,.25);border:1px dashed #2f9e44;margin-right:5px"></i>${T.tprop}</span></div></div>
+ <canvas id="cp" height="170"></canvas><div class="hd"><b style="white-space:nowrap">${T.spec}</b><span class="big" id="rfc" style="white-space:nowrap"></span><span style="white-space:nowrap;align-self:center"><span class="st">${T.width}</span> <button class="bwb" data-d="down" title="${T.narrow}">−</button> <b id="bwv" style="font-size:20px;font-variant-numeric:tabular-nums;display:inline-block;min-width:76px;text-align:center"></b> <button class="bwb" data-d="up" title="${T.widen}">+</button></span><div class="lg" style="display:flex;gap:18px;font-size:12px;color:#444;margin-left:auto;align-self:center;white-space:nowrap"><span><i style="display:inline-block;width:14px;height:10px;background:rgba(245,133,24,.35);border-left:2px solid #c05a00;margin-right:5px"></i>${T.tband}</span><span><i style="display:inline-block;width:14px;height:10px;background:rgba(120,120,120,.35);margin-right:5px"></i>${T.tdc} <span class="lgi">ⓘ<span class="tipbox">${T.dcnote}</span></span></span><span><i style="display:inline-block;width:14px;height:10px;background:rgba(224,49,49,.4);margin-right:5px"></i>${T.tnotch}</span></div></div>
  <canvas id="cs" height="130"></canvas><canvas id="cw" height="130"></canvas><div class="st" id="rf" style="margin:4px 0 0 58px;font-size:12px;color:#555"></div><div id="cur" style="position:fixed;display:none;pointer-events:none;z-index:5;white-space:nowrap;font-size:12px;background:rgba(255,255,255,.92);border:1px solid #aaa;border-radius:4px;padding:1px 6px;color:#222"></div>`;
 let span = 120; const btns = host.querySelectorAll('.btn');
 function setSpan(s){span=s;btns.forEach(b=>b.classList.toggle('on',+b.dataset.s===s));}
@@ -119,9 +119,6 @@ function drawSpec(){ if(!last) return; const d=last, n=d.spec.length, va=d.va??0
   const vline=(f,col)=>{ const x=X(f); if(x<L.l||x>w-L.r) return; g.strokeStyle=col; g.lineWidth=1.5*dpr; g.beginPath(); g.moveTo(x,L.t); g.lineTo(x,h-L.b); g.stroke(); };
   // the measurement band, its centre and the grips are drawn on the waterfall (Ivan, 1/12)
   band(F(-d.dc),F(d.dc),'rgba(120,120,120,.25)');
-  if(d.prop){ const pa=F(d.prop[0]-d.prop[1]/2), pb=F(d.prop[0]+d.prop[1]/2); band(pa,pb,'rgba(47,158,68,.18)');
-    g.save(); g.setLineDash([5*dpr,4*dpr]); g.strokeStyle='#2f9e44'; g.lineWidth=1.5*dpr;
-    [pa,pb].forEach(f=>{ const x=X(f); if(x>=L.l&&x<=w-L.r){ g.beginPath(); g.moveTo(x,L.t); g.lineTo(x,h-L.b); g.stroke(); } }); g.restore(); }
   (d.notch||[]).forEach(([c0,w0])=>band(F(c0-w0/2),F(c0+w0/2),'rgba(224,49,49,.30)'));
   if(sel&&!sel.edge){ band(Math.min(sel.a,sel.b),Math.max(sel.a,sel.b),'rgba(76,120,168,.25)'); }
   g.strokeStyle='#4c78a8';g.lineWidth=1*dpr;g.beginPath(); let first=true;
@@ -136,9 +133,12 @@ function wfBand(d){ const c=cw, g=c.getContext('2d'), w=c.width, h=c.height, dpr
   let a=F(d.off-d.bw/2), b=F(d.off+d.bw/2); if(sel&&sel.edge){ a=Math.min(sel.a,sel.b); b=Math.max(sel.a,sel.b); }
   const xa=X(a), xb=X(b), xc=X((a+b)/2), in_=x=>x>=Lp&&x<=w-Rp;
   g.save(); g.beginPath(); g.rect(Lp,0,w-Lp-Rp,h); g.clip();
-  g.fillStyle='rgba(255,170,60,.13)'; g.fillRect(Math.max(Lp,xa),0,Math.min(w-Rp,xb)-Math.max(Lp,xa),h);
-  g.strokeStyle='#f58518'; g.lineWidth=2*dpr; [xa,xb].forEach(x=>{ if(in_(x)){ g.beginPath(); g.moveTo(x,0); g.lineTo(x,h); g.stroke(); } });
-  g.setLineDash([6*dpr,4*dpr]); g.lineWidth=1.5*dpr; if(in_(xc)){ g.beginPath(); g.moveTo(xc,0); g.lineTo(xc,h); g.stroke(); } g.setLineDash([]);
+  const bx=Math.max(Lp,xa), bwid=Math.min(w-Rp,xb)-bx;          // whole window shaded orange, signals still visible (Ivan, 1/12)
+  g.globalCompositeOperation='color'; g.fillStyle='#ff8c00'; g.fillRect(bx,0,bwid,h);
+  g.globalCompositeOperation='screen'; g.fillStyle='rgba(255,150,60,.55)'; g.fillRect(bx,0,bwid,h);   // lighter orange (Ivan, 1/12)
+  g.globalCompositeOperation='source-over';
+  g.strokeStyle='#f58518'; g.lineWidth=1.5*dpr; [xa,xb].forEach(x=>{ if(in_(x)){ g.beginPath(); g.moveTo(x,0); g.lineTo(x,h); g.stroke(); } });
+  g.strokeStyle='rgba(192,90,0,.9)'; g.lineWidth=1.5*dpr; if(in_(xc)){ g.beginPath(); g.moveTo(xc,0); g.lineTo(xc,h); g.stroke(); }
   g.fillStyle='#f58518'; g.strokeStyle='#fff'; g.lineWidth=1*dpr;
   [xa,xb].forEach(x=>{ if(in_(x)){ g.fillRect(x-3*dpr,h/2-13*dpr,6*dpr,26*dpr); g.strokeRect(x-3*dpr,h/2-13*dpr,6*dpr,26*dpr); } });   // grips
   if(sel&&!sel.edge){ const pa=X(Math.min(sel.a,sel.b)), pb=X(Math.max(sel.a,sel.b)); g.fillStyle='rgba(255,255,255,.25)'; g.fillRect(pa,0,pb-pa,h); }

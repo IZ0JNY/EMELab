@@ -215,65 +215,6 @@ def _others(cfg):
                   help=i18n.tr("Chiude solo i programmi Python di EMELab collegati a SDRconnect; SDRconnect e gli altri programmi non vengono toccati."))
 
 
-def _clean_band_cb():
-    """Looks for the cleanest band of the chosen width inside the IF and shows it (green) for Ivan to apply or not."""
-    rad = sc.current()
-    sp = rad.avg_spectrum() if rad else None
-    if sp is None:
-        S["nz_pmsg"] = i18n.tr("Nessuno spettro ancora")
-        return
-    p = rad.params
-    a = rad.allowed() or (None, None)
-    prop = sc.propose_band(10 * np.log10(np.maximum(sp, 1e-20)), rad.fs, p.bw_hz, p.dc_hz, near_hz=p.offset_hz,
-                           lo_hz=a[0], hi_hz=a[1], spur_db=p.spur_db)
-    if prop is None:
-        S["nz_pmsg"] = i18n.tr("Nessuna zona utilizzabile nell'IF ricevuta")
-        return
-    S.pop("nz_pmsg", None)
-    S["nz_prop"] = prop
-    sc.live().proposal = (prop["off"], prop["bw"]) if prop else None
-
-
-def _prop_apply_cb():
-    prop = S.pop("nz_prop", None)
-    sc.live().proposal = None
-    if prop:
-        sc.apply_from_page({"off": prop["off"], "bw": prop["bw"]})
-
-
-def _prop_drop_cb():
-    S.pop("nz_prop", None)
-    sc.live().proposal = None
-
-
-def _proposal_box(D, rad):
-    prop = S.get("nz_prop")
-    if not prop:
-        return
-    r = _rf_now(D, rad) or {}
-    try:
-        fc = float(rad.props.get("device_center_frequency") or 0)
-    except (TypeError, ValueError):
-        fc = 0.0
-    lo = r.get("lo_hz", 0)
-    f0, f1 = (fc + prop["off"] - prop["bw"] / 2 + lo) / 1e6, (fc + prop["off"] + prop["bw"] / 2 + lo) / 1e6
-    ok = prop["spurs"] == 0 and prop["ripple_db"] <= 0.5
-    txt = (f"{'✅' if ok else '⚠️'} {i18n.tr('Proposta (in verde sullo spettro)')}: **{f0:.4f} – {f1:.4f} MHz** "
-           f"({prop['bw'] / 1e3:.0f} kHz) · {i18n.tr('spurie')} {prop['spurs']} · "
-           f"{i18n.tr('ondulazione')} {prop['ripple_db']:.2f} dB · {i18n.tr('pendenza')} {prop['tilt_db']:+.2f} dB")
-    if prop.get("narrowed"):
-        txt += " · " + i18n.tr("più stretta della banda attuale: con quella larghezza il centro dell'RSP1A cadrebbe dentro")
-    if prop.get("spur_narrowed"):
-        txt += " · " + i18n.tr("più stretta della banda attuale") + f" ({prop['from_bw'] / 1e3:.0f} kHz): " + \
-            i18n.tr("con quella larghezza ogni zona dell'IF prende delle spurie, questa è la più larga senza")
-    if not ok:
-        txt += " · " + i18n.tr("è la zona migliore che c'è: se non basta, stringi la banda")
-    c = st.columns([5, 1, 1], vertical_alignment="center")
-    c[0].markdown(txt)
-    c[1].button("✅ " + i18n.tr("Applica"), key="nz_prop_ok", on_click=_prop_apply_cb, width="stretch")
-    c[2].button("✖ " + i18n.tr("Scarta"), key="nz_prop_no", on_click=_prop_drop_cb, width="stretch")
-
-
 def _params(D, cfg):
     if S.get("nz_pver") != sc.PARAMS_VER:           # band or notch changed on the spectrum: widgets follow
         for k in ("nz_bw", "nz_off", "nz_rfc", "nz_notch"):
@@ -437,15 +378,10 @@ def _live(D, cfg):
     rad = sc.current()
     if rad is None:
         return
-    c = st.columns([2.2, 1, 1], vertical_alignment="center")
+    c = st.columns([3.2, 1], vertical_alignment="center")     # the band is chosen by hand (Ivan, 1/12: no proposal)
     c[0].markdown(_status(rad), unsafe_allow_html=True)
-    c[1].button("🎯 " + i18n.tr("Proponi banda pulita"), key="nz_clean", on_click=_clean_band_cb, width="stretch",
-                help=i18n.tr("Cerca nello spettro attuale la zona più piatta e senza spurie, vicina a quella scelta."))
-    c[2].button("🧹 " + i18n.tr("Togli i notch"), key="nz_clear_notch", width="stretch",
+    c[1].button("🧹 " + i18n.tr("Togli i notch"), key="nz_clear_notch", width="stretch",
                 on_click=lambda: sc.apply_from_page({"clear_notches": "1"}), disabled=not rad.params.notches)
-    if S.get("nz_pmsg"):
-        st.warning(S["nz_pmsg"])
-    _proposal_box(D, rad)
     st.markdown(_rf_box(D, rad), unsafe_allow_html=True)
     if not rad.demo and rad.connected and rad.frames == 0 and rad.iq_asks:
         with st.expander(i18n.tr("Diagnostica SDRconnect (mandala a Claude)"), expanded=True):
