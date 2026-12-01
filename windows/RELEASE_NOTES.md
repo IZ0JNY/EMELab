@@ -1,3 +1,13 @@
+## EMELab 0.1.32 BETA TEST per Windows / for Windows
+
+**Installazione / Installation:** `EMELab-Setup-0.1.32.exe` (senza diritti di amministratore / no admin rights) oppure / or `EMELab-0.1.32-portable.zip` → `EMELab.bat`. Controllo del file scaricato / check the download: `SHA256SUMS.txt`.
+
+### 🇮🇹 Novità
+- **nanoHam, «Nascondi le NanoHam non collegate»:** acceso di default in 🔴 Misure e 📈 Grafici. Si vedono solo le schede con i dati in arrivo; le altre (spente, senza porta, senza dati) non mostrano più la griglia vuota e restano in una riga «Nascoste: …».
+
+### 🇬🇧 What's new
+- **nanoHam, «Hide the NanoHams that are not connected»:** on by default in 🔴 Measurements and 📈 Charts. Only the boards with data arriving are shown; the others (off, without port, without data) no longer show an empty grid and stay on one «Hidden: …» line.
+
 ## EMELab 0.1.31 BETA TEST per Windows / for Windows
 
 **Installazione / Installation:** `EMELab-Setup-0.1.31.exe` (senza diritti di amministratore / no admin rights) oppure / or `EMELab-0.1.31-portable.zip` → `EMELab.bat`. Controllo del file scaricato / check the download: `SHA256SUMS.txt`.

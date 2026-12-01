@@ -126,6 +126,15 @@ def test_tab_renders_with_demo_board(tmp_path, monkeypatch):
     at.run()
     assert not at.exception, [e.value for e in at.exception]
     md = " ".join(m.value for m in at.markdown)
+    cap = " ".join(c.value for c in at.caption)
+    # default: the boards without link are hidden, listed on one line
+    assert "Nascoste" in cap and "24GHz (NO PORTA)" in cap and "47GHz (SPENTA)" in cap
+    assert "24GHz" not in md and "47GHz" not in md
+    settings.save_settings(nanoham={**settings.load_settings()["nanoham"], "hide_off": False})
+    at = AppTest.from_function(_tab_app, default_timeout=60)
+    at.run()
+    assert not at.exception, [e.value for e in at.exception]
+    md = " ".join(m.value for m in at.markdown)
     assert "10GHz" in md and "24GHz" in md and "47GHz" in md
     assert "NO PORTA" in md and "SPENTA" in md
     link.stop_reader("DEMO")
@@ -381,3 +390,15 @@ def test_analysis_of_a_log(tmp_path):
     helix = next(x for x in rows if x["Misura"] == "V Helix")
     assert 7.0 <= helix["Media"] <= 7.1
     assert "TRANSMISSION" in nh.analysis.summary(res, "en") and "TRASMISSIONE" in nh.analysis.summary(res, "it")
+
+
+def test_split_shown_hides_boards_without_link():
+    from types import SimpleNamespace as N
+    from emelab.ui_nanoham import split_shown
+    bs = [N(name="10GHz"), N(name="24GHz"), N(name="47GHz")]
+    st = ["LINK", "NO DATA", "NO PORTA"]
+    shown, hidden = split_shown(bs, st, True)
+    assert [b.name for b in shown] == ["10GHz"]
+    assert hidden == [("24GHz", "NO DATA"), ("47GHz", "NO PORTA")]
+    shown, hidden = split_shown(bs, st, False)
+    assert len(shown) == 3 and hidden == []
