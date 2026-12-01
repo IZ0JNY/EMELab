@@ -66,6 +66,7 @@ class Params:
     spur_filter: bool = True
     spur_db: float = 3.0
     notches: list = field(default_factory=list)   # [(offset_hz, width_hz), …] left out
+    target_db: float = 0.1               # precision wanted on Y: steadiness and uncertainty are judged against it
 
     @classmethod
     def from_dict(cls, d: dict | None) -> "Params":
@@ -78,6 +79,7 @@ class Params:
         p.integ_s = float(min(max(p.integ_s, 0.1), 60.0))
         p.smooth_n = int(min(max(p.smooth_n, 1), 120))
         p.notches = [(float(a), float(b)) for a, b in (p.notches or []) if b and float(b) > 0]
+        p.target_db = float(min(max(p.target_db, 0.01), 2.0))
         return p
 
     def to_dict(self) -> dict:
@@ -194,6 +196,46 @@ def iq_from_bytes(b: bytes) -> np.ndarray:
     return a[0::2] + 1j * a[1::2]
 
 
+def stats(r: list[tuple[datetime, float]]) -> dict | None:
+    """Mean (averaged in linear power), spread, standard error, and drift = mean of the second half − mean of the
+    first half (a dish still moving, a source drifting out of the beam, a gain change)."""
+    if not r:
+        return None
+    v = np.array([x[1] for x in r], float)
+    m = 10 * math.log10(float(np.mean(10 ** (v / 10))))
+    sd = float(np.std(v, ddof=1)) if v.size > 1 else 0.0
+    h = v.size // 2
+    drift = float(np.mean(v[h:]) - np.mean(v[:h])) if v.size >= 4 else 0.0
+    return {"db": round(m, 4), "sd": round(sd, 4), "n": int(v.size), "sem": round(sd / math.sqrt(v.size), 4),
+            "drift": round(drift, 4), "from": r[0][0], "to": r[-1][0]}
+
+
+def clean_band(spec_db: np.ndarray, fs: float, bw_hz: float, dc_hz: float, near_hz: float = 0.0) -> float | None:
+    """Centre offset (Hz) of the cleanest band of width bw_hz in the spectrum (fft-shifted bins, dBFS): the fewest
+    and weakest spurs above the local median, flat, away from DC and from the filter edges; ties go to the band
+    nearest `near_hz`."""
+    n = spec_db.size
+    f = (np.arange(n) - n // 2 + 0.5) * fs / n
+    w = max(4, int(round(bw_hz / fs * n)))
+    usable = np.abs(f) <= fs * 0.40
+    best, best_off = None, None
+    for i in range(0, n - w, max(1, w // 16)):
+        seg_f = f[i:i + w]
+        if not usable[i] or not usable[i + w - 1]:
+            continue
+        seg = spec_db[i:i + w][np.abs(seg_f) > dc_hz]
+        if seg.size < 4:
+            continue
+        med = float(np.median(seg))
+        excess = np.clip(seg - med - 1.0, 0, None)
+        tilt = abs(float(np.polyfit(np.arange(seg.size), seg, 1)[0])) * seg.size
+        off = float(seg_f.mean())
+        score = float(excess.sum()) + 0.5 * tilt + 1e-3 * abs(off - near_hz) / max(bw_hz, 1)
+        if best is None or score < best:
+            best, best_off = score, off
+    return best_off
+
+
 # ---------------------------------------------------------------- minimal WebSocket client (RFC 6455)
 class WSClient:
     def __init__(self, host: str, port: int, timeout: float = 3.0, path: str = "/"):
@@ -307,6 +349,7 @@ class Radiometer:
         self._stop = threading.Event()
         self._lock = threading.Lock()
         self._integ = None
+        self._spec = None                # spectrum (dBFS) averaged over the last ~2 s, for «propose a clean band»
         self._t = threading.Thread(target=self._run, daemon=True, name="sdrconnect")
         self._t.start()
 
@@ -336,6 +379,15 @@ class Radiometer:
             sm = [(c[i + 1] - c[max(0, i + 1 - n)]) / (i + 1 - max(0, i + 1 - n)) for i in range(len(v))]
             r = [(r[i][0], float(sm[i])) for i in range(len(r))]
         return r
+
+    def between(self, t0: datetime, t1: datetime | None = None) -> dict | None:
+        """Statistics of the raw readings from t0 (to t1, default now): see stats()."""
+        with self._lock:
+            r = [x for x in self.readings if x[0] >= t0 and (t1 is None or x[0] <= t1)]
+        return stats(r)
+
+    def avg_spectrum(self) -> np.ndarray | None:
+        return None if self._spec is None else self._spec.copy()
 
     def window(self, seconds: float) -> dict | None:
         """Mean, spread and number of raw readings in the last `seconds` (for cold sky / source)."""
@@ -372,6 +424,9 @@ class Radiometer:
                     self.last = r
             frames, self._integ.frames = self._integ.frames, []
         if frames:
+            for f in frames:
+                lin = 10 ** (f["spec"] / 10)
+                self._spec = lin if self._spec is None or self._spec.shape != lin.shape else 0.95 * self._spec + 0.05 * lin
             last = self.readings[-1][1] if self.readings else None
             for f in frames:
                 f.update(t=now.timestamp(), r=last)
@@ -460,6 +515,16 @@ class LiveServer:
                 pass
 
             def do_GET(self):
+                if self.path.startswith("/set"):
+                    from urllib.parse import parse_qs, urlparse
+                    q = {k: v[0] for k, v in parse_qs(urlparse(self.path).query).items()}
+                    ok = apply_from_page(q)
+                    self.send_response(200 if ok else 400)
+                    self.send_header("Access-Control-Allow-Origin", "*")
+                    self.send_header("Content-Type", "text/plain")
+                    self.end_headers()
+                    self.wfile.write(b"ok" if ok else b"no")
+                    return
                 if not self.path.startswith("/stream"):
                     self.send_error(404)
                     return
@@ -500,12 +565,49 @@ class LiveServer:
             sp = f["spec"]
             m = json.dumps({"t": round(f["t"], 3), "p": None if f["p"] is None else round(f["p"], 4),
                             "r": None if f["r"] is None else round(f["r"], 4), "fc": fc, "fs": fs,
-                            "bw": p.bw_hz, "off": p.offset_hz, "ov": ov, "demo": rad.demo,
+                            "bw": p.bw_hz, "off": p.offset_hz, "ov": ov, "demo": rad.demo, "dc": p.dc_hz,
+                            "notch": p.notches,
                             "spec": [round(float(x), 1) for x in sp]}, separators=(",", ":"))
             with self.cond:
                 self.seq += 1
                 self.msgs.append((self.seq, m))
                 self.cond.notify_all()
+
+
+PARAMS_VER = 0                           # bumped when the page (canvas) changes the parameters
+
+
+def apply_from_page(q: dict) -> bool:
+    """Measurement band chosen on the spectrum (drag) or a notch added on a spur (right click), from the canvas:
+    applied at once to the running reader and saved in EMELab's settings, like the boxes of «Parametri di misura»."""
+    global PARAMS_VER
+    rad = _RADIO
+    if rad is None:
+        return False
+    d = rad.params.to_dict()
+    try:
+        if "off" in q and "bw" in q:
+            d["offset_hz"], d["bw_hz"] = float(q["off"]), max(float(q["bw"]), 1000.0)
+        elif "notch" in q:
+            c, w = (float(x) for x in q["notch"].split(":"))
+            d["notches"] = list(d.get("notches") or []) + [(c, max(w, 100.0))]
+        elif "clear_notches" in q:
+            d["notches"] = []
+        else:
+            return False
+    except (ValueError, TypeError):
+        return False
+    p = Params.from_dict(d)
+    rad.set_params(p)
+    try:
+        from . import settings as _s
+        cfg = dict(_s.load_settings().get("noise") or {})
+        cfg["params"] = p.to_dict()
+        _s.save_settings(noise=cfg)
+    except Exception:
+        pass
+    PARAMS_VER += 1
+    return True
 
 
 _LIVE: LiveServer | None = None
@@ -598,16 +700,40 @@ def installed() -> dict | None:
                 break
             if found:
                 break
-    for base in (os.environ.get("ProgramFiles", r"C:\Program Files"), os.environ.get("ProgramFiles(x86)", "")):
+    for base in (os.environ.get("ProgramFiles", r"C:\Program Files"), os.environ.get("ProgramW6432", ""),
+                 os.environ.get("ProgramFiles(x86)", ""), os.path.join(os.environ.get("LOCALAPPDATA", ""), "Programs")):
         if not base:
             continue
-        for sub in ("SDRplay\\SDRconnect", "SDRconnect"):
-            exe = os.path.join(base, sub, "SDRconnect.exe")
-            if os.path.isfile(exe):
-                found = dict(found or {"name": "SDRconnect", "version": ""}, exe=exe,
-                             folder=(found or {}).get("folder") or os.path.dirname(exe))
-                return found
+        for sub in (os.path.join("SDRplay", "SDRconnect"), "SDRconnect"):
+            folder = os.path.join(base, sub)
+            if not os.path.isdir(folder):
+                continue
+            exes = sorted((f for f in os.listdir(folder) if f.lower().endswith(".exe") and "sdrconnect" in f.lower()),
+                          key=lambda f: ("headless" in f.lower(), len(f)))
+            exe = os.path.join(folder, exes[0]) if exes else ""
+            ver = (found or {}).get("version") or (file_version(exe) if exe else "")
+            return dict(found or {"name": "SDRconnect"}, version=ver, folder=folder, exe=exe)
     return found
+
+
+def file_version(path: str) -> str:
+    """Version written in a Windows .exe (file properties → Details), '' elsewhere or when missing."""
+    try:
+        import ctypes
+        from ctypes import wintypes
+        ver = ctypes.windll.version
+        n = ver.GetFileVersionInfoSizeW(path, None)
+        if not n:
+            return ""
+        buf = ctypes.create_string_buffer(n)
+        ver.GetFileVersionInfoW(path, 0, n, buf)
+        p, ln = ctypes.c_void_p(), wintypes.UINT()
+        ver.VerQueryValueW(buf, "\\", ctypes.byref(p), ctypes.byref(ln))
+        fi = ctypes.cast(p, ctypes.POINTER(wintypes.DWORD * 13)).contents
+        ms, ls = fi[2], fi[3]                      # dwFileVersionMS / LS
+        return f"{ms >> 16}.{ms & 0xFFFF}.{ls >> 16}" + (f".{ls & 0xFFFF}" if ls & 0xFFFF else "")
+    except Exception:
+        return ""
 
 
 _LATEST: dict = {}

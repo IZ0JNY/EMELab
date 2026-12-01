@@ -169,10 +169,42 @@ def test_demo_reader_gives_y():
         r.stop()
 
 
-def test_unsteady_window():
-    p = sc.Params()
-    assert ui_noise.unsteady({"n": 10, "sd": 1.5}, p)
-    assert not ui_noise.unsteady({"n": 10, "sd": 0.005}, p)
+def test_unsteady_judged_on_the_precision_wanted():
+    p = sc.Params(target_db=0.1)
+    assert ui_noise.unsteady({"n": 20, "sd": 0.05, "sem": 0.011, "drift": 0.01}, p) is None   # ±0.05 noise is fine
+    assert ui_noise.unsteady({"n": 20, "sd": 0.05, "sem": 0.011, "drift": 0.2}, p) == "deriva"
+    assert ui_noise.unsteady({"n": 20, "sd": 0.3, "sem": 0.07, "drift": 0.0}, p) == "incerta"
+    assert ui_noise.unsteady({"n": 2, "sd": 0.0, "sem": 0.0}, p) == "corta"
+
+
+def test_stats_and_clean_band():
+    from datetime import datetime, timedelta, timezone
+    t = datetime(2026, 12, 1, tzinfo=timezone.utc)
+    r = [(t + timedelta(seconds=i), -40.0 + (0.3 if i >= 10 else 0.0)) for i in range(20)]
+    w = sc.stats(r)
+    assert w["n"] == 20 and abs(w["drift"] - 0.3) < 1e-9
+    n = 1024
+    sp = np.full(n, -70.0) + np.random.default_rng(0).normal(0, 0.2, n)
+    for k in range(80, 600, 23):                     # spurs everywhere below bin 600
+        sp[k] += 8
+    off = sc.clean_band(sp, 2e6, 150e3, 5e3)
+    assert off is not None and off > (600 - n // 2) * 2e6 / n
+
+
+def test_page_sets_band_and_notches():
+    r = sc.Radiometer(params=sc.Params(integ_s=0.2), demo=True)
+    old = sc._RADIO
+    sc._RADIO = r
+    try:
+        v = sc.PARAMS_VER
+        assert sc.apply_from_page({"off": "150000", "bw": "200000"})
+        assert r.params.offset_hz == 150000 and r.params.bw_hz == 200000 and sc.PARAMS_VER == v + 1
+        assert sc.apply_from_page({"notch": "120000:3000"}) and r.params.notches == [(120000.0, 3000.0)]
+        assert sc.apply_from_page({"clear_notches": "1"}) and r.params.notches == []
+        assert not sc.apply_from_page({"x": "1"})
+    finally:
+        r.stop()
+        sc._RADIO = old
 
 
 def test_if_to_rf_with_the_transverter_of_the_setup_in_use():
@@ -197,3 +229,29 @@ def test_sdrconnect_version_check():
     assert sc.newer_available("1.0.6", "1.0.11") and not sc.newer_available("1.0.11", "1.0.11")
     assert not sc.newer_available(None, "1.0.11") and not sc.newer_available("1.0.11", None)
     assert sc.installed() is None or isinstance(sc.installed(), dict)
+
+
+def test_installed_finds_the_program_files_folder(tmp_path, monkeypatch):
+    d = tmp_path / "SDRplay" / "SDRconnect"
+    d.mkdir(parents=True)
+    (d / "SDRconnect_headless.exe").write_bytes(b"")
+    (d / "SDRconnect.exe").write_bytes(b"")
+    for k in ("ProgramW6432", "ProgramFiles(x86)", "LOCALAPPDATA"):
+        monkeypatch.delenv(k, raising=False)
+    monkeypatch.setenv("ProgramFiles", str(tmp_path))
+    r = sc.installed()
+    assert r and r["exe"].endswith("SDRconnect.exe") and r["folder"] == str(d)
+
+
+def test_last_y_goes_to_new_measurement(tmp_path, monkeypatch):
+    from datetime import datetime, timezone
+    monkeypatch.setenv("EMELAB_CONFIG", str(tmp_path))
+    t = datetime.now(timezone.utc)
+    cold = {"db": -40.0, "sd": 0.05, "n": 20, "to": t}
+    hot = {"db": -27.9, "sd": 0.05, "n": 20, "to": t}
+    rec = ui_noise.save_last("sun", {"y_db": 12.1, "y_err": 0.02}, cold, hot, 3)
+    assert ui_noise.load_last()["y_db"] == 12.1
+    ss = {}
+    ui_noise.fill_new(ss, rec)
+    assert ss["em_n_y"] == 12.1 and ss["em_n_kind"] == "sun" and ss["em_y_hot"]["db"] == -27.9
+    assert ss["em_n_setup"] == 3 and ss["em_noise_applied"] == rec["t"]

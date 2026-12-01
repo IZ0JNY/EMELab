@@ -57,24 +57,43 @@ function drawPower(){ const c=document.getElementById('cp'), g=c.getContext('2d'
     const age=(Date.now()-lastT)/1000; const s=document.getElementById('st');
     s.innerHTML = last.ov? `<span class="ov">${T.ov}</span>` : (age>2? T.stale : `${T.live} · ${(last.demo?'DEMO':'')}`); } }
 function rfOf(d,i,n){ return (d.fc - d.fs/2 + d.fs*(i+0.5)/n + CFG.lo)/1e6; }
-function drawSpec(){ if(!last) return; const d=last, n=d.spec.length; const c=document.getElementById('cs'), g=c.getContext('2d');
-  const [w,h,dpr]=fit(c); const L={l:58*dpr,r:8*dpr,t:6*dpr,b:18*dpr}; const s=d.spec.slice().sort((a,b)=>a-b);
-  const y0=s[Math.floor(n*0.02)]-1, y1=s[n-1]+1; const f0=rfOf(d,0,n), f1=rfOf(d,n-1,n);
-  axes(g,w,h,dpr,f0,f1,y0,y1,f=>f.toFixed(3),y=>y.toFixed(1),L);
-  const X=i=>L.l+(w-L.l-L.r)*i/(n-1), Y=y=>L.t+(h-L.t-L.b)*(y1-y)/(y1-y0);
-  const bl=(d.off-d.bw/2+d.fs/2)/d.fs*(n-1), bh=(d.off+d.bw/2+d.fs/2)/d.fs*(n-1);
-  g.fillStyle='rgba(245,133,24,.13)'; g.fillRect(X(Math.max(bl,0)),L.t,X(Math.min(bh,n-1))-X(Math.max(bl,0)),h-L.t-L.b);
-  g.strokeStyle='#4c78a8';g.lineWidth=1*dpr;g.beginPath(); d.spec.forEach((y,i)=>i?g.lineTo(X(i),Y(y)):g.moveTo(X(i),Y(y))); g.stroke();
-  document.getElementById('rf').textContent = `${T.band} ${(rfOf(d,bl,n)).toFixed(3)} – ${(rfOf(d,bh,n)).toFixed(3)} MHz RF · ${CFG.trv}`;
-  const med=s[Math.floor(n/2)]; drawWf(d,med-6,med+14); }
-let wfImg=null;
-function col(v){ v=Math.max(0,Math.min(1,v)); const r=Math.round(255*Math.min(1,Math.max(0,1.6*v-0.5))), gg=Math.round(255*Math.min(1,Math.max(0,1.8*v-0.3)*(v<0.85?1:1))),
+let v0=0, v1=1, sel=null, wfImg=null;           // zoom (fraction of the spectrum shown) and drag selection
+const cs=document.getElementById('cs'), cw=document.getElementById('cw');
+function binAt(ev,c){ const r=c.getBoundingClientRect(), L=58, R=8; const fr=Math.min(1,Math.max(0,(ev.clientX-r.left-L)/(r.width-L-R)));
+  return v0+(v1-v0)*fr; }                         // fraction 0..1 of the whole spectrum
+function zoom(ev){ ev.preventDefault(); const f=binAt(ev,ev.currentTarget), k=ev.deltaY<0?0.8:1.25;
+  let a=f-(f-v0)*k, b=f+(v1-f)*k; if(b-a>=1){a=0;b=1;} if(a<0){b-=a;a=0;} if(b>1){a-=b-1;b=1;} v0=Math.max(0,a); v1=Math.min(1,b); }
+[cs,cw].forEach(c=>{ c.addEventListener('wheel',zoom,{passive:false});
+  c.addEventListener('dblclick',()=>{v0=0;v1=1;});
+  c.addEventListener('mousedown',ev=>{ if(ev.button===0) sel={a:binAt(ev,c),b:binAt(ev,c)}; });
+  c.addEventListener('mousemove',ev=>{ if(sel) sel.b=binAt(ev,c); });
+  c.addEventListener('contextmenu',ev=>{ ev.preventDefault(); if(!last) return; const f=binAt(ev,c), d=last;
+    fetch(`http://127.0.0.1:${CFG.port}/set?notch=${Math.round((f-0.5)*d.fs)}:${Math.round(Math.max(3*d.fs/d.spec.length,(v1-v0)*d.fs/200))}`); }); });
+window.addEventListener('mouseup',()=>{ if(!sel||!last){sel=null;return;} const d=last, a=Math.min(sel.a,sel.b), b=Math.max(sel.a,sel.b); sel=null;
+  if((b-a)*d.fs<2000) return; fetch(`http://127.0.0.1:${CFG.port}/set?off=${Math.round(((a+b)/2-0.5)*d.fs)}&bw=${Math.round((b-a)*d.fs)}`); });
+function drawSpec(){ if(!last) return; const d=last, n=d.spec.length; const c=cs, g=c.getContext('2d');
+  const [w,h,dpr]=fit(c); const L={l:58*dpr,r:8*dpr,t:6*dpr,b:18*dpr};
+  const i0=Math.floor(v0*(n-1)), i1=Math.max(i0+2,Math.ceil(v1*(n-1))), vis=d.spec.slice(i0,i1+1), s=vis.slice().sort((a,b)=>a-b);
+  const y0=s[Math.floor(s.length*0.02)]-1, y1=s[s.length-1]+1;
+  axes(g,w,h,dpr,rfOf(d,i0,n),rfOf(d,i1,n),y0,y1,f=>f.toFixed(4),y=>y.toFixed(1),L);
+  const X=i=>L.l+(w-L.l-L.r)*(i-i0)/(i1-i0), Y=y=>L.t+(h-L.t-L.b)*(y1-y)/(y1-y0), B=hz=>(hz+d.fs/2)/d.fs*(n-1);
+  const band=(lo,hi,col)=>{ const xa=Math.max(L.l,X(lo)), xb=Math.min(w-L.r,X(hi)); if(xb>xa){ g.fillStyle=col; g.fillRect(xa,L.t,xb-xa,h-L.t-L.b);} };
+  band(B(d.off-d.bw/2),B(d.off+d.bw/2),'rgba(245,133,24,.15)');
+  band(B(-d.dc),B(d.dc),'rgba(120,120,120,.25)');
+  (d.notch||[]).forEach(([c0,w0])=>band(B(c0-w0/2),B(c0+w0/2),'rgba(224,49,49,.30)'));
+  if(sel){ band(Math.min(sel.a,sel.b)*(n-1),Math.max(sel.a,sel.b)*(n-1),'rgba(76,120,168,.25)'); }
+  g.strokeStyle='#4c78a8';g.lineWidth=1*dpr;g.beginPath(); for(let i=i0;i<=i1;i++){ i>i0?g.lineTo(X(i),Y(d.spec[i])):g.moveTo(X(i),Y(d.spec[i])); } g.stroke();
+  document.getElementById('rf').textContent = `${T.band} ${rfOf(d,B(d.off-d.bw/2),n).toFixed(4)} – ${rfOf(d,B(d.off+d.bw/2),n).toFixed(4)} MHz RF · ${CFG.trv} · ${T.help}`;
+  const med=s[Math.floor(s.length/2)]; drawWf(d,med-6,med+14,i0,i1); }
+function col(v){ v=Math.max(0,Math.min(1,v)); const r=Math.round(255*Math.min(1,Math.max(0,1.6*v-0.5))), gg=Math.round(255*Math.min(1,Math.max(0,1.8*v-0.3))),
   b=Math.round(255*Math.max(0,Math.min(1,v<0.4?0.35+1.6*v:1.6-1.6*v))); return [r,gg,b]; }
-function drawWf(d,y0,y1){ const c=document.getElementById('cw'), g=c.getContext('2d'); const [w,h]=fit(c);
-  if(!wfImg||wfImg.width!==w||wfImg.height!==h){ wfImg=g.createImageData(w,h); for(let i=3;i<wfImg.data.length;i+=4) wfImg.data[i]=255; }
-  const rows=wfRows.splice(0); const D=wfImg.data, stride=w*4;
-  for(const sp of rows){ D.copyWithin(stride,0,D.length-stride); const n=sp.length;
-    for(let x=0;x<w;x++){ const v=(sp[Math.floor(x*n/w)]-y0)/(y1-y0); const [r,gg,b]=col(v); D[x*4]=r;D[x*4+1]=gg;D[x*4+2]=b;D[x*4+3]=255; } }
+let wfZoom='';
+function drawWf(d,y0,y1,i0,i1){ const c=cw, g=c.getContext('2d'); const [w,h]=fit(c);
+  const z=i0+':'+i1; if(!wfImg||wfImg.width!==w||wfImg.height!==h||z!==wfZoom){ wfImg=g.createImageData(w,h); for(let i=3;i<wfImg.data.length;i+=4) wfImg.data[i]=255; wfZoom=z; }
+  const rows=wfRows.splice(0); const D=wfImg.data, stride=w*4, Lp=Math.round(58*(window.devicePixelRatio||1)), Rp=Math.round(8*(window.devicePixelRatio||1));
+  for(const sp of rows){ D.copyWithin(stride,0,D.length-stride);
+    for(let x=0;x<w;x++){ const fr=(x-Lp)/(w-Lp-Rp); if(fr<0||fr>1){ D[x*4]=D[x*4+1]=D[x*4+2]=255; continue; }
+      const v=(sp[Math.round(i0+fr*(i1-i0))]-y0)/(y1-y0); const [r,gg,b]=col(v); D[x*4]=r;D[x*4+1]=gg;D[x*4+2]=b;D[x*4+3]=255; } }
   g.putImageData(wfImg,0,0); }
 function loop(){ try{ drawPower(); drawSpec(); }catch(e){} requestAnimationFrame(loop); }
 requestAnimationFrame(loop);
@@ -86,5 +105,6 @@ def html(port: int, lo_hz: float, trv_label: str) -> str:
            "txt": {"power": i18n.tr("Potenza nella banda di misura"), "spec": i18n.tr("Spettro e waterfall"),
                    "wait": i18n.tr("in attesa dei dati…"), "nolink": i18n.tr("nessun collegamento con EMELab"),
                    "stale": i18n.tr("nessun dato da più di 2 s"), "live": i18n.tr("10 aggiornamenti al secondo"),
-                   "ov": i18n.tr("SOVRACCARICO"), "band": i18n.tr("banda di misura")}}
+                   "ov": i18n.tr("SOVRACCARICO"), "band": i18n.tr("banda di misura"),
+                   "help": i18n.tr("rotella = zoom, doppio clic = tutto, trascina = banda di misura, clic destro = notch su una spuria")}}
     return CSS + "<div id='nz'></div>" + JS.replace("__CFG__", json.dumps(cfg))
