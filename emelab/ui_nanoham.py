@@ -70,6 +70,7 @@ def load_cfg(sets: dict | None = None) -> dict:
     d.setdefault("log_dir", default_log_dir())
     d.setdefault("log_every_s", 1.0)
     d.setdefault("graph_min", 5)
+    d.setdefault("hide_off", True)
     return d
 
 
@@ -280,17 +281,50 @@ def _outputs(b, now: float):
             _set_output(b, o.n, False)
 
 
+def split_shown(boards: list, states: list[str], hide_off: bool) -> tuple[list, list]:
+    """(boards shown, (name, state) of the hidden ones). With «hide_off» only the boards whose link is up (LINK)
+    are shown: switched off, without port, without data or in error go to one short line (pure, tested)."""
+    if not hide_off:
+        return list(boards), []
+    shown = [b for b, s in zip(boards, states) if s == "LINK"]
+    hidden = [(b.name, s) for b, s in zip(boards, states) if s != "LINK"]
+    return shown, hidden
+
+
+def _states(boards: list, now: float) -> list[str]:
+    return [nh.link_state(nh.effective(b), _rd(b), now) for b in boards]
+
+
+def _hide_toggle(cfg: dict, key: str):
+    on = st.toggle("Nascondi le NanoHam non collegate", bool(cfg.get("hide_off", True)), key=key,
+                   help="mostra solo le schede con i dati in arrivo (LINK); le altre restano in una riga sola qui "
+                        "sotto. Spegnere una scheda: ⚙️ Configurazione → «Accesa»")
+    if on != bool(cfg.get("hide_off", True)):
+        cfg["hide_off"] = on
+        save_cfg(cfg)
+        st.rerun()
+
+
+def _hidden_line(hidden: list):
+    if hidden:
+        st.caption(i18n.tr("Nascoste") + ": " + " · ".join(f"{n} ({i18n.tr(s)})" for n, s in hidden))
+
+
 def _measures(cfg: dict):
     _live_choice(cfg)
+    _hide_toggle(cfg, "nh_hide_off")
 
     @_frag(0.5)
     def _live():
         now = time.time()
-        boards = cfg["boards"]
+        all_boards = cfg["boards"]
+        boards, hidden = split_shown(all_boards, _states(all_boards, now), bool(cfg.get("hide_off", True)))
         st.markdown("#### " + i18n.tr("🔗 Stato dei link"))
-        cols = st.columns(max(1, len(boards)))
-        for col, b in zip(cols, boards):
-            col.markdown(_link_box(b, now), unsafe_allow_html=True)
+        if boards:
+            cols = st.columns(max(1, len(boards), 3 if hidden else 1))
+            for col, b in zip(cols, boards):
+                col.markdown(_link_box(b, now), unsafe_allow_html=True)
+        _hidden_line(hidden)
         active = S.setdefault("nh_alarms_on", {})
         for b in boards:
             rd = _rd(b)
@@ -315,7 +349,7 @@ def _measures(cfg: dict):
             if not arm:
                 st.caption("Allarmi spenti finché non arrivano i dati (qualche secondo dopo l'avvio o il collegamento).")
             _outputs(b, now)
-        if not any(b.enabled and b.configured for b in boards):
+        if not any(b.enabled and b.configured for b in all_boards):
             st.info("Nessuna NanoHam collegata: collega il cavo della fibra (la porta COM si trova da sola) oppure "
                     "scegli fibra o Wi-Fi di ogni setup in ⚙️ Configurazione («DEMO» simula una scheda per provare).")
 
@@ -406,8 +440,12 @@ def _graphs(cfg: dict):
     if m != cfg["graph_min"]:
         cfg["graph_min"] = m
         save_cfg(cfg)
+    with c[1]:
+        _hide_toggle(cfg, "nh_hide_off_g")
+    boards, hidden = split_shown(cfg["boards"], _states(cfg["boards"], time.time()), bool(cfg.get("hide_off", True)))
+    _hidden_line(hidden)
     shown = False
-    for b in cfg["boards"]:
+    for b in boards:
         if _rd(b) is None:
             continue
         shown = True
