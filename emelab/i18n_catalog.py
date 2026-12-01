@@ -3662,6 +3662,7 @@ ENTRIES = [
     ("è la zona migliore che c'è: se non basta, stringi la banda", 'it is the best zone there is: if it is not enough, narrow the band'),
     ('più stretta della banda attuale', 'narrower than the current band'),
     ('larghezza', 'width'),
+    ("SDRconnect è gratuito: lo distribuisce SDRplay, il produttore dell'RSP1A.", 'SDRconnect is free: it is distributed by SDRplay, the maker of the RSP1A.'),
     ("Al centro dell'RSP1A c'è sempre un picco finto (DC spike): è un difetto di tutti gli SDR, non un segnale vero. I <b id='dcn'></b> kHz attorno al centro vengono tolti dal calcolo della potenza. Si regola in «Parametri di misura» → «Esclusione attorno a 0 Hz».", "At the centre of the RSP1A there is always a false peak (DC spike): it is a defect of every SDR, not a real signal. The <b id='dcn'></b> kHz around the centre are left out of the power calculation. You set it in «Measurement parameters» → «Excluded around 0 Hz»."),
     ('stringi la banda', 'narrow the band'),
     ('allarga la banda', 'widen the band'),
