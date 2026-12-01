@@ -423,3 +423,9 @@ def test_round_widths():
     assert sc.bw_step(50e3, False, 1.8e6) == 20e3 and sc.bw_step(1e3, False, 1.8e6) == 1e3
     assert sc.bw_step(500e3, True, 600e3) == 500e3
     assert sc.bw_steps_khz(800, 36.49) == [1, 2, 5, 10, 20, 36, 50, 100, 200, 500]
+
+
+def test_overview_spectrum_covers_whole_span():
+    full = np.full(4096, 1e-6)
+    ov = sc.overview_spectrum(full)
+    assert ov.size == 512 and abs(float(ov[0]) + 60.0) < 1e-3

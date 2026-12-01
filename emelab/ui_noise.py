@@ -75,6 +75,10 @@ def parse_notches(txt: str) -> list[tuple[float, float]]:
 
 def tab(D):
     cfg = load_cfg()
+    if not sc.START_BW_DONE:                         # every start: the measurement band begins 100 kHz wide (Ivan, 1/12)
+        cfg["params"]["bw_hz"] = sc.START_BW_HZ
+        save_cfg(cfg)
+        sc.START_BW_DONE = True
     st.markdown("### ☀️🌙 " + i18n.tr("Rumore di Sole e Luna dall'IF a 144 MHz"))
     # first what is measured (state, spectrum/waterfall, readings), then the setup at the bottom (Ivan, 1/12)
     rad = sc.radiometer(cfg["host"], int(cfg["port"]), sc.Params.from_dict(cfg["params"]), cfg["source"] == "demo")

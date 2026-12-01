@@ -675,6 +675,15 @@ def view_spectrum(full: np.ndarray, a: float, b: float) -> tuple[np.ndarray, flo
     return (10 * np.log10(np.maximum(seg, 1e-20))).astype(np.float32), i0 / n, (i0 + m) / n
 
 
+def overview_spectrum(full: np.ndarray, bins: int = 512) -> np.ndarray:
+    """The whole span in dBFS, reduced to `bins` points (exactly 0..1: bins is a power of two like the FFT size)."""
+    n = full.size
+    k = max(1, n // bins)
+    m = (n // k) * k
+    seg = full[:m].reshape(-1, k).mean(axis=1) if k > 1 else full[:m]
+    return (10 * np.log10(np.maximum(seg, 1e-20))).astype(np.float32)
+
+
 # ---------------------------------------------------------------- fast display: Server-Sent Events on 127.0.0.1
 class LiveServer:
     """Pushes the display frames (power, spectrum) to the page about 10 times per second: the chart is drawn in the
@@ -748,11 +757,15 @@ class LiveServer:
         a, b = self.view
         for f in frames:
             sp, va, vb = view_spectrum(f.get("full"), a, b) if f.get("full") is not None else (f["spec"], 0.0, 1.0)
+            ov_sp = None                     # zoomed: also a coarse whole-span row, so the waterfall never has gaps
+            if f.get("full") is not None and (va > 0.0 or vb < 1.0):
+                ov_sp = overview_spectrum(f["full"])
             m = json.dumps({"t": round(f["t"], 3), "p": None if f["p"] is None else round(f["p"], 4),
                             "r": None if f["r"] is None else round(f["r"], 4), "fc": fc, "fs": fs,
                             "bw": p.bw_hz, "off": p.offset_hz, "ov": ov, "demo": rad.demo, "dc": p.dc_hz,
                             "notch": p.notches, "allow": rad.allowed(), "va": va, "vb": vb, "prop": self.proposal,
-                            "spec": [round(float(x), 1) for x in sp]}, separators=(",", ":"))
+                            "spec": [round(float(x), 1) for x in sp],
+                            "sf": None if ov_sp is None else [round(float(x), 1) for x in ov_sp]}, separators=(",", ":"))
             with self.cond:
                 self.seq += 1
                 self.msgs.append((self.seq, m))
@@ -763,6 +776,8 @@ PARAMS_VER = 0                           # bumped when the page (canvas) changes
 
 
 BW_STEPS_KHZ = (1, 2, 5, 10, 20, 50, 100, 200, 500, 1000)
+START_BW_HZ = 100e3                      # width of the measurement band when the app starts
+START_BW_DONE = False
 
 
 def round_bw(bw_hz: float) -> float:

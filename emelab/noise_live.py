@@ -37,7 +37,7 @@ btns.forEach(b=>b.onclick=()=>setSpan(+b.dataset.s)); setSpan(120);
 const hist = [], MAXH = 6000; let last = null, lastT = 0, wfRows = [];
 const es = new EventSource(`http://127.0.0.1:${CFG.port}/stream`);
 es.onmessage = e => { const d = JSON.parse(e.data); last = d; lastT = Date.now(); setAllowed(d);
-  hist.push([d.t, d.p, d.r]); if (hist.length > MAXH) hist.shift(); wfRows.push({s:d.spec,va:d.va??0,vb:d.vb??1}); };
+  hist.push([d.t, d.p, d.r]); if (hist.length > MAXH) hist.shift(); wfRows.push({s:d.spec,va:d.va??0,vb:d.vb??1,sf:d.sf}); };
 es.onerror = () => { document.getElementById('st').textContent = T.nolink; };
 function fit(c){ const r = c.getBoundingClientRect(), dpr = window.devicePixelRatio||1;
   const w = Math.round(r.width*dpr), h = Math.round(c.height_css*dpr);
@@ -135,7 +135,7 @@ function wfBand(d){ const c=cw, g=c.getContext('2d'), w=c.width, h=c.height, dpr
   g.save(); g.beginPath(); g.rect(Lp,0,w-Lp-Rp,h); g.clip();
   const bx=Math.max(Lp,xa), bwid=Math.min(w-Rp,xb)-bx;          // whole window shaded orange, signals still visible (Ivan, 1/12)
   g.globalCompositeOperation='color'; g.fillStyle='#ff8c00'; g.fillRect(bx,0,bwid,h);
-  g.globalCompositeOperation='screen'; g.fillStyle='rgba(255,150,60,.55)'; g.fillRect(bx,0,bwid,h);   // lighter orange (Ivan, 1/12)
+  g.globalCompositeOperation='screen'; g.fillStyle='rgba(255,170,90,.70)'; g.fillRect(bx,0,bwid,h);   // lighter orange (Ivan, 1/12)
   g.globalCompositeOperation='source-over';
   g.strokeStyle='#f58518'; g.lineWidth=1.5*dpr; [xa,xb].forEach(x=>{ if(in_(x)){ g.beginPath(); g.moveTo(x,0); g.lineTo(x,h); g.stroke(); } });
   g.strokeStyle='rgba(192,90,0,.9)'; g.lineWidth=1.5*dpr; if(in_(xc)){ g.beginPath(); g.moveTo(xc,0); g.lineTo(xc,h); g.stroke(); }
@@ -149,8 +149,9 @@ let wfZoom=''; const wfHist=[];                   // rows already shown, newest 
 function wfRow(D,o,w,Lp,Rp,row,y0,y1){ const sp=row.s, n=sp.length, va=row.va, vb=row.vb;
   for(let x=0;x<w;x++){ const k=o+x*4; D[k+3]=255; const q=(x-Lp)/(w-Lp-Rp); if(q<0||q>1){ D[k]=D[k+1]=D[k+2]=255; continue; }
     const f=v0+(v1-v0)*q, i=Math.round((f-va)/(vb-va)*n-0.5);
-    if(i<0||i>=n){ D[k]=D[k+1]=D[k+2]=240; continue; }           // outside what that row received: light grey, not black
-    const [r,gg,b]=col((sp[i]-y0)/(y1-y0)); D[k]=r;D[k+1]=gg;D[k+2]=b; } }
+    let v; if(i>=0&&i<n) v=sp[i]; else if(row.sf){ v=row.sf[Math.min(row.sf.length-1,Math.max(0,Math.floor(f*row.sf.length)))]; }   // outside the zoom of that row: its coarse whole-span row
+    if(v===undefined){ D[k]=D[k+1]=D[k+2]=240; continue; }
+    const [r,gg,b]=col((v-y0)/(y1-y0)); D[k]=r;D[k+1]=gg;D[k+2]=b; } }
 function drawWf(y0,y1){ const c=cw, g=c.getContext('2d'); const [w,h]=fit(c);
   const dp=window.devicePixelRatio||1, Lp=Math.round(58*dp), Rp=Math.round(8*dp), stride=w*4;
   const rows=wfRows.splice(0); for(const r of rows){ wfHist.unshift(r); } if(wfHist.length>h) wfHist.length=h;
