@@ -78,6 +78,7 @@ def tab(D):
     st.markdown("### ☀️🌙 " + i18n.tr("Rumore di Sole e Luna dall'IF a 144 MHz"))
     # first what is measured (state, spectrum/waterfall, readings), then the setup at the bottom (Ivan, 1/12)
     rad = sc.radiometer(cfg["host"], int(cfg["port"]), sc.Params.from_dict(cfg["params"]), cfg["source"] == "demo")
+    _limit_to_if(D, rad)
     _live(D, cfg)
     if cfg["source"] == "sdrconnect":
         _others(cfg)
@@ -91,6 +92,42 @@ def tab(D):
     _params(D, cfg)
     # the boxes are below the readings now: apply what was just changed in them without waiting for a rerun
     sc.radiometer(cfg["host"], int(cfg["port"]), sc.Params.from_dict(cfg["params"]), cfg["source"] == "demo")
+
+
+def _limit_to_if(D, rad):
+    """The measurement band may only lie in the received span AND in the transverter's IF (144–146 MHz): the page
+    gives the reader the IF band of the setup in use, and a band left outside is moved inside (and saved)."""
+    from emelab import icom
+    trv = None
+    try:
+        setup = active.setup(D)
+        trvs = openems_local.load_settings().get("radio_trvs") or icom.DEFAULT_TRANSVERTERS
+        trv = transverter_for(float(setup["band_ghz"]) if setup else None, trvs)
+    except Exception:
+        pass
+    rad.if_band = ((float(trv["if_mhz"]) * 1e6, (float(trv["if_mhz"]) + icom.IF_SPAN_MHZ) * 1e6)
+                   if trv and trv.get("if_mhz") else None)
+    if rad.if_band and not rad.demo:
+        rad.want_fc = (rad.if_band[0] + rad.if_band[1]) / 2       # SDRconnect is centred there by the reader
+    a = rad.allowed()
+    if not a:
+        if rad.if_band and rad.props.get("device_center_frequency"):
+            st.error(i18n.tr("SDRconnect non riceve l'IF del transverter: metti SDRconnect su") +
+                     f" {(rad.if_band[0] + rad.if_band[1]) / 2e6:.3f} MHz")
+        return
+    p = rad.params
+    off, bw = sc.fit_band(p.offset_hz, p.bw_hz, rad.fs, *a)
+    if abs(off - p.offset_hz) > 1 or abs(bw - p.bw_hz) > 1:
+        sc.apply_from_page({"off": off, "bw": bw})
+    try:
+        fc = float(rad.props.get("device_center_frequency") or 0)
+    except (TypeError, ValueError):
+        fc = 0.0
+    mid = (rad.if_band[0] + rad.if_band[1]) / 2 if rad.if_band else None
+    if mid and fc and abs(fc - mid) > 50e3:
+        st.caption("ℹ️ " + i18n.tr("Spettro limitato all'IF del transverter") +
+                   f" ({rad.if_band[0] / 1e6:.0f}–{rad.if_band[1] / 1e6:.0f} MHz). " +
+                   (i18n.tr("Centro SDRconnect su") + f" {mid / 1e6:.3f} MHz…" if not rad.demo else ""))
 
 
 def _fast_chart(D, rad):
@@ -208,13 +245,19 @@ def _params(D, cfg):
     except (TypeError, ValueError):
         fc = 0.0
     with st.expander(i18n.tr("⚙️ Parametri di misura (come il modo Continuum)")):
+        with st.popover("ℹ️ " + i18n.tr("Info: parametri, finestre e metodi")):
+            from pathlib import Path
+            st.markdown((Path(__file__).resolve().parent /
+                         f"noise_info_{'it' if i18n.get_lang() == 'it' else 'en'}.md").read_text(encoding="utf-8"))
         c = st.columns(4)
         bw = c[0].number_input("Larghezza di banda di misura (kHz)", 1.0, fs * 0.9 / 1e3, min(p.bw_hz / 1e3, fs * 0.9 / 1e3),
                                10.0, key="nz_bw", help="Più larga = lettura più stabile. Tienila lontana da portanti e segnali.")
         if rf and fc:
             lo = rf["lo_hz"]
-            rfc = c[1].number_input("Centro della banda (MHz RF)", (fc - fs / 2 + lo) / 1e6, (fc + fs / 2 + lo) / 1e6,
-                                    (fc + p.offset_hz + lo) / 1e6, 0.01, format="%.4f", key="nz_rfc",
+            al = (rad.allowed() if rad else None) or (-fs / 2, fs / 2)
+            rmin, rmax = (fc + al[0] + lo) / 1e6, (fc + al[1] + lo) / 1e6
+            rfc = c[1].number_input("Centro della banda (MHz RF)", rmin, rmax,
+                                    min(max((fc + p.offset_hz + lo) / 1e6, rmin), rmax), 0.01, format="%.4f", key="nz_rfc",
                                     help="Scegli la zona senza disturbi del giorno; puoi anche trascinare sullo spettro.")
             off = (rfc * 1e6 - fc - lo) / 1e3
         else:
@@ -241,13 +284,6 @@ def _params(D, cfg):
                                 help="es. 150:10; -320:5. Clic destro su una spuria nello spettro per aggiungerne uno.")
         target = c[3].number_input("Precisione voluta su Y (dB)", 0.01, 2.0, p.target_db, 0.01, key="nz_target",
                                    help="Stabilità e incertezza delle letture sono giudicate rispetto a questo valore.")
-        c = st.columns([1, 1, 3])
-        c[0].button("🎯 " + i18n.tr("Proponi banda pulita"), key="nz_clean", on_click=_clean_band_cb,
-                    help=i18n.tr("Cerca nello spettro attuale la zona più piatta e senza spurie, vicina a quella scelta."))
-        c[1].button("🧹 " + i18n.tr("Togli i notch"), key="nz_clear_notch",
-                    on_click=lambda: sc.apply_from_page({"clear_notches": "1"}), disabled=not p.notches)
-        if S.get("nz_pmsg"):
-            c[2].warning(S["nz_pmsg"])
         q = sc.Params.from_dict(dict(p.to_dict(), target_db=target, bw_hz=bw * 1e3, offset_hz=off * 1e3, integ_s=integ, smooth_n=smooth,
                                      method=method, window=win, fft_n=nfft, dc_hz=dc * 1e3, spur_filter=spur,
                                      spur_db=spur_db, notches=parse_notches(notch)))
@@ -354,7 +390,15 @@ def _live(D, cfg):
     rad = sc.current()
     if rad is None:
         return
-    st.markdown(_status(rad) + _rf_box(D, rad), unsafe_allow_html=True)
+    c = st.columns([2.2, 1, 1], vertical_alignment="center")
+    c[0].markdown(_status(rad), unsafe_allow_html=True)
+    c[1].button("🎯 " + i18n.tr("Proponi banda pulita"), key="nz_clean", on_click=_clean_band_cb, width="stretch",
+                help=i18n.tr("Cerca nello spettro attuale la zona più piatta e senza spurie, vicina a quella scelta."))
+    c[2].button("🧹 " + i18n.tr("Togli i notch"), key="nz_clear_notch", width="stretch",
+                on_click=lambda: sc.apply_from_page({"clear_notches": "1"}), disabled=not rad.params.notches)
+    if S.get("nz_pmsg"):
+        st.warning(S["nz_pmsg"])
+    st.markdown(_rf_box(D, rad), unsafe_allow_html=True)
     if not rad.demo and rad.connected and rad.frames == 0 and rad.iq_asks:
         with st.expander(i18n.tr("Diagnostica SDRconnect (mandala a Claude)"), expanded=True):
             st.code("events " + json.dumps(rad.events) + "\nbinary " + json.dumps(rad.bin_types)
@@ -576,7 +620,7 @@ def _linearity(cfg):
         st.caption("Sul Sole (il livello più alto): leggi senza attenuatore, poi inserisci X dB nell'IF e leggi di nuovo. "
                    "La differenza deve essere X: se è minore, la catena comprime e Y sul Sole esce troppo basso. "
                    "Tieni almeno 10 dB di margine sopra il livello del Sole.")
-        c = st.columns(4)
+        c = st.columns(4, vertical_alignment="bottom")
         att = c[0].number_input("Attenuazione inserita (dB)", 1.0, 30.0, 10.0, 1.0, key="nz_att")
         c[1].button("① Senza attenuatore", key="nz_lin_a_btn", on_click=_capture, args=("nz_lin_a",), width="stretch")
         c[2].button("② Con attenuatore", key="nz_lin_b_btn", on_click=_capture, args=("nz_lin_b",), width="stretch")

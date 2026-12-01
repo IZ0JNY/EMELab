@@ -89,12 +89,25 @@ class Params:
 IF_EDGE = 0.45                           # usable part of the IF: ±45 % of the sample rate (the edges roll off)
 
 
-def fit_band(offset_hz: float, bw_hz: float, fs: float) -> tuple[float, float]:
-    """Keeps the measurement band inside the received IF: width at most 90 % of fs, centre moved inwards."""
-    half = IF_EDGE * fs
-    bw = float(min(max(bw_hz, 1000.0), 2 * half))
-    off = float(min(max(offset_hz, -half + bw / 2), half - bw / 2))
+def fit_band(offset_hz: float, bw_hz: float, fs: float, lo_hz: float | None = None,
+             hi_hz: float | None = None) -> tuple[float, float]:
+    """Keeps the measurement band inside the allowed offsets [lo_hz, hi_hz] from the centre (default: the usable
+    received IF, ±45 % of fs): width at most the allowed span, centre moved inwards."""
+    lo = -IF_EDGE * fs if lo_hz is None else lo_hz
+    hi = IF_EDGE * fs if hi_hz is None else hi_hz
+    span = max(hi - lo, 1000.0)
+    bw = float(min(max(bw_hz, 1000.0), span))
+    off = float(min(max(offset_hz, lo + bw / 2), hi - bw / 2))
     return off, bw
+
+
+def allowed_offsets(fc_hz: float, fs: float, if_band: tuple[float, float] | None) -> tuple[float, float] | None:
+    """Offsets from the receiver centre where a measurement makes sense: the usable received span (±45 % of fs)
+    intersected with the transverter's IF band (e.g. 144–146 MHz). None when they do not overlap."""
+    lo, hi = -IF_EDGE * fs, IF_EDGE * fs
+    if if_band and fc_hz:
+        lo, hi = max(lo, if_band[0] - fc_hz), min(hi, if_band[1] - fc_hz)
+    return (lo, hi) if hi - lo >= 2000 else None
 
 
 def sigma_db(bw_hz: float, integ_s: float) -> float:
@@ -169,7 +182,8 @@ class Integrator:
         k = max(1, self.p.fft_n // DISPLAY_BINS)
         sp = spec[: (self.p.fft_n // k) * k].reshape(-1, k).mean(axis=1)
         return {"p": 10 * math.log10(p) if p > 0 else None,
-                "spec": (10 * np.log10(np.maximum(sp, 1e-20))).astype(np.float32)}
+                "spec": (10 * np.log10(np.maximum(sp, 1e-20))).astype(np.float32),
+                "full": spec.copy()}                       # full resolution, for the zoomed view
 
     def _reading(self, spec: np.ndarray) -> dict:
         v = spec[self.mask]
@@ -378,6 +392,9 @@ class Radiometer:
         self.error = ""
         self.connected = False
         self.frames = 0
+        self.if_band = None              # transverter IF band (Hz, absolute), set by the page from the setup in use
+        self.want_fc = None              # centre wanted for SDRconnect (middle of the IF band), set once per connection
+        self.fc_set = None               # the centre EMELab last sent
         self.iq_asks = 0                 # times the IQ stream was asked again because no samples came
         self.bin_types: dict = {}        # binary frames received per payload type (diagnostics)
         self.texts = 0                   # JSON messages received (diagnostics)
@@ -394,8 +411,17 @@ class Radiometer:
         self._t.start()
 
     # -- public
+    def allowed(self) -> tuple[float, float] | None:
+        try:
+            fc = float(self.props.get("device_center_frequency") or 0)
+        except (TypeError, ValueError):
+            fc = 0.0
+        return allowed_offsets(fc, self.fs, self.if_band)
+
     def set_params(self, p: Params):
-        p.offset_hz, p.bw_hz = fit_band(p.offset_hz, p.bw_hz, self.fs)
+        a = self.allowed()
+        if a:
+            p.offset_hz, p.bw_hz = fit_band(p.offset_hz, p.bw_hz, self.fs, *a)
         with self._lock:
             self.params = p
             self._integ = None
@@ -512,8 +538,22 @@ class Radiometer:
             # SDRconnect ignores the request while it is not receiving (▶ pressed later, device changed, another
             # client closed the stream): ask again every few seconds until IQ arrives, and refresh the properties.
             last_iq, last_ask = time.monotonic(), time.monotonic()
+            sent_fc = None
             while not self._stop.is_set():
                 now = time.monotonic()
+                # centre SDRconnect on the middle of the transverter's IF (Ivan, 1/12): only the centre frequency,
+                # once per connection or when the setup changes; gain and AGC are never touched
+                want = self.want_fc
+                if want and want != sent_fc and str(self.props.get("can_control", "true")).lower() != "false" \
+                        and "device_center_frequency" in self.props:
+                    try:
+                        cur = float(self.props.get("device_center_frequency") or 0)
+                    except (TypeError, ValueError):
+                        cur = 0.0
+                    if abs(cur - want) > 1000:
+                        ws.send(msg("set_property", "device_center_frequency", str(int(round(want)))))
+                        self.fc_set = want
+                    sent_fc = want
                 if now - last_iq > IQ_RETRY_S and now - last_ask > IQ_RETRY_S:
                     for p in WATCH:
                         ws.send(msg("get_property", p))
@@ -573,6 +613,19 @@ class Radiometer:
             self._stop.wait(max(0.0, t_next - time.monotonic()))
 
 
+def view_spectrum(full: np.ndarray, a: float, b: float) -> tuple[np.ndarray, float, float]:
+    """The part [a, b] (fractions) of the full-resolution spectrum, in dBFS, reduced to at most DISPLAY_BINS points:
+    zooming in shows the real FFT bins instead of the averaged overview. Returns (spectrum, from, to)."""
+    n = full.size
+    i0 = max(0, min(n - 2, int(math.floor(a * n))))
+    i1 = max(i0 + 2, min(n, int(math.ceil(b * n))))
+    seg = full[i0:i1]
+    k = max(1, int(math.ceil(seg.size / DISPLAY_BINS)))
+    m = (seg.size // k) * k
+    seg = seg[:m].reshape(-1, k).mean(axis=1) if k > 1 else seg[:m]
+    return (10 * np.log10(np.maximum(seg, 1e-20))).astype(np.float32), i0 / n, (i0 + m) / n
+
+
 # ---------------------------------------------------------------- fast display: Server-Sent Events on 127.0.0.1
 class LiveServer:
     """Pushes the display frames (power, spectrum) to the page about 10 times per second: the chart is drawn in the
@@ -590,7 +643,15 @@ class LiveServer:
                 if self.path.startswith("/set"):
                     from urllib.parse import parse_qs, urlparse
                     q = {k: v[0] for k, v in parse_qs(urlparse(self.path).query).items()}
-                    ok = apply_from_page(q)
+                    if "view" in q:                                  # zoom/pan: not a measurement parameter
+                        try:
+                            a, b = (float(x) for x in q["view"].split(":"))
+                            srv.view = (max(0.0, min(a, b)), min(1.0, max(a, b)))
+                            ok = True
+                        except ValueError:
+                            ok = False
+                    else:
+                        ok = apply_from_page(q)
                     self.send_response(200 if ok else 400)
                     self.send_header("Access-Control-Allow-Origin", "*")
                     self.send_header("Content-Type", "text/plain")
@@ -619,6 +680,7 @@ class LiveServer:
                     return
 
         self.cond = threading.Condition()
+        self.view = (0.0, 1.0)            # part of the spectrum shown on the page (fractions): sent at full resolution
         self.msgs: deque = deque(maxlen=50)
         self.seq = 0
         self.httpd = http.server.ThreadingHTTPServer(("127.0.0.1", port), H)
@@ -633,12 +695,13 @@ class LiveServer:
         except (TypeError, ValueError):
             fc = 0.0
         ov = str(rad.props.get("overload", "")).lower() == "true"
+        a, b = self.view
         for f in frames:
-            sp = f["spec"]
+            sp, va, vb = view_spectrum(f.get("full"), a, b) if f.get("full") is not None else (f["spec"], 0.0, 1.0)
             m = json.dumps({"t": round(f["t"], 3), "p": None if f["p"] is None else round(f["p"], 4),
                             "r": None if f["r"] is None else round(f["r"], 4), "fc": fc, "fs": fs,
                             "bw": p.bw_hz, "off": p.offset_hz, "ov": ov, "demo": rad.demo, "dc": p.dc_hz,
-                            "notch": p.notches,
+                            "notch": p.notches, "allow": rad.allowed(), "va": va, "vb": vb,
                             "spec": [round(float(x), 1) for x in sp]}, separators=(",", ":"))
             with self.cond:
                 self.seq += 1
@@ -663,6 +726,9 @@ def apply_from_page(q: dict) -> bool:
         elif "notch" in q:
             c, w = (float(x) for x in q["notch"].split(":"))
             d["notches"] = list(d.get("notches") or []) + [(c, max(w, 100.0))]
+        elif "unnotch" in q:
+            c = float(q["unnotch"])
+            d["notches"] = [n for n in (d.get("notches") or []) if abs(float(n[0]) - c) > 1.0]
         elif "clear_notches" in q:
             d["notches"] = []
         else:

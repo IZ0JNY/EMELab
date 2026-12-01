@@ -304,3 +304,81 @@ def test_other_clients_from_netstat():
     assert sc.is_emelab_process("python.exe") and sc.is_emelab_process("PYTHONW.EXE")
     assert not sc.is_emelab_process("SDRconnect.exe")
     assert sc.other_clients() == [] or __import__("os").name == "nt"
+
+
+def test_allowed_is_received_span_inside_transverter_if():
+    fs = 2e6
+    # SDRconnect on 144.000, IF 144–146: only 144.000–144.900 is usable
+    assert sc.allowed_offsets(144e6, fs, (144e6, 146e6)) == (0.0, 900e3)
+    assert sc.allowed_offsets(145e6, fs, (144e6, 146e6)) == (-900e3, 900e3)
+    assert sc.allowed_offsets(150e6, fs, (144e6, 146e6)) is None
+    assert sc.fit_band(-400e3, 100e3, fs, 0.0, 900e3) == (50e3, 100e3)
+    r = sc.Radiometer(params=sc.Params(integ_s=0.1), demo=True)
+    try:
+        r.if_band = (144e6, 146e6)
+        for _ in range(20):
+            if r.props.get("device_center_frequency"):
+                break
+            time.sleep(0.05)
+        r.set_params(sc.Params(offset_hz=-500e3, bw_hz=100e3))
+        assert r.params.offset_hz - r.params.bw_hz / 2 >= 0
+    finally:
+        r.stop()
+
+
+def test_reader_centres_sdrconnect_on_the_if():
+    """Only device_center_frequency is sent (once), to the middle of the transverter IF."""
+    got = []
+    srv = socket.socket()
+    srv.bind(("127.0.0.1", 0))
+    srv.listen(1)
+
+    def run():
+        conn, _ = srv.accept()
+        req = b""
+        while b"\r\n\r\n" not in req:
+            req += conn.recv(1024)
+        key = [l.split(b": ")[1] for l in req.split(b"\r\n") if l.lower().startswith(b"sec-websocket-key")][0]
+        acc = base64.b64encode(hashlib.sha1(key + b"258EAFA5-E914-47DA-95CA-C5AB0DC85B11").digest())
+        conn.sendall(b"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+                     b"Sec-WebSocket-Accept: " + acc + b"\r\n\r\n")
+        conn.sendall(_frame(1, json.dumps({"event_type": "get_property_response", "property": "device_center_frequency",
+                                           "value": "144000000"}).encode()))
+        conn.settimeout(3)
+        try:
+            while True:
+                got.append(json.loads(_recv_client_frame(conn)[1]))
+        except Exception:
+            pass
+        conn.close()
+        srv.close()
+
+    threading.Thread(target=run, daemon=True).start()
+    r = sc.Radiometer("127.0.0.1", srv.getsockname()[1], sc.Params(), demo=False)
+    r.want_fc = 145e6
+    try:
+        for _ in range(40):
+            if any(j.get("property") == "device_center_frequency" and j["event_type"] == "set_property" for j in got):
+                break
+            time.sleep(0.1)
+        sets = [j for j in got if j["event_type"] == "set_property" and j["property"] != "iq_stream_enable"]
+        assert sets == [{"event_type": "set_property", "property": "device_center_frequency", "value": "145000000"}]
+    finally:
+        r.stop()
+
+
+def test_notch_removed_from_the_page():
+    r = sc.radiometer("127.0.0.1", 1, sc.Params(integ_s=0.1, notches=[(100e3, 2e3), (200e3, 2e3)]), demo=True)
+    try:
+        assert sc.apply_from_page({"unnotch": "100000"})
+        assert r.params.notches == [(200e3, 2e3)]
+    finally:
+        sc.stop()
+
+
+def test_zoomed_view_has_full_resolution():
+    full = np.ones(4096)
+    sp, a, b = sc.view_spectrum(full, 0.5, 0.525)          # ~50 kHz of 2 MHz
+    assert sp.size >= 100 and abs(a - 0.5) < 1e-3 and abs(b - 0.525) < 1e-3
+    sp, a, b = sc.view_spectrum(full, 0.0, 1.0)
+    assert sp.size <= sc.DISPLAY_BINS and a == 0.0

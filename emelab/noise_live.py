@@ -25,15 +25,15 @@ const T = CFG.txt;
 const host = document.getElementById('nz');
 host.innerHTML = `<div class="hd"><b>${T.power}</b><span class="big" id="pv">—</span><span class="st" id="st">${T.wait}</span>
  <span style="flex:1"></span>${[30,120,600].map(s=>`<button class="btn" data-s="${s}">${s<120?s+' s':(s/60)+' min'}</button>`).join('')}</div>
- <canvas id="cp" height="170"></canvas><div class="hd"><b>${T.spec}</b><span class="st" id="rf"></span></div>
+ <canvas id="cp" height="170"></canvas><div class="hd"><b>${T.spec}</b><span class="big" id="rfc" style="white-space:nowrap"></span><span class="st" id="cur"></span><span class="st" id="rf"></span></div>
  <canvas id="cs" height="130"></canvas><canvas id="cw" height="130"></canvas>`;
 let span = 120; const btns = host.querySelectorAll('.btn');
 function setSpan(s){span=s;btns.forEach(b=>b.classList.toggle('on',+b.dataset.s===s));}
 btns.forEach(b=>b.onclick=()=>setSpan(+b.dataset.s)); setSpan(120);
 const hist = [], MAXH = 6000; let last = null, lastT = 0, wfRows = [];
 const es = new EventSource(`http://127.0.0.1:${CFG.port}/stream`);
-es.onmessage = e => { const d = JSON.parse(e.data); last = d; lastT = Date.now();
-  hist.push([d.t, d.p, d.r]); if (hist.length > MAXH) hist.shift(); wfRows.push(d.spec); };
+es.onmessage = e => { const d = JSON.parse(e.data); last = d; lastT = Date.now(); setAllowed(d);
+  hist.push([d.t, d.p, d.r]); if (hist.length > MAXH) hist.shift(); wfRows.push({s:d.spec,va:d.va??0,vb:d.vb??1}); };
 es.onerror = () => { document.getElementById('st').textContent = T.nolink; };
 function fit(c){ const r = c.getBoundingClientRect(), dpr = window.devicePixelRatio||1;
   const w = Math.round(r.width*dpr), h = Math.round(c.height_css*dpr);
@@ -57,8 +57,11 @@ function drawPower(){ const c=document.getElementById('cp'), g=c.getContext('2d'
     const age=(Date.now()-lastT)/1000; const s=document.getElementById('st');
     s.innerHTML = last.ov? `<span class="ov">${T.ov}</span>` : (age>2? T.stale : `${T.live} · ${(last.demo?'DEMO':'')}`); } }
 function rfOf(d,i,n){ return (d.fc - d.fs/2 + d.fs*(i+0.5)/n + CFG.lo)/1e6; }
-const VMIN=0.05, VMAX=0.95;                       // only the usable IF (±45 % of the sample rate)
+let VMIN=0.05, VMAX=0.95;                         // allowed part: received span ∩ transverter IF (from the frames)
 let v0=VMIN, v1=VMAX, sel=null, pan=null, wfImg=null;           // zoom (fraction of the spectrum shown) and drag selection
+function setAllowed(d){ if(!d.allow||!d.fs) return; const a=0.5+d.allow[0]/d.fs, b=0.5+d.allow[1]/d.fs;
+  if(Math.abs(a-VMIN)<1e-6&&Math.abs(b-VMAX)<1e-6) return;
+  VMIN=a; VMAX=b; const span=Math.min(v1-v0,VMAX-VMIN); v0=Math.max(VMIN,Math.min(VMAX-span,v0)); v1=v0+span; }
 const cs=document.getElementById('cs'), cw=document.getElementById('cw');
 function binAt(ev,c){ const r=c.getBoundingClientRect(), L=58, R=8; const fr=Math.min(1,Math.max(0,(ev.clientX-r.left-L)/(r.width-L-R)));
   return v0+(v1-v0)*fr; }                         // fraction 0..1 of the whole spectrum
@@ -69,9 +72,13 @@ function zoom(ev){ ev.preventDefault(); const f=binAt(ev,ev.currentTarget), k=ev
   c.addEventListener('mousedown',ev=>{ if(ev.button!==0) return;
     if(c===cw){ pan={x:ev.clientX,v0,v1,w:c.getBoundingClientRect().width-66}; c.style.cursor='grabbing'; ev.preventDefault(); return; }
     sel={a:binAt(ev,c),b:binAt(ev,c)}; });
-  c.addEventListener('mousemove',ev=>{ if(sel&&c===cs) sel.b=binAt(ev,c); });
-  c.addEventListener('contextmenu',ev=>{ ev.preventDefault(); if(!last) return; const f=binAt(ev,c), d=last;
-    fetch(`http://127.0.0.1:${CFG.port}/set?notch=${Math.round((f-0.5)*d.fs)}:${Math.round(Math.max(3*d.fs/d.spec.length,(v1-v0)*d.fs/200))}`); }); });
+  c.addEventListener('mousemove',ev=>{ if(sel&&c===cs) sel.b=binAt(ev,c);
+    if(last){ const f=binAt(ev,c); document.getElementById('cur').textContent=T.cursor+' '+((last.fc-last.fs/2+last.fs*f+CFG.lo)/1e6).toFixed(4)+' MHz'; } });
+  c.addEventListener('mouseleave',()=>{ document.getElementById('cur').textContent=''; });
+  c.addEventListener('contextmenu',ev=>{ ev.preventDefault(); if(!last) return; const f=binAt(ev,c), d=last, hz=(f-0.5)*d.fs;
+    const hit=(d.notch||[]).find(([c0,w0])=>Math.abs(hz-c0)<=Math.max(w0/2,(v1-v0)*d.fs/150));
+    if(hit){ fetch(`http://127.0.0.1:${CFG.port}/set?unnotch=${Math.round(hit[0])}`); return; }
+    fetch(`http://127.0.0.1:${CFG.port}/set?notch=${Math.round((f-0.5)*d.fs)}:${Math.round(Math.max(3*((d.vb??1)-(d.va??0))*d.fs/d.spec.length,(v1-v0)*d.fs/200))}`); }); });
 window.addEventListener('mousemove',ev=>{ if(!pan) return; const span=pan.v1-pan.v0; let a=pan.v0-(ev.clientX-pan.x)/Math.max(50,pan.w)*span;
   a=Math.max(VMIN,Math.min(VMAX-span,a)); v0=a; v1=a+span; });
 cw.style.cursor='grab';
@@ -81,29 +88,46 @@ window.addEventListener('mouseup',ev=>{ if(pan){ const moved=Math.abs(ev.clientX
     if(moved<4) centreAt(binAt(ev,cw)); return; } if(!sel||!last){sel=null;return;} const d=last, a=Math.max(VMIN,Math.min(sel.a,sel.b)), b=Math.min(VMAX,Math.max(sel.a,sel.b)); sel=null;
   if((b-a)*d.fs<2000){ centreAt((a+b)/2); return; }
   fetch(`http://127.0.0.1:${CFG.port}/set?off=${Math.round(((a+b)/2-0.5)*d.fs)}&bw=${Math.round((b-a)*d.fs)}`); });
-function drawSpec(){ if(!last) return; const d=last, n=d.spec.length; const c=cs, g=c.getContext('2d');
+function rfF(d,f){ return (d.fc - d.fs/2 + d.fs*f + CFG.lo)/1e6; }      // RF (MHz) of a fraction of the spectrum
+let viewSent='';
+function sendView(){ const k=v0.toFixed(4)+':'+v1.toFixed(4); if(k===viewSent) return; viewSent=k;
+  fetch(`http://127.0.0.1:${CFG.port}/set?view=${k}`).catch(()=>{}); }
+setInterval(sendView,150);
+function drawSpec(){ if(!last) return; const d=last, n=d.spec.length, va=d.va??0, vb=d.vb??1; const c=cs, g=c.getContext('2d');
   const [w,h,dpr]=fit(c); const L={l:58*dpr,r:8*dpr,t:6*dpr,b:18*dpr};
-  const i0=Math.floor(v0*(n-1)), i1=Math.max(i0+2,Math.ceil(v1*(n-1))), vis=d.spec.slice(i0,i1+1), s=vis.slice().sort((a,b)=>a-b);
+  const fr=i=>va+(vb-va)*(i+0.5)/n, vis=[];
+  for(let i=0;i<n;i++){ const f=fr(i); if(f>=v0&&f<=v1) vis.push(d.spec[i]); }
+  if(vis.length<2) return; const s=vis.slice().sort((a,b)=>a-b);
   const y0=s[Math.floor(s.length*0.02)]-1, y1=s[s.length-1]+1;
-  axes(g,w,h,dpr,rfOf(d,i0,n),rfOf(d,i1,n),y0,y1,f=>f.toFixed(4),y=>y.toFixed(1),L);
-  const X=i=>L.l+(w-L.l-L.r)*(i-i0)/(i1-i0), Y=y=>L.t+(h-L.t-L.b)*(y1-y)/(y1-y0), B=hz=>(hz+d.fs/2)/d.fs*(n-1);
+  axes(g,w,h,dpr,rfF(d,v0),rfF(d,v1),y0,y1,f=>f.toFixed(4),y=>y.toFixed(1),L);
+  const X=f=>L.l+(w-L.l-L.r)*(f-v0)/(v1-v0), Y=y=>L.t+(h-L.t-L.b)*(y1-y)/(y1-y0), F=hz=>0.5+hz/d.fs;
   const band=(lo,hi,col)=>{ const xa=Math.max(L.l,X(lo)), xb=Math.min(w-L.r,X(hi)); if(xb>xa){ g.fillStyle=col; g.fillRect(xa,L.t,xb-xa,h-L.t-L.b);} };
-  band(B(d.off-d.bw/2),B(d.off+d.bw/2),'rgba(245,133,24,.15)');
-  band(B(-d.dc),B(d.dc),'rgba(120,120,120,.25)');
-  (d.notch||[]).forEach(([c0,w0])=>band(B(c0-w0/2),B(c0+w0/2),'rgba(224,49,49,.30)'));
-  if(sel){ band(Math.min(sel.a,sel.b)*(n-1),Math.max(sel.a,sel.b)*(n-1),'rgba(76,120,168,.25)'); }
-  g.strokeStyle='#4c78a8';g.lineWidth=1*dpr;g.beginPath(); for(let i=i0;i<=i1;i++){ i>i0?g.lineTo(X(i),Y(d.spec[i])):g.moveTo(X(i),Y(d.spec[i])); } g.stroke();
-  document.getElementById('rf').textContent = `${T.band} ${rfOf(d,B(d.off-d.bw/2),n).toFixed(4)} – ${rfOf(d,B(d.off+d.bw/2),n).toFixed(4)} MHz RF · ${CFG.trv} · ${T.help}`;
-  const med=s[Math.floor(s.length/2)]; drawWf(d,med-6,med+14,i0,i1); }
+  const vline=(f,col)=>{ const x=X(f); if(x<L.l||x>w-L.r) return; g.strokeStyle=col; g.lineWidth=1.5*dpr; g.beginPath(); g.moveTo(x,L.t); g.lineTo(x,h-L.b); g.stroke(); };
+  band(F(d.off-d.bw/2),F(d.off+d.bw/2),'rgba(245,133,24,.15)'); vline(F(d.off),'rgba(192,90,0,.9)');
+  band(F(-d.dc),F(d.dc),'rgba(120,120,120,.25)');
+  (d.notch||[]).forEach(([c0,w0])=>band(F(c0-w0/2),F(c0+w0/2),'rgba(224,49,49,.30)'));
+  if(sel){ band(Math.min(sel.a,sel.b),Math.max(sel.a,sel.b),'rgba(76,120,168,.25)'); }
+  g.strokeStyle='#4c78a8';g.lineWidth=1*dpr;g.beginPath(); let first=true;
+  for(let i=0;i<n;i++){ const f=fr(i); if(f<v0||f>v1) continue; first?g.moveTo(X(f),Y(d.spec[i])):g.lineTo(X(f),Y(d.spec[i])); first=false; } g.stroke();
+  const tag=(f,txt,col)=>{ const x=X(f); if(x<L.l||x>w-L.r) return; g.save(); g.font=(10*dpr)+'px sans-serif'; g.textAlign='center';
+    const tw=g.measureText(txt).width+6*dpr; g.fillStyle='rgba(255,255,255,.85)'; g.fillRect(x-tw/2,L.t,tw,13*dpr);
+    g.fillStyle=col; g.fillText(txt,x,L.t+10*dpr); g.restore(); };
+  tag(F(d.off),T.tband,'#c05a00'); tag(F(0),T.tdc,'#555');
+  (d.notch||[]).forEach(([c0])=>tag(F(c0),T.tnotch,'#c92a2a'));
+  document.getElementById('rfc').innerHTML = `<span style="font-size:13px;font-weight:400;opacity:.75">${T.centre}</span> ${rfF(d,F(d.off)).toFixed(4)} MHz`;
+  document.getElementById('rf').textContent = `${T.band} ${rfF(d,F(d.off-d.bw/2)).toFixed(4)} – ${rfF(d,F(d.off+d.bw/2)).toFixed(4)} MHz RF · ${CFG.trv} · ${T.help}`;
+  const med=s[Math.floor(s.length/2)]; drawWf(med-6,med+14); }
 function col(v){ v=Math.max(0,Math.min(1,v)); const r=Math.round(255*Math.min(1,Math.max(0,1.6*v-0.5))), gg=Math.round(255*Math.min(1,Math.max(0,1.8*v-0.3))),
   b=Math.round(255*Math.max(0,Math.min(1,v<0.4?0.35+1.6*v:1.6-1.6*v))); return [r,gg,b]; }
 let wfZoom='';
-function drawWf(d,y0,y1,i0,i1){ const c=cw, g=c.getContext('2d'); const [w,h]=fit(c);
-  const z=i0+':'+i1; if(!wfImg||wfImg.width!==w||wfImg.height!==h||z!==wfZoom){ wfImg=g.createImageData(w,h); for(let i=3;i<wfImg.data.length;i+=4) wfImg.data[i]=255; wfZoom=z; }
+function drawWf(y0,y1){ const c=cw, g=c.getContext('2d'); const [w,h]=fit(c);
+  const z=v0.toFixed(4)+':'+v1.toFixed(4); if(!wfImg||wfImg.width!==w||wfImg.height!==h||z!==wfZoom){ wfImg=g.createImageData(w,h); for(let i=3;i<wfImg.data.length;i+=4) wfImg.data[i]=255; wfZoom=z; }
   const rows=wfRows.splice(0); const D=wfImg.data, stride=w*4, Lp=Math.round(58*(window.devicePixelRatio||1)), Rp=Math.round(8*(window.devicePixelRatio||1));
-  for(const sp of rows){ D.copyWithin(stride,0,D.length-stride);
-    for(let x=0;x<w;x++){ const fr=(x-Lp)/(w-Lp-Rp); if(fr<0||fr>1){ D[x*4]=D[x*4+1]=D[x*4+2]=255; continue; }
-      const v=(sp[Math.round(i0+fr*(i1-i0))]-y0)/(y1-y0); const [r,gg,b]=col(v); D[x*4]=r;D[x*4+1]=gg;D[x*4+2]=b;D[x*4+3]=255; } }
+  for(const row of rows){ const sp=row.s, n=sp.length, va=row.va, vb=row.vb; D.copyWithin(stride,0,D.length-stride);
+    for(let x=0;x<w;x++){ const q=(x-Lp)/(w-Lp-Rp); if(q<0||q>1){ D[x*4]=D[x*4+1]=D[x*4+2]=255; continue; }
+      const f=v0+(v1-v0)*q, i=Math.round((f-va)/(vb-va)*n-0.5);
+      if(i<0||i>=n){ D[x*4]=D[x*4+1]=D[x*4+2]=0; continue; }
+      const [r,gg,b]=col((sp[i]-y0)/(y1-y0)); D[x*4]=r;D[x*4+1]=gg;D[x*4+2]=b;D[x*4+3]=255; } }
   g.putImageData(wfImg,0,0);
   const dpr=window.devicePixelRatio||1; g.fillStyle='#666'; g.font=(11*dpr)+'px sans-serif'; g.textAlign='right';
   g.fillText(T.now,Lp-6*dpr,12*dpr); g.fillText('−'+Math.round(h/10)+' s',Lp-6*dpr,h-4*dpr); }
@@ -118,6 +142,8 @@ def html(port: int, lo_hz: float, trv_label: str) -> str:
                    "wait": i18n.tr("in attesa dei dati…"), "nolink": i18n.tr("nessun collegamento con EMELab"),
                    "stale": i18n.tr("nessun dato da più di 2 s"), "live": i18n.tr("10 aggiornamenti al secondo"),
                    "ov": i18n.tr("SOVRACCARICO"), "band": i18n.tr("banda di misura"),
-                   "now": i18n.tr("adesso"),
-                   "help": i18n.tr("rotella = zoom, doppio clic = tutto, trascina sullo spettro = banda di misura, clic = centra la banda lì, trascina sul waterfall = sposta la vista, clic destro = notch su una spuria")}}
+                   "now": i18n.tr("adesso"), "cursor": i18n.tr("cursore"), "centre": i18n.tr("centro banda di misura"),
+                   "tband": i18n.tr("banda di misura"), "tdc": i18n.tr("centro RSP1A (escluso)"),
+                   "tnotch": i18n.tr("notch (clic destro per togliere)"),
+                   "help": i18n.tr("rotella = zoom, doppio clic = tutto, trascina sullo spettro = banda di misura, clic = centra la banda lì, trascina sul waterfall = sposta la vista, clic destro = notch su una spuria (di nuovo per toglierlo)")}}
     return CSS + "<div id='nz'></div>" + JS.replace("__CFG__", json.dumps(cfg))
