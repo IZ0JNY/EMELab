@@ -489,6 +489,11 @@ class Radiometer:
                 ws.send(msg("iq_stream_enable", "", "true"))
                 ws.send(msg("iq_stream_enable", "iq_stream_enable", "true", "primary"))
                 ws.send(msg("set_property", "iq_stream_enable", "true"))
+                if self.iq_asks:
+                    # still nothing: the device stream (already running in the GUI, so harmless) and the spectrum,
+                    # which tells whether SDRconnect sends any binary frame at all
+                    ws.send(msg("device_stream_enable", "", "true"))
+                    ws.send(msg("spectrum_enable", "", "true"))
 
             ask_iq()
             ws.sock.settimeout(1.0)
@@ -522,6 +527,8 @@ class Radiometer:
                 elif op == 2 and len(data) > 2:
                     typ = struct.unpack("<H", data[:2])[0]
                     self.bin_types[typ] = self.bin_types.get(typ, 0) + 1
+                    if typ == 3 and not self.frames and self.iq_asks:
+                        continue                                 # spectrum asked only as a diagnostic
                     if typ == IQ_PRIMARY:
                         self.frames += 1
                         last_iq = time.monotonic()
