@@ -106,18 +106,27 @@ function grabAt(ev){ const ins=insideAt(ev);      // a notch narrower than 14 px
 window.addEventListener('mousemove',ev=>{ if(!pan) return; const span=pan.v1-pan.v0; let a=pan.v0-(ev.clientX-pan.x)/Math.max(50,pan.w)*span;
   a=Math.max(VMIN,Math.min(VMAX-span,a)); v0=a; v1=a+span; });
 cw.style.cursor='grab';
+let pend=null;                                   // what was just sent: drawn until the frames confirm it (no jump back)
+function setBand(off,bw){ off=Math.round(off); bw=Math.round(bw); pend={band:true,off,bw,t:Date.now()};
+  fetch(`http://127.0.0.1:${CFG.port}/set?off=${off}&bw=${bw}`); }
+function setNotch(old,c,w){ old=Math.round(old); c=Math.round(c); w=Math.round(w); pend={notch:true,old,c,w,t:Date.now()};
+  fetch(`http://127.0.0.1:${CFG.port}/set?renotch=${old}:${c}:${w}`); }
+function eff(d){ if(!pend) return d; if(Date.now()-pend.t>2000){ pend=null; return d; }
+  if(pend.band){ if(Math.abs(d.off-pend.off)<600&&Math.abs(d.bw-pend.bw)<600){ pend=null; return d; } return {...d,off:pend.off,bw:pend.bw}; }
+  const ns=d.notch||[]; if(ns.some(([c0,w0])=>Math.abs(c0-pend.c)<2&&Math.abs(w0-Math.max(100,pend.w))<2)){ pend=null; return d; }
+  return {...d,notch:ns.map(n=>Math.abs(n[0]-pend.old)<=1?[pend.c,pend.w]:n)}; }
 function centreAt(f){ if(!last) return; f=Math.max(VMIN,Math.min(VMAX,f));
-  fetch(`http://127.0.0.1:${CFG.port}/set?off=${Math.round((f-0.5)*last.fs)}&bw=${Math.round(last.bw)}`); }
+  setBand((f-0.5)*last.fs,last.bw); }
 window.addEventListener('mouseup',ev=>{ if(mv){ const m=mv; mv=null; cw.style.cursor='grab'; if(!last) return; const d=last, dhz=(m.f-m.f0)*d.fs;
     if(Math.abs(ev.clientX-m.x)<4){ if(m.band) centreAt(binAt(ev,cw)); return; }      // a click, not a drag
-    if(m.band){ fetch(`http://127.0.0.1:${CFG.port}/set?off=${Math.round(d.off+dhz)}&bw=${Math.round(d.bw)}`); return; }
-    fetch(`http://127.0.0.1:${CFG.port}/set?renotch=${Math.round(m.notch)}:${Math.round(m.notch+dhz)}:${Math.round(m.w)}`); return; }
+    if(m.band){ setBand(d.off+dhz,d.bw); return; }
+    setNotch(m.notch,m.notch+dhz,m.w); return; }
   if(pan){ const moved=Math.abs(ev.clientX-pan.x); pan=null; cw.style.cursor='grab';
     if(moved<4) centreAt(binAt(ev,cw)); return; } if(!sel||!last){sel=null;return;} const d=last, a=Math.max(VMIN,Math.min(sel.a,sel.b)), b=Math.min(VMAX,Math.max(sel.a,sel.b)), sel_edge=!!sel.edge, sel_notch=sel.notch; sel=null;
-  if(sel_edge&&sel_notch!==undefined){ fetch(`http://127.0.0.1:${CFG.port}/set?renotch=${Math.round(sel_notch)}:${Math.round(((a+b)/2-0.5)*d.fs)}:${Math.round(Math.max(100,(b-a)*d.fs))}`); return; }
-  if(sel_edge){ const bw=Math.max(2000,(b-a)*d.fs); fetch(`http://127.0.0.1:${CFG.port}/set?off=${Math.round(((a+b)/2-0.5)*d.fs)}&bw=${Math.round(bw)}`); return; }
+  if(sel_edge&&sel_notch!==undefined){ setNotch(sel_notch,((a+b)/2-0.5)*d.fs,Math.max(100,(b-a)*d.fs)); return; }
+  if(sel_edge){ setBand(((a+b)/2-0.5)*d.fs,Math.max(1000,Math.round((b-a)*d.fs/1000)*1000)); return; }
   if((b-a)*d.fs<2000){ centreAt((a+b)/2); return; }
-  fetch(`http://127.0.0.1:${CFG.port}/set?off=${Math.round(((a+b)/2-0.5)*d.fs)}&bw=${Math.round((b-a)*d.fs)}`); });
+  setBand(((a+b)/2-0.5)*d.fs,Math.max(1000,Math.round((b-a)*d.fs/1000)*1000)); });
 function rfF(d,f){ return (d.fc - d.fs/2 + d.fs*f + CFG.lo)/1e6; }      // RF (MHz) of a fraction of the spectrum
 let viewSent='';
 function sendView(){ const k=v0.toFixed(4)+':'+v1.toFixed(4); if(k===viewSent) return; viewSent=k;
@@ -142,7 +151,7 @@ function drawSpec(){ if(!last) return; const d=last, n=d.spec.length, va=d.va??0
   const dcn=document.getElementById('dcn'); if(dcn) dcn.textContent='±'+(d.dc/1e3).toFixed(1);
   document.getElementById('bwv').textContent = (d.bw/1e3).toFixed(0)+' kHz';
   document.getElementById('rf').textContent = `${T.band} ${rfF(d,F(d.off-d.bw/2)).toFixed(4)} – ${rfF(d,F(d.off+d.bw/2)).toFixed(4)} MHz RF · ${CFG.trv} · ${T.help}`;
-  const med=s[Math.floor(s.length/2)]; drawWf(med-6,med+14); wfBand(d); }
+  const med=s[Math.floor(s.length/2)]; drawWf(med-6,med+14); wfBand(eff(d)); }
 function wfBand(d){ const c=cw, g=c.getContext('2d'), w=c.width, h=c.height, dpr=window.devicePixelRatio||1;   // band on the waterfall
   const Lp=Math.round(58*dpr), Rp=Math.round(8*dpr), X=f=>Lp+(w-Lp-Rp)*(f-v0)/(v1-v0), F=hz=>0.5+hz/d.fs;
   let a=F(d.off-d.bw/2), b=F(d.off+d.bw/2); if(sel&&sel.edge&&sel.notch===undefined){ a=Math.min(sel.a,sel.b); b=Math.max(sel.a,sel.b); }
