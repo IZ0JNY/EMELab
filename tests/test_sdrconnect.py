@@ -94,7 +94,7 @@ def _recv_client_frame(conn):
     return b0 & 0x0F, bytes(d ^ mask[i % 4] for i, d in enumerate(data))
 
 
-def _fake_server(got):
+def _fake_server(got, need=1):
     srv = socket.socket()
     srv.bind(("127.0.0.1", 0))
     srv.listen(1)
@@ -110,12 +110,15 @@ def _fake_server(got):
                      b"Sec-WebSocket-Accept: " + acc + b"\r\n\r\n")
         conn.settimeout(2)
         try:
+            asked = 0
             while True:
                 op, data = _recv_client_frame(conn)
                 j = json.loads(data)
                 got.append(j)
                 if j["event_type"] == "iq_stream_enable" and j["value"] == "true":
-                    break
+                    asked += 1
+                    if asked >= need:
+                        break
             conn.sendall(_frame(1, json.dumps({"event_type": "property_changed", "property": "device_sample_rate",
                                                "value": "2000000"}).encode()))
             conn.sendall(_frame(1, json.dumps({"event_type": "property_changed", "property": "lna_state",
@@ -152,6 +155,24 @@ def test_websocket_reader_against_fake_sdrconnect():
         assert r.readings, r.error
         bins = sc.Integrator(r.params, 2e6).used_bins
         assert abs(r.readings[0][1] - (-30 + 10 * math.log10(bins / r.params.fft_n))) < 0.3
+    finally:
+        r.stop()
+
+
+def test_iq_stream_asked_again_when_no_samples(monkeypatch):
+    """SDRconnect ignores the first request (▶ pressed later): EMELab asks again and the samples arrive."""
+    monkeypatch.setattr(sc, "IQ_RETRY_S", 0.3)
+    got = []
+    port = _fake_server(got, need=2)
+    r = sc.Radiometer("127.0.0.1", port, sc.Params(integ_s=0.1), demo=False)
+    try:
+        for _ in range(50):
+            if r.readings:
+                break
+            time.sleep(0.1)
+        assert r.iq_asks >= 1, (r.error, r.texts, r.bin_types, got)
+        assert r.readings, r.error
+        assert r.bin_types.get(2, 0) > 0 and r.texts >= 2
     finally:
         r.stop()
 

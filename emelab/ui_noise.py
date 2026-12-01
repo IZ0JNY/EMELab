@@ -284,6 +284,10 @@ def _status(rad) -> str:
         color, txt = BAD, i18n.tr("SOVRACCARICO: abbassa il guadagno in SDRconnect, la misura non è valida")
     elif rad.frames == 0:
         color, txt = WARN, i18n.tr("collegato ma nessun campione IQ: in SDRconnect avvia la ricezione")
+        if rad.iq_asks:
+            bt = ", ".join(f"{k}×{v}" for k, v in sorted(rad.bin_types.items())) or "0"
+            txt += (f" · {i18n.tr('stream IQ richiesto di nuovo')} ×{rad.iq_asks} · {i18n.tr('messaggi')} {rad.texts}"
+                    f" · {i18n.tr('blocchi binari')} {bt} · {i18n.tr('chiudi le altre finestre EMELab che usano SDRconnect')}")
     else:
         color, txt = OK, i18n.tr("campioni IQ in arrivo")
     info = []

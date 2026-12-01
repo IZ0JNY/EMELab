@@ -256,16 +256,36 @@ class WSClient:
         self.sock.settimeout(timeout)
 
     def _read(self, n: int) -> bytes:
+        """n bytes; a timeout before the first byte is raised (nothing lost), one in the middle of a frame waits on
+        (up to 10 timeouts), so a short socket timeout never cuts a frame in two."""
         out = self._rest[:n]
         self._rest = self._rest[n:]
+        waits = 0
         while len(out) < n:
-            c = self.sock.recv(max(65536, n - len(out)))
+            try:
+                c = self.sock.recv(max(65536, n - len(out)))
+            except socket.timeout:
+                if not out:
+                    raise
+                waits += 1
+                if waits > 10:
+                    raise ConnectionError("frame cut off")
+                continue
             if not c:
                 raise ConnectionError("connection closed")
             out += c
         if len(out) > n:
             self._rest, out = out[n:] + self._rest, out[:n]
         return out
+
+    def _read_wait(self, n: int) -> bytes:
+        """As _read, but inside a frame: a timeout before the first byte is waited out too."""
+        for _ in range(10):
+            try:
+                return self._read(n)
+            except socket.timeout:
+                continue
+        raise ConnectionError("frame cut off")
 
     def send(self, data, opcode: int = 1):
         payload = data.encode() if isinstance(data, str) else bytes(data)
@@ -288,14 +308,14 @@ class WSClient:
         """(opcode, payload) of the next complete message; answers pings by itself."""
         parts, op0 = [], None
         while True:
-            b0, b1 = self._read(2)
+            b0, b1 = self._read(2) if not parts else self._read_wait(2)
             op, n = b0 & 0x0F, b1 & 0x7F
             if n == 126:
-                n = struct.unpack(">H", self._read(2))[0]
+                n = struct.unpack(">H", self._read_wait(2))[0]
             elif n == 127:
-                n = struct.unpack(">Q", self._read(8))[0]
-            mask = self._read(4) if b1 & 0x80 else None
-            data = self._read(n)
+                n = struct.unpack(">Q", self._read_wait(8))[0]
+            mask = self._read_wait(4) if b1 & 0x80 else None
+            data = self._read_wait(n)
             if mask:
                 data = (np.frombuffer(data, np.uint8) ^ np.frombuffer(mask * (n // 4 + 1), np.uint8)[:n]).tobytes()
             if op == 9:
@@ -327,6 +347,7 @@ def msg(event: str, prop: str, value="") -> str:
 
 
 # ---------------------------------------------------------------- reader thread
+IQ_RETRY_S = 3.0
 WATCH = ("device_sample_rate", "device_center_frequency", "lna_state", "overload", "signal_power", "started",
          "selected_device_name")
 
@@ -343,6 +364,9 @@ class Radiometer:
         self.error = ""
         self.connected = False
         self.frames = 0
+        self.iq_asks = 0                 # times the IQ stream was asked again because no samples came
+        self.bin_types: dict = {}        # binary frames received per payload type (diagnostics)
+        self.texts = 0                   # JSON messages received (diagnostics)
         self.overloads = 0
         self.gain_changes = 0
         self.demo_hot_db = 0.0           # DEMO: extra noise of the «source» (Y), set by the page
@@ -454,9 +478,23 @@ class Radiometer:
             self.connected, self.error = True, ""
             for p in WATCH:
                 ws.send(msg("get_property", p))
-            ws.send(msg("iq_stream_enable", "", "true"))          # API 1.0.4: an event_type
-            ws.send(msg("set_property", "iq_stream_enable", "true"))  # as written in API 1.0.3
+            def ask_iq():
+                ws.send(msg("iq_stream_enable", "", "true"))          # API 1.0.4: an event_type
+                ws.send(msg("set_property", "iq_stream_enable", "true"))  # as written in API 1.0.3
+
+            ask_iq()
+            ws.sock.settimeout(1.0)
+            # SDRconnect ignores the request while it is not receiving (▶ pressed later, device changed, another
+            # client closed the stream): ask again every few seconds until IQ arrives, and refresh the properties.
+            last_iq, last_ask = time.monotonic(), time.monotonic()
             while not self._stop.is_set():
+                now = time.monotonic()
+                if now - last_iq > IQ_RETRY_S and now - last_ask > IQ_RETRY_S:
+                    for p in WATCH:
+                        ws.send(msg("get_property", p))
+                    ask_iq()
+                    last_ask = now
+                    self.iq_asks += 1
                 try:
                     op, data = ws.recv()
                 except socket.timeout:
@@ -466,12 +504,15 @@ class Radiometer:
                         j = json.loads(data.decode("utf-8", "replace"))
                     except ValueError:
                         continue
+                    self.texts += 1
                     if j.get("property"):
                         self._prop(j["property"], j.get("value"))
                 elif op == 2 and len(data) > 2:
                     typ = struct.unpack("<H", data[:2])[0]
+                    self.bin_types[typ] = self.bin_types.get(typ, 0) + 1
                     if typ == IQ_PRIMARY:
                         self.frames += 1
+                        last_iq = time.monotonic()
                         self._feed(iq_from_bytes(data[2:]))
             try:
                 ws.send(msg("iq_stream_enable", "", "false"))
