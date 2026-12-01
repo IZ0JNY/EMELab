@@ -62,7 +62,7 @@ function drawPower(){ const c=document.getElementById('cp'), g=c.getContext('2d'
     s.innerHTML = last.ov? `<span class="ov">${T.ov}</span>` : (age>2? T.stale : `${T.live} · ${(last.demo?'DEMO':'')}`); } }
 function rfOf(d,i,n){ return (d.fc - d.fs/2 + d.fs*(i+0.5)/n + CFG.lo)/1e6; }
 let VMIN=0.05, VMAX=0.95;                         // allowed part: received span ∩ transverter IF (from the frames)
-let v0=VMIN, v1=VMAX, sel=null, pan=null, wfImg=null;           // zoom (fraction of the spectrum shown) and drag selection
+let v0=VMIN, v1=VMAX, sel=null, pan=null, mv=null, wfImg=null;           // zoom (fraction of the spectrum shown) and drag selection
 function setAllowed(d){ if(!d.allow||!d.fs) return; const a=0.5+d.allow[0]/d.fs, b=0.5+d.allow[1]/d.fs;
   if(Math.abs(a-VMIN)<1e-6&&Math.abs(b-VMAX)<1e-6) return;
   VMIN=a; VMAX=b; const span=Math.min(v1-v0,VMAX-VMIN); v0=Math.max(VMIN,Math.min(VMAX-span,v0)); v1=v0+span; }
@@ -77,14 +77,23 @@ function edgeAt(ev){ if(!last) return null; const r=cw.getBoundingClientRect(), 
   const tryE=(f,fixed,notch)=>{ const dd=Math.abs(px-xOf(f)); if(dd<bd){ bd=dd; best={fixed,notch}; } };
   (last.notch||[]).forEach(([c0,w0])=>{ tryE(F(c0-w0/2),F(c0+w0/2),c0); tryE(F(c0+w0/2),F(c0-w0/2),c0); });   // yellow notch edges (Ivan, 1/12)
   const fa=F(last.off-last.bw/2), fb=F(last.off+last.bw/2); tryE(fa,fb); tryE(fb,fa); return best; }
+function insideAt(ev){ if(!last) return null; const f=binAt(ev,cw), hz=(f-0.5)*last.fs;     // inside a notch or the band (to move it)
+  const n=(last.notch||[]).find(([c0,w0])=>Math.abs(hz-c0)<=w0/2); if(n) return {notch:n[0],w:n[1]};
+  if(Math.abs(hz-last.off)<=last.bw/2) return {band:true}; return null; }
+function grabAt(ev){ const ins=insideAt(ev);      // a notch narrower than 14 px is moved from anywhere inside; wider ones have edges
+  if(ins&&ins.notch!==undefined){ const r=cw.getBoundingClientRect(); if(ins.w/last.fs/(v1-v0)*(r.width-66)<14) return {move:ins}; }
+  const ed=edgeAt(ev); if(ed) return {edge:ed}; return ins? {move:ins} : null; }
 [cs,cw].forEach(c=>{ c.addEventListener('wheel',zoom,{passive:false});
   c.addEventListener('dblclick',()=>{v0=VMIN;v1=VMAX;});
   c.addEventListener('mousedown',ev=>{ if(ev.button!==0) return;
-    if(c===cw){ const ed=edgeAt(ev); if(ed){ sel={a:ed.fixed,b:binAt(ev,c),edge:true,notch:ed.notch}; ev.preventDefault(); return; }   // band edges live on the waterfall (Ivan, 1/12)
+    if(c===cw){ const gr=grabAt(ev), ed=gr&&gr.edge, ins=gr&&gr.move;      // band and notches live on the waterfall (Ivan, 1/12)
+      if(ed){ sel={a:ed.fixed,b:binAt(ev,c),edge:true,notch:ed.notch}; ev.preventDefault(); return; }
+      if(ins){ mv={...ins,f0:binAt(ev,c),f:binAt(ev,c),x:ev.clientX}; cw.style.cursor='move'; ev.preventDefault(); return; }   // drag a notch or the band to move it
       pan={x:ev.clientX,v0,v1,w:c.getBoundingClientRect().width-66}; c.style.cursor='grabbing'; ev.preventDefault(); return; }
     sel={a:binAt(ev,c),b:binAt(ev,c)}; });
   c.addEventListener('mousemove',ev=>{ if(sel&&(c===cs||sel.edge)) sel.b=binAt(ev,c);
-    if(c===cw&&!pan) cw.style.cursor=(sel&&sel.edge)||(!sel&&edgeAt(ev))?'ew-resize':'grab';
+    if(mv) mv.f=binAt(ev,cw);
+    if(c===cw&&!pan){ const gr=(mv||sel)?null:grabAt(ev); cw.style.cursor=mv?'move':(sel&&sel.edge)||(gr&&gr.edge)?'ew-resize':(gr&&gr.move)?'move':'grab'; }
     if(last){ const f=binAt(ev,c), t=document.getElementById('cur');   // tooltip by the cursor: the layout never moves (Ivan, 1/12)
       t.textContent=((last.fc-last.fs/2+last.fs*f+CFG.lo)/1e6).toFixed(4)+' MHz'; t.style.display='block';
       const x=ev.clientX+14, w=t.offsetWidth; t.style.left=(x+w>window.innerWidth-4?ev.clientX-14-w:x)+'px';
@@ -99,7 +108,11 @@ window.addEventListener('mousemove',ev=>{ if(!pan) return; const span=pan.v1-pan
 cw.style.cursor='grab';
 function centreAt(f){ if(!last) return; f=Math.max(VMIN,Math.min(VMAX,f));
   fetch(`http://127.0.0.1:${CFG.port}/set?off=${Math.round((f-0.5)*last.fs)}&bw=${Math.round(last.bw)}`); }
-window.addEventListener('mouseup',ev=>{ if(pan){ const moved=Math.abs(ev.clientX-pan.x); pan=null; cw.style.cursor='grab';
+window.addEventListener('mouseup',ev=>{ if(mv){ const m=mv; mv=null; cw.style.cursor='grab'; if(!last) return; const d=last, dhz=(m.f-m.f0)*d.fs;
+    if(Math.abs(ev.clientX-m.x)<4){ if(m.band) centreAt(binAt(ev,cw)); return; }      // a click, not a drag
+    if(m.band){ fetch(`http://127.0.0.1:${CFG.port}/set?off=${Math.round(d.off+dhz)}&bw=${Math.round(d.bw)}`); return; }
+    fetch(`http://127.0.0.1:${CFG.port}/set?renotch=${Math.round(m.notch)}:${Math.round(m.notch+dhz)}:${Math.round(m.w)}`); return; }
+  if(pan){ const moved=Math.abs(ev.clientX-pan.x); pan=null; cw.style.cursor='grab';
     if(moved<4) centreAt(binAt(ev,cw)); return; } if(!sel||!last){sel=null;return;} const d=last, a=Math.max(VMIN,Math.min(sel.a,sel.b)), b=Math.min(VMAX,Math.max(sel.a,sel.b)), sel_edge=!!sel.edge, sel_notch=sel.notch; sel=null;
   if(sel_edge&&sel_notch!==undefined){ fetch(`http://127.0.0.1:${CFG.port}/set?renotch=${Math.round(sel_notch)}:${Math.round(((a+b)/2-0.5)*d.fs)}:${Math.round(Math.max(100,(b-a)*d.fs))}`); return; }
   if(sel_edge){ const bw=Math.max(2000,(b-a)*d.fs); fetch(`http://127.0.0.1:${CFG.port}/set?off=${Math.round(((a+b)/2-0.5)*d.fs)}&bw=${Math.round(bw)}`); return; }
@@ -133,11 +146,12 @@ function drawSpec(){ if(!last) return; const d=last, n=d.spec.length, va=d.va??0
 function wfBand(d){ const c=cw, g=c.getContext('2d'), w=c.width, h=c.height, dpr=window.devicePixelRatio||1;   // band on the waterfall
   const Lp=Math.round(58*dpr), Rp=Math.round(8*dpr), X=f=>Lp+(w-Lp-Rp)*(f-v0)/(v1-v0), F=hz=>0.5+hz/d.fs;
   let a=F(d.off-d.bw/2), b=F(d.off+d.bw/2); if(sel&&sel.edge&&sel.notch===undefined){ a=Math.min(sel.a,sel.b); b=Math.max(sel.a,sel.b); }
+  if(mv&&mv.band){ a+=mv.f-mv.f0; b+=mv.f-mv.f0; }
   const xa=X(a), xb=X(b), xc=X((a+b)/2), in_=x=>x>=Lp&&x<=w-Rp;
   g.save(); g.beginPath(); g.rect(Lp,0,w-Lp-Rp,h); g.clip();
   const bx=Math.max(Lp,xa), bwid=Math.min(w-Rp,xb)-bx;          // whole window shaded orange, signals still visible (Ivan, 1/12)
   g.globalCompositeOperation='color'; g.fillStyle='#ff8c00'; g.fillRect(bx,0,bwid,h);
-  g.globalCompositeOperation='screen'; g.fillStyle='rgba(255,170,90,.70)'; g.fillRect(bx,0,bwid,h);   // lighter orange (Ivan, 1/12)
+  g.globalCompositeOperation='screen'; g.fillStyle='rgba(255,195,130,.80)'; g.fillRect(bx,0,bwid,h);   // lighter orange (Ivan, 1/12)
   g.globalCompositeOperation='source-over';
   g.strokeStyle='#f58518'; g.lineWidth=1.5*dpr; [xa,xb].forEach(x=>{ if(in_(x)){ g.beginPath(); g.moveTo(x,0); g.lineTo(x,h); g.stroke(); } });
   g.strokeStyle='rgba(192,90,0,.9)'; g.lineWidth=1.5*dpr; if(in_(xc)){ g.beginPath(); g.moveTo(xc,0); g.lineTo(xc,h); g.stroke(); }
@@ -145,6 +159,7 @@ function wfBand(d){ const c=cw, g=c.getContext('2d'), w=c.width, h=c.height, dpr
   [xa,xb].forEach(x=>{ if(in_(x)){ g.fillRect(x-3*dpr,h/2-13*dpr,6*dpr,26*dpr); g.strokeRect(x-3*dpr,h/2-13*dpr,6*dpr,26*dpr); } });   // grips
   (d.notch||[]).forEach(([c0,w0])=>{ let na=F(c0-w0/2), nb=F(c0+w0/2);      // notches: yellow, grips at 1/4 height
     if(sel&&sel.edge&&sel.notch!==undefined&&Math.abs(sel.notch-c0)<1){ na=Math.min(sel.a,sel.b); nb=Math.max(sel.a,sel.b); }
+    if(mv&&mv.notch!==undefined&&Math.abs(mv.notch-c0)<1){ na+=mv.f-mv.f0; nb+=mv.f-mv.f0; }
     const x0=Math.max(Lp,X(na)), x1=Math.min(w-Rp,X(nb)); if(x1<=x0) return;
     g.globalCompositeOperation='color'; g.fillStyle='#ffd400'; g.fillRect(x0,0,x1-x0,h);
     g.globalCompositeOperation='screen'; g.fillStyle='rgba(255,230,90,.65)'; g.fillRect(x0,0,x1-x0,h); g.globalCompositeOperation='source-over';
@@ -189,5 +204,5 @@ def html(port: int, lo_hz: float, trv_label: str) -> str:
                    "tnotch": i18n.tr("notch (clic destro per togliere)"), "tprop": i18n.tr("banda proposta"),
                    "dcnote": i18n.tr("Al centro dell'RSP1A c'è sempre un picco finto (DC spike): è un difetto di tutti gli SDR, non un segnale vero. I <b id='dcn'></b> kHz attorno al centro vengono tolti dal calcolo della potenza. Si regola in «Parametri di misura» → «Esclusione attorno a 0 Hz»."),
                    "width": i18n.tr("larghezza"), "narrow": i18n.tr("stringi la banda"), "widen": i18n.tr("allarga la banda"),
-                   "help": i18n.tr("rotella = zoom, doppio clic = tutto, trascina sullo spettro = banda di misura, trascina un bordo arancione o giallo sul waterfall = stringi o allarga la banda o il notch, clic = centra la banda lì, trascina sul waterfall = sposta la vista, clic destro = notch su una spuria (di nuovo per toglierlo)")}}
+                   "help": i18n.tr("rotella = zoom, doppio clic = tutto, trascina sullo spettro = banda di misura, trascina un bordo arancione o giallo sul waterfall = stringi o allarga la banda o il notch, trascina dentro la banda o un notch = spostalo, clic = centra la banda lì, trascina sul waterfall = sposta la vista, clic destro = notch su una spuria (di nuovo per toglierlo)")}}
     return CSS + "<div id='nz'></div>" + JS.replace("__CFG__", json.dumps(cfg))
