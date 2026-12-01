@@ -441,6 +441,7 @@ class Radiometer:
         self.error = ""
         self.connected = False
         self.frames = 0
+        self.last_iq = 0.0                    # time.monotonic() of the last IQ block (the Live status light)
         self.if_band = None              # transverter IF band (Hz, absolute), set by the page from the setup in use
         self.want_fc = None              # centre wanted for SDRconnect (middle of the IF band), set once per connection
         self.fc_set = None               # the centre EMELab last sent
@@ -632,7 +633,7 @@ class Radiometer:
                         continue                                 # spectrum asked only as a diagnostic
                     if typ == IQ_PRIMARY:
                         self.frames += 1
-                        last_iq = time.monotonic()
+                        last_iq = self.last_iq = time.monotonic()
                         self._feed(iq_from_bytes(data[2:]))
             try:
                 ws.send(msg("iq_stream_enable", "", "false"))
@@ -657,6 +658,7 @@ class Radiometer:
             n = np.arange(chunk)
             iq += 0.01 * np.exp(2j * np.pi * 150_000 / fs * n)       # a birdie at +150 kHz
             self.frames += 1
+            self.last_iq = time.monotonic()
             self._feed(iq)
             t_next += chunk / fs
             self._stop.wait(max(0.0, t_next - time.monotonic()))
@@ -888,6 +890,25 @@ def stop():
     if _RADIO is not None:
         _RADIO.stop()
     _RADIO = None
+
+
+def port_open(host: str, port: int, timeout: float = 0.4) -> bool:
+    """Does something answer on host:port (SDRconnect's WebSocket server)? Only a TCP connect, nothing is sent."""
+    try:
+        with socket.create_connection((host, int(port)), timeout=timeout):
+            return True
+    except OSError:
+        return False
+
+
+def live_state(host: str, port: int) -> dict:
+    """For the Live status light (read-only, never starts the reader): is SDRconnect answering, is EMELab's
+    reader connected, are IQ samples arriving."""
+    rad = _RADIO
+    measuring = bool(rad is not None and not rad.demo and rad.alive)
+    iq_age = (time.monotonic() - rad.last_iq) if measuring and rad.last_iq else None
+    return {"open": port_open(host, port), "measuring": measuring,
+            "connected": bool(measuring and rad.connected), "iq_age_s": iq_age}
 
 
 # ---------------------------------------------------------------- is SDRconnect installed? is there a newer one?

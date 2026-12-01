@@ -395,7 +395,17 @@ def watchdog_items(D=None) -> list[dict]:
                            wsjtx_on=bool(svc and svc.running), wsjtx_last=getattr(svc, "last_seen", None), wsjtx_problems=probs,
                            bkt=clock.get("bkt") if svc and svc.running else None, ntp=clock.get("ntp"), dt=dt if n >= 3 else None,
                            cam_on=cam_on, cam_age_s=age, cam_error=getattr(src, "error", None) if src else None,
-                           cam_kind=sets.get("cam_source", "asi"))
+                           cam_kind=sets.get("cam_source", "asi"), **_sdrc_check(sets))
+
+
+def _sdrc_check(sets) -> dict:
+    """SDRconnect status for the watchdog, only when ☀️ Sun/Moon Noise is set to read it (never starts a reader)."""
+    cfg = sets.get("noise") or {}
+    if cfg.get("source") != "sdrconnect":
+        return {}
+    from emelab import sdrconnect
+    return {"sdrc_on": True, "sdrc": sdrconnect.live_state(cfg.get("host", "127.0.0.1"),
+                                                            int(cfg.get("port", sdrconnect.DEFAULT_PORT)))}
 
 
 _ICON = {"ok": "🟢", "warn": "🟡", "bad": "🔴"}
