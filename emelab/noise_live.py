@@ -17,6 +17,9 @@ CSS = """<style>
  canvas{width:100%;display:block;border:1px solid #e6e6ea;border-radius:6px;margin-bottom:6px}
  .btn{font-size:12px;border:1px solid #ccc;background:#fafafa;border-radius:5px;padding:1px 7px;cursor:pointer}
  .bwb{font-size:15px;font-weight:700;border:1px solid #c05a00;color:#c05a00;background:#fff;border-radius:5px;width:26px;height:24px;cursor:pointer;padding:0;line-height:20px}
+ .lgi{position:relative;cursor:help}.lgi .tipbox{display:none;position:absolute;right:0;top:18px;width:360px;white-space:normal;z-index:6;
+   background:#fff;border:1px solid #aaa;border-radius:6px;padding:7px 9px;font-size:12px;line-height:1.4;color:#222;box-shadow:0 2px 8px rgba(0,0,0,.15)}
+ .lgi:hover .tipbox{display:block}
  .btn.on{background:#ff4b4b;color:#fff;border-color:#ff4b4b}
 </style>"""
 
@@ -26,7 +29,7 @@ const T = CFG.txt;
 const host = document.getElementById('nz');
 host.innerHTML = `<div class="hd"><b>${T.power}</b><span class="big" id="pv">—</span><span class="st" id="st">${T.wait}</span>
  <span style="flex:1"></span>${[30,120,600].map(s=>`<button class="btn" data-s="${s}">${s<120?s+' s':(s/60)+' min'}</button>`).join('')}</div>
- <canvas id="cp" height="170"></canvas><div class="hd"><b style="white-space:nowrap">${T.spec}</b><span class="big" id="rfc" style="white-space:nowrap"></span><span style="white-space:nowrap;align-self:center"><span class="st">${T.width}</span> <button class="bwb" data-d="down" title="${T.narrow}">−</button> <b id="bwv" style="font-size:20px;font-variant-numeric:tabular-nums;display:inline-block;min-width:76px;text-align:center"></b> <button class="bwb" data-d="up" title="${T.widen}">+</button></span><div class="lg" style="display:flex;gap:18px;font-size:12px;color:#444;margin-left:auto;align-self:center;white-space:nowrap"><span><i style="display:inline-block;width:14px;height:10px;background:rgba(245,133,24,.35);border-left:2px solid #c05a00;margin-right:5px"></i>${T.tband}</span><span><i style="display:inline-block;width:14px;height:10px;background:rgba(120,120,120,.35);margin-right:5px"></i>${T.tdc}</span><span><i style="display:inline-block;width:14px;height:10px;background:rgba(224,49,49,.4);margin-right:5px"></i>${T.tnotch}</span><span><i style="display:inline-block;width:14px;height:10px;background:rgba(47,158,68,.25);border:1px dashed #2f9e44;margin-right:5px"></i>${T.tprop}</span></div></div>
+ <canvas id="cp" height="170"></canvas><div class="hd"><b style="white-space:nowrap">${T.spec}</b><span class="big" id="rfc" style="white-space:nowrap"></span><span style="white-space:nowrap;align-self:center"><span class="st">${T.width}</span> <button class="bwb" data-d="down" title="${T.narrow}">−</button> <b id="bwv" style="font-size:20px;font-variant-numeric:tabular-nums;display:inline-block;min-width:76px;text-align:center"></b> <button class="bwb" data-d="up" title="${T.widen}">+</button></span><div class="lg" style="display:flex;gap:18px;font-size:12px;color:#444;margin-left:auto;align-self:center;white-space:nowrap"><span><i style="display:inline-block;width:14px;height:10px;background:rgba(245,133,24,.35);border-left:2px solid #c05a00;margin-right:5px"></i>${T.tband}</span><span><i style="display:inline-block;width:14px;height:10px;background:rgba(120,120,120,.35);margin-right:5px"></i>${T.tdc} <span class="lgi">ⓘ<span class="tipbox">${T.dcnote}</span></span></span><span><i style="display:inline-block;width:14px;height:10px;background:rgba(224,49,49,.4);margin-right:5px"></i>${T.tnotch}</span><span><i style="display:inline-block;width:14px;height:10px;background:rgba(47,158,68,.25);border:1px dashed #2f9e44;margin-right:5px"></i>${T.tprop}</span></div></div>
  <canvas id="cs" height="130"></canvas><canvas id="cw" height="130"></canvas><div class="st" id="rf" style="margin:4px 0 0 58px;font-size:12px;color:#555"></div><div id="cur" style="position:fixed;display:none;pointer-events:none;z-index:5;white-space:nowrap;font-size:12px;background:rgba(255,255,255,.92);border:1px solid #aaa;border-radius:4px;padding:1px 6px;color:#222"></div>`;
 let span = 120; const btns = host.querySelectorAll('.btn');
 function setSpan(s){span=s;btns.forEach(b=>b.classList.toggle('on',+b.dataset.s===s));}
@@ -69,17 +72,17 @@ function binAt(ev,c){ const r=c.getBoundingClientRect(), L=58, R=8; const fr=Mat
   return v0+(v1-v0)*fr; }                         // fraction 0..1 of the whole spectrum
 function zoom(ev){ ev.preventDefault(); const f=binAt(ev,ev.currentTarget), k=ev.deltaY<0?0.8:1.25;
   let a=f-(f-v0)*k, b=f+(v1-f)*k; if(b-a>=VMAX-VMIN){a=VMIN;b=VMAX;} if(a<VMIN){b+=VMIN-a;a=VMIN;} if(b>VMAX){a-=b-VMAX;b=VMAX;} v0=Math.max(VMIN,a); v1=Math.min(VMAX,b); }
-function edgeAt(ev){ if(!last) return null; const r=cs.getBoundingClientRect(), L=58, R=8, px=ev.clientX-r.left;   // band edge under the mouse (±6 px)
+function edgeAt(ev){ if(!last) return null; const r=cw.getBoundingClientRect(), L=58, R=8, px=ev.clientX-r.left;   // band edge under the mouse (±6 px)
   const xOf=f=>L+(r.width-L-R)*(f-v0)/(v1-v0), fa=0.5+(last.off-last.bw/2)/last.fs, fb=0.5+(last.off+last.bw/2)/last.fs;
   if(Math.abs(px-xOf(fa))<=6) return {fixed:fb}; if(Math.abs(px-xOf(fb))<=6) return {fixed:fa}; return null; }
 [cs,cw].forEach(c=>{ c.addEventListener('wheel',zoom,{passive:false});
   c.addEventListener('dblclick',()=>{v0=VMIN;v1=VMAX;});
   c.addEventListener('mousedown',ev=>{ if(ev.button!==0) return;
-    if(c===cw){ pan={x:ev.clientX,v0,v1,w:c.getBoundingClientRect().width-66}; c.style.cursor='grabbing'; ev.preventDefault(); return; }
-    const ed=edgeAt(ev); if(ed){ sel={a:ed.fixed,b:binAt(ev,c),edge:true}; ev.preventDefault(); return; }   // drag an edge: narrow / widen (Ivan, 1/12)
+    if(c===cw){ const ed=edgeAt(ev); if(ed){ sel={a:ed.fixed,b:binAt(ev,c),edge:true}; ev.preventDefault(); return; }   // band edges live on the waterfall (Ivan, 1/12)
+      pan={x:ev.clientX,v0,v1,w:c.getBoundingClientRect().width-66}; c.style.cursor='grabbing'; ev.preventDefault(); return; }
     sel={a:binAt(ev,c),b:binAt(ev,c)}; });
-  c.addEventListener('mousemove',ev=>{ if(sel&&c===cs) sel.b=binAt(ev,c);
-    if(c===cs) cs.style.cursor=(sel&&sel.edge)||(!sel&&edgeAt(ev))?'ew-resize':'';
+  c.addEventListener('mousemove',ev=>{ if(sel&&(c===cs||sel.edge)) sel.b=binAt(ev,c);
+    if(c===cw&&!pan) cw.style.cursor=(sel&&sel.edge)||(!sel&&edgeAt(ev))?'ew-resize':'grab';
     if(last){ const f=binAt(ev,c), t=document.getElementById('cur');   // tooltip by the cursor: the layout never moves (Ivan, 1/12)
       t.textContent=((last.fc-last.fs/2+last.fs*f+CFG.lo)/1e6).toFixed(4)+' MHz'; t.style.display='block';
       const x=ev.clientX+14, w=t.offsetWidth; t.style.left=(x+w>window.innerWidth-4?ev.clientX-14-w:x)+'px';
@@ -114,21 +117,32 @@ function drawSpec(){ if(!last) return; const d=last, n=d.spec.length, va=d.va??0
   const X=f=>L.l+(w-L.l-L.r)*(f-v0)/(v1-v0), Y=y=>L.t+(h-L.t-L.b)*(y1-y)/(y1-y0), F=hz=>0.5+hz/d.fs;
   const band=(lo,hi,col)=>{ const xa=Math.max(L.l,X(lo)), xb=Math.min(w-L.r,X(hi)); if(xb>xa){ g.fillStyle=col; g.fillRect(xa,L.t,xb-xa,h-L.t-L.b);} };
   const vline=(f,col)=>{ const x=X(f); if(x<L.l||x>w-L.r) return; g.strokeStyle=col; g.lineWidth=1.5*dpr; g.beginPath(); g.moveTo(x,L.t); g.lineTo(x,h-L.b); g.stroke(); };
-  band(F(d.off-d.bw/2),F(d.off+d.bw/2),'rgba(245,133,24,.15)'); vline(F(d.off),'rgba(192,90,0,.9)');
-  if(!sel) [F(d.off-d.bw/2),F(d.off+d.bw/2)].forEach(f=>{ const x=X(f); if(x<L.l||x>w-L.r) return;      // grips: drag to narrow / widen
-    g.fillStyle='rgba(192,90,0,.85)'; g.fillRect(x-2*dpr,L.t+(h-L.t-L.b)/2-11*dpr,4*dpr,22*dpr); });
+  // the measurement band, its centre and the grips are drawn on the waterfall (Ivan, 1/12)
   band(F(-d.dc),F(d.dc),'rgba(120,120,120,.25)');
   if(d.prop){ const pa=F(d.prop[0]-d.prop[1]/2), pb=F(d.prop[0]+d.prop[1]/2); band(pa,pb,'rgba(47,158,68,.18)');
     g.save(); g.setLineDash([5*dpr,4*dpr]); g.strokeStyle='#2f9e44'; g.lineWidth=1.5*dpr;
     [pa,pb].forEach(f=>{ const x=X(f); if(x>=L.l&&x<=w-L.r){ g.beginPath(); g.moveTo(x,L.t); g.lineTo(x,h-L.b); g.stroke(); } }); g.restore(); }
   (d.notch||[]).forEach(([c0,w0])=>band(F(c0-w0/2),F(c0+w0/2),'rgba(224,49,49,.30)'));
-  if(sel){ band(Math.min(sel.a,sel.b),Math.max(sel.a,sel.b),'rgba(76,120,168,.25)'); }
+  if(sel&&!sel.edge){ band(Math.min(sel.a,sel.b),Math.max(sel.a,sel.b),'rgba(76,120,168,.25)'); }
   g.strokeStyle='#4c78a8';g.lineWidth=1*dpr;g.beginPath(); let first=true;
   for(let i=0;i<n;i++){ const f=fr(i); if(f<v0||f>v1) continue; first?g.moveTo(X(f),Y(d.spec[i])):g.lineTo(X(f),Y(d.spec[i])); first=false; } g.stroke();
   document.getElementById('rfc').innerHTML = `<span style="font-size:13px;font-weight:400;opacity:.75">${T.centre}</span> ${rfF(d,F(d.off)).toFixed(4)} MHz`;
+  const dcn=document.getElementById('dcn'); if(dcn) dcn.textContent='±'+(d.dc/1e3).toFixed(1);
   document.getElementById('bwv').textContent = d.bw>=10e3? (d.bw/1e3).toFixed(0)+' kHz' : (d.bw/1e3).toFixed(1)+' kHz';
   document.getElementById('rf').textContent = `${T.band} ${rfF(d,F(d.off-d.bw/2)).toFixed(4)} – ${rfF(d,F(d.off+d.bw/2)).toFixed(4)} MHz RF · ${CFG.trv} · ${T.help}`;
-  const med=s[Math.floor(s.length/2)]; drawWf(med-6,med+14); }
+  const med=s[Math.floor(s.length/2)]; drawWf(med-6,med+14); wfBand(d); }
+function wfBand(d){ const c=cw, g=c.getContext('2d'), w=c.width, h=c.height, dpr=window.devicePixelRatio||1;   // band on the waterfall
+  const Lp=Math.round(58*dpr), Rp=Math.round(8*dpr), X=f=>Lp+(w-Lp-Rp)*(f-v0)/(v1-v0), F=hz=>0.5+hz/d.fs;
+  let a=F(d.off-d.bw/2), b=F(d.off+d.bw/2); if(sel&&sel.edge){ a=Math.min(sel.a,sel.b); b=Math.max(sel.a,sel.b); }
+  const xa=X(a), xb=X(b), xc=X((a+b)/2), in_=x=>x>=Lp&&x<=w-Rp;
+  g.save(); g.beginPath(); g.rect(Lp,0,w-Lp-Rp,h); g.clip();
+  g.fillStyle='rgba(255,170,60,.13)'; g.fillRect(Math.max(Lp,xa),0,Math.min(w-Rp,xb)-Math.max(Lp,xa),h);
+  g.strokeStyle='#f58518'; g.lineWidth=2*dpr; [xa,xb].forEach(x=>{ if(in_(x)){ g.beginPath(); g.moveTo(x,0); g.lineTo(x,h); g.stroke(); } });
+  g.setLineDash([6*dpr,4*dpr]); g.lineWidth=1.5*dpr; if(in_(xc)){ g.beginPath(); g.moveTo(xc,0); g.lineTo(xc,h); g.stroke(); } g.setLineDash([]);
+  g.fillStyle='#f58518'; g.strokeStyle='#fff'; g.lineWidth=1*dpr;
+  [xa,xb].forEach(x=>{ if(in_(x)){ g.fillRect(x-3*dpr,h/2-13*dpr,6*dpr,26*dpr); g.strokeRect(x-3*dpr,h/2-13*dpr,6*dpr,26*dpr); } });   // grips
+  if(sel&&!sel.edge){ const pa=X(Math.min(sel.a,sel.b)), pb=X(Math.max(sel.a,sel.b)); g.fillStyle='rgba(255,255,255,.25)'; g.fillRect(pa,0,pb-pa,h); }
+  g.restore(); }
 function col(v){ v=Math.max(0,Math.min(1,v)); const r=Math.round(255*Math.min(1,Math.max(0,1.6*v-0.5))), gg=Math.round(255*Math.min(1,Math.max(0,1.8*v-0.3))),
   b=Math.round(255*Math.max(0,Math.min(1,v<0.4?0.35+1.6*v:1.6-1.6*v))); return [r,gg,b]; }
 let wfZoom=''; const wfHist=[];                   // rows already shown, newest first: redrawn when the view changes
@@ -162,6 +176,7 @@ def html(port: int, lo_hz: float, trv_label: str) -> str:
                    "now": i18n.tr("adesso"), "cursor": i18n.tr("cursore"), "centre": i18n.tr("centro banda di misura"),
                    "tband": i18n.tr("banda di misura"), "tdc": i18n.tr("centro RSP1A (escluso)"),
                    "tnotch": i18n.tr("notch (clic destro per togliere)"), "tprop": i18n.tr("banda proposta"),
+                   "dcnote": i18n.tr("Al centro dell'RSP1A c'è sempre un picco finto (DC spike): è un difetto di tutti gli SDR, non un segnale vero. I <b id='dcn'></b> kHz attorno al centro vengono tolti dal calcolo della potenza. Si regola in «Parametri di misura» → «Esclusione attorno a 0 Hz»."),
                    "width": i18n.tr("larghezza"), "narrow": i18n.tr("stringi la banda"), "widen": i18n.tr("allarga la banda"),
-                   "help": i18n.tr("rotella = zoom, doppio clic = tutto, trascina sullo spettro = banda di misura, trascina un bordo della banda = stringi o allarga, clic = centra la banda lì, trascina sul waterfall = sposta la vista, clic destro = notch su una spuria (di nuovo per toglierlo)")}}
+                   "help": i18n.tr("rotella = zoom, doppio clic = tutto, trascina sullo spettro = banda di misura, trascina un bordo arancione sul waterfall = stringi o allarga, clic = centra la banda lì, trascina sul waterfall = sposta la vista, clic destro = notch su una spuria (di nuovo per toglierlo)")}}
     return CSS + "<div id='nz'></div>" + JS.replace("__CFG__", json.dumps(cfg))
