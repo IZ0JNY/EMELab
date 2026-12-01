@@ -403,3 +403,23 @@ def test_propose_band_narrows_when_dc_is_always_inside():
     b = sc.propose_band(sp, 2e6, 1e6, 5e3, lo_hz=-900e3, hi_hz=900e3)
     assert b and b.get("narrowed") and b["bw"] < 1e6
     assert not (b["off"] - b["bw"] / 2 < 5e3 and b["off"] + b["bw"] / 2 > -5e3)
+
+
+def test_propose_band_narrows_to_avoid_spurs():
+    # flat noise with a spur every 40 kHz: no 60 kHz window is clean, a narrower one between two spurs is
+    fs, n = 2e6, 4096
+    rng = np.random.default_rng(1)
+    spec = -70 + 0.1 * rng.standard_normal(n)
+    f = (np.arange(n) - n // 2 + 0.5) * fs / n
+    for c in np.arange(-900e3, 900e3, 40e3):
+        spec[np.argmin(abs(f - c))] += 12
+    r = sc.propose_band(spec, fs, 60e3, 5e3, lo_hz=100e3, hi_hz=800e3)
+    assert r["spurs"] == 0 and r.get("spur_narrowed") and r["bw"] < 40e3 and r["from_bw"] == 60e3
+
+
+def test_round_widths():
+    assert sc.round_bw(36_490.0) == 36_000.0 and sc.round_bw(4_270.0) == 4_300.0
+    assert sc.bw_step(36e3, True, 1.8e6) == 50e3 and sc.bw_step(36e3, False, 1.8e6) == 20e3
+    assert sc.bw_step(50e3, False, 1.8e6) == 20e3 and sc.bw_step(1e3, False, 1.8e6) == 1e3
+    assert sc.bw_step(500e3, True, 600e3) == 500e3
+    assert sc.bw_steps_khz(800, 36.49) == [1, 2, 5, 10, 20, 36, 50, 100, 200, 500]

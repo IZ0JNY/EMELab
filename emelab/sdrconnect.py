@@ -237,6 +237,34 @@ def stats(r: list[tuple[datetime, float]]) -> dict | None:
 
 def propose_band(spec_db: np.ndarray, fs: float, bw_hz: float, dc_hz: float, near_hz: float = 0.0,
                  lo_hz: float | None = None, hi_hz: float | None = None, spur_db: float = 3.0) -> dict | None:
+    """The cleanest band of width bw_hz (see _propose); when every window of that width holds spurs, the widest
+    narrower band without spurs (down to MIN_PROP_BW), marked "spur_narrowed" with the width asked "from_bw"
+    (Ivan, 1/12: never propose a band that ends on the spurs)."""
+    best = _propose(spec_db, fs, bw_hz, dc_hz, near_hz, lo_hz, hi_hz, spur_db)
+    if not best or best["spurs"] == 0:
+        return best
+    n = spec_db.size
+    bw = best["bw"] * 0.8
+    while bw >= max(MIN_PROP_BW, 8 * fs / n):
+        r = _propose(spec_db, fs, bw, dc_hz, near_hz, lo_hz, hi_hz, spur_db)
+        if r and r["spurs"] == 0:
+            r["spur_narrowed"], r["from_bw"] = True, best["bw"]
+            return r
+        bw *= 0.8
+    return best
+
+
+MIN_PROP_BW = 5e3
+
+
+def _spur_groups(mask: np.ndarray) -> int:
+    """Number of separate spurs: runs of adjacent bins above the threshold."""
+    m = np.asarray(mask, dtype=np.int8)
+    return int(m[0] + (np.diff(m) == 1).sum()) if m.size else 0
+
+
+def _propose(spec_db: np.ndarray, fs: float, bw_hz: float, dc_hz: float, near_hz: float = 0.0,
+             lo_hz: float | None = None, hi_hz: float | None = None, spur_db: float = 3.0) -> dict | None:
     """The cleanest band of width bw_hz inside [lo_hz, hi_hz] (offsets from the centre; default the usable IF) in the
     spectrum (fft-shifted bins, dBFS). Each candidate is judged by its spurs (bins more than spur_db above the local
     median), its ripple (spread of the smoothed level, dB) and its tilt; DC is never inside. Always returns the best
@@ -255,7 +283,7 @@ def propose_band(spec_db: np.ndarray, fs: float, bw_hz: float, dc_hz: float, nea
             continue
         seg = spec_db[i:i + w]
         med = float(np.median(seg))
-        spurs = int((seg > med + spur_db).sum())
+        spurs = _spur_groups(seg > med + spur_db)
         k = max(1, w // 16)
         sm = np.convolve(seg, np.ones(k) / k, mode="valid")
         ripple = float(np.percentile(sm, 90) - np.percentile(sm, 10))
@@ -269,7 +297,7 @@ def propose_band(spec_db: np.ndarray, fs: float, bw_hz: float, dc_hz: float, nea
                             "tilt_db": round(tilt, 2), "worst_db": round(worst, 1)})
     if best is None and bw > 4 * fs / n:
         # no window of this width avoids the centre (DC) inside the allowed span: try a narrower one
-        r = propose_band(spec_db, fs, bw / 2, dc_hz, near_hz, lo, hi, spur_db)
+        r = _propose(spec_db, fs, bw / 2, dc_hz, near_hz, lo, hi, spur_db)
         if r:
             r["narrowed"] = True
         return r
@@ -734,6 +762,32 @@ class LiveServer:
 PARAMS_VER = 0                           # bumped when the page (canvas) changes the parameters
 
 
+BW_STEPS_KHZ = (1, 2, 5, 10, 20, 50, 100, 200, 500, 1000)
+
+
+def round_bw(bw_hz: float) -> float:
+    """A width without odd decimals (Ivan, 1/12): whole kHz from 10 kHz up, 0.1 kHz below."""
+    return round(bw_hz / 1e3) * 1e3 if bw_hz >= 10e3 else max(100.0, round(bw_hz / 100) * 100.0)
+
+
+def bw_steps_khz(max_khz: float, current_khz: float | None = None) -> list[float]:
+    """The 1-2-5 widths (kHz) up to max_khz, plus the current width (rounded) when it is not one of them."""
+    out = [float(v) for v in BW_STEPS_KHZ if v <= max_khz]
+    if current_khz:
+        c = round_bw(current_khz * 1e3) / 1e3
+        if c not in out:
+            out = sorted(out + [c])
+    return out
+
+
+def bw_step(bw_hz: float, up: bool, max_hz: float) -> float:
+    """Next round 1-2-5 width above or below bw_hz (the − / + buttons by the band width)."""
+    steps = [v * 1e3 for v in BW_STEPS_KHZ if v * 1e3 <= max_hz] or [BW_STEPS_KHZ[0] * 1e3]
+    if up:
+        return next((v for v in steps if v > bw_hz * 1.001), steps[-1])
+    return next((v for v in reversed(steps) if v < bw_hz * 0.999), steps[0])
+
+
 def apply_from_page(q: dict) -> bool:
     """Measurement band chosen on the spectrum (drag) or a notch added on a spur (right click), from the canvas:
     applied at once to the running reader and saved in EMELab's settings, like the boxes of «Parametri di misura»."""
@@ -743,8 +797,11 @@ def apply_from_page(q: dict) -> bool:
         return False
     d = rad.params.to_dict()
     try:
-        if "off" in q and "bw" in q:
-            d["offset_hz"], d["bw_hz"] = float(q["off"]), max(float(q["bw"]), 1000.0)
+        if "bwstep" in q:                            # − / + by the width: next round width, same centre
+            lo, hi = rad.allowed() or (-IF_EDGE * rad.fs, IF_EDGE * rad.fs)
+            d["bw_hz"] = bw_step(float(d["bw_hz"]), q["bwstep"] == "up", hi - lo)
+        elif "off" in q and "bw" in q:
+            d["offset_hz"], d["bw_hz"] = round(float(q["off"]) / 100) * 100.0, max(round_bw(float(q["bw"])), 1000.0)
         elif "notch" in q:
             c, w = (float(x) for x in q["notch"].split(":"))
             d["notches"] = list(d.get("notches") or []) + [(c, max(w, 100.0))]

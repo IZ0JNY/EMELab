@@ -263,6 +263,9 @@ def _proposal_box(D, rad):
            f"{i18n.tr('ondulazione')} {prop['ripple_db']:.2f} dB · {i18n.tr('pendenza')} {prop['tilt_db']:+.2f} dB")
     if prop.get("narrowed"):
         txt += " · " + i18n.tr("più stretta della banda attuale: con quella larghezza il centro dell'RSP1A cadrebbe dentro")
+    if prop.get("spur_narrowed"):
+        txt += " · " + i18n.tr("più stretta della banda attuale") + f" ({prop['from_bw'] / 1e3:.0f} kHz): " + \
+            i18n.tr("con quella larghezza ogni zona dell'IF prende delle spurie, questa è la più larga senza")
     if not ok:
         txt += " · " + i18n.tr("è la zona migliore che c'è: se non basta, stringi la banda")
     c = st.columns([5, 1, 1], vertical_alignment="center")
@@ -291,8 +294,11 @@ def _params(D, cfg):
             st.markdown((Path(__file__).resolve().parent /
                          f"noise_info_{'it' if i18n.get_lang() == 'it' else 'en'}.md").read_text(encoding="utf-8"))
         c = st.columns(4)
-        bw = c[0].number_input("Larghezza di banda di misura (kHz)", 1.0, fs * 0.9 / 1e3, min(p.bw_hz / 1e3, fs * 0.9 / 1e3),
-                               10.0, key="nz_bw", help="Più larga = lettura più stabile. Tienila lontana da portanti e segnali.")
+        opts = sc.bw_steps_khz(fs * 0.9 / 1e3, p.bw_hz / 1e3)   # round 1-2-5 steps, plus the width set on the spectrum
+        cur = sc.round_bw(p.bw_hz) / 1e3
+        bw = c[0].selectbox("Larghezza di banda di misura (kHz)", opts, index=opts.index(cur) if cur in opts else 0,
+                            format_func=lambda v: f"{v:g}", key="nz_bw",
+                            help="Più larga = lettura più stabile. Tienila lontana da portanti e segnali.")
         if rf and fc:
             lo = rf["lo_hz"]
             al = (rad.allowed() if rad else None) or (-fs / 2, fs / 2)
