@@ -1,3 +1,21 @@
+## EMELab 0.1.31 BETA TEST per Windows / for Windows
+
+**Installazione / Installation:** `EMELab-Setup-0.1.31.exe` (senza diritti di amministratore / no admin rights) oppure / or `EMELab-0.1.31-portable.zip` → `EMELab.bat`. Controllo del file scaricato / check the download: `SHA256SUMS.txt`.
+
+### 🇮🇹 Novità
+- **nanoHam con nanoHam Console 0.6.5:** fibra ottica, Wi-Fi o fibra e Wi-Fi (LINK OPTICAL / LINK Wi-Fi / LINK OPTICAL + Wi-Fi); porta COM del cavo della fibra trovata da sola, 115200 fisso; Wi-Fi con ricerca reti e segnale, «Salva e manda alla NanoHam»; se la fibra tace legge il Wi-Fi da solo; S/N e nome scritto nella scheda; uscite Out1 e Out2 con i pulsanti; allarmi spenti all'avvio finché non arrivano dati; grafici a linee, gradini, punti, area o barre con ⚙ per ogni grafico; colore ed etichetta per canale; nuova pagina 🔎 Analisi dei log CSV, tutta sul PC.
+- **☀️ Sun/Moon Noise (nuova scheda):** radiometro di rumore del Sole e della Luna con l'RSP1A sulla media frequenza a 144 MHz.
+- **🔴 Live:** la spia di SDRconnect nel watchdog (aperto, collegato, IQ in arrivo).
+- **📚 Libreria Componenti:** nuovo nome della scheda dei tuoi componenti (in inglese Device Library).
+- **🛒 Mercato componenti:** aggiornata la ricerca di mercato.
+
+### 🇬🇧 What's new
+- **nanoHam with nanoHam Console 0.6.5:** optical fiber, Wi-Fi or fiber and Wi-Fi (LINK OPTICAL / LINK Wi-Fi / LINK OPTICAL + Wi-Fi); COM port of the fiber cable found by itself, 115200 fixed; Wi-Fi with network search and signal, «Save and send to the NanoHam»; a silent fiber switches to the Wi-Fi by itself; S/N and the name saved in the board; Out1 and Out2 outputs with buttons; alarms off at start-up until data arrive; charts as lines, steps, points, area or bars with a ⚙ for each chart; colour and label per channel; new 🔎 Analysis page for the CSV logs, all on the PC.
+- **☀️ Sun/Moon Noise (new tab):** Sun and Moon noise radiometer with the RSP1A on the 144 MHz IF.
+- **🔴 Live:** SDRconnect light in the watchdog (open, connected, IQ arriving).
+- **📚 Device Library:** new name of the tab with your own components.
+- **🛒 Market Survey:** market research updated.
+
 ## EMELab 0.1.30 BETA TEST per Windows / for Windows
 
 **Installazione / Installation:** `EMELab-Setup-0.1.30.exe` (senza diritti di amministratore / no admin rights) oppure / or `EMELab-0.1.30-portable.zip` → `EMELab.bat`. Controllo del file scaricato / check the download: `SHA256SUMS.txt`.
