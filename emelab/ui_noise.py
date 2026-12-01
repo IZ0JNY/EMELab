@@ -150,26 +150,25 @@ def _install_box():
         S["nz_inst"] = sc.installed()
         S["nz_latest"] = sc.latest_version()
     inst, latest = S["nz_inst"], S["nz_latest"]
-    free = i18n.tr("SDRconnect è gratuito: lo distribuisce SDRplay, il produttore dell'RSP1A.")
     st.button("🔄 " + i18n.tr("Ricontrolla SDRconnect"), key="nz_recheck", on_click=lambda: S.pop("nz_inst", None),
               help=i18n.tr("Dopo averlo installato o aggiornato."))
     if not inst:
         st.warning(i18n.tr("SDRconnect non risulta installato su questo PC.") + " " +
                    i18n.tr("Scaricalo da sdrplay.com (contiene anche i driver dell'RSP1A), installalo e riapri questa scheda.") +
-                   (f" {i18n.tr('Versione attuale')}: {latest}." if latest else "") + " " + free)
+                   (f" {i18n.tr('Versione attuale')}: {latest}." if latest else ""))
         st.link_button("⬇️ " + i18n.tr("Scarica SDRconnect"), sc.SDRCONNECT_DOWNLOAD)
         return
     ver = inst.get("version") or "?"
     if sc.newer_available(inst.get("version"), latest):
         c = st.columns([4, 1])
-        c[0].info(f"🆕 SDRconnect {latest} " + i18n.tr("disponibile") + f" ({i18n.tr('installato')}: {ver}). " + free)
+        c[0].info(f"🆕 SDRconnect {latest} " + i18n.tr("disponibile") + f" ({i18n.tr('installato')}: {ver}).")
         c[1].link_button("⬇️ " + i18n.tr("Scarica SDRconnect"), sc.SDRCONNECT_DOWNLOAD)
     else:
         if inst.get("exe") and os.name == "nt":
-            st.button("▶ " + i18n.tr("Apri SDRconnect"), key="nz_open_sdrc", on_click=lambda: os.startfile(inst["exe"]), help=free)
+            st.button("▶ " + i18n.tr("Apri SDRconnect"), key="nz_open_sdrc", on_click=lambda: os.startfile(inst["exe"]))
         st.caption(f"✅ SDRconnect {ver} " + i18n.tr("installato") +
                    (f" · {i18n.tr('ultima versione')} {latest}" if latest else "") +
-                   (f" · {inst['folder']}" if inst.get("folder") else "") + " · " + free)
+                   (f" · {inst['folder']}" if inst.get("folder") else ""))
 
 
 def _connection(cfg):
