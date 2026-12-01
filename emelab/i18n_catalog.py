@@ -3659,7 +3659,6 @@ ENTRIES = [
     ('Proposta (in verde sullo spettro)', 'Proposal (green on the spectrum)'),
     ('spurie', 'spurs'),
     ('ondulazione', 'ripple'),
-    ('pendenza', 'tilt'),
     ("è la zona migliore che c'è: se non basta, stringi la banda", 'it is the best zone there is: if it is not enough, narrow the band'),
     ('Applica', 'Apply'),
     ("più stretta della banda attuale: con quella larghezza il centro dell'RSP1A cadrebbe dentro", "narrower than the current band: at that width the RSP1A centre would fall inside"),
