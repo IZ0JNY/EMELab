@@ -35,12 +35,15 @@ def refused(err: str | None) -> bool:
     return "10061" in e or "refused" in e or "errno 111" in e
 
 
+SDRC_IQ_STALE_S = 5.0                  # no IQ block for this long = not arriving
+
+
 def checks(*, now: datetime | None = None, gpsdo: dict | None = None, gpsdo_on: bool = False,
            dd: dict | None = None, dd_err: str | None = None, dd_on: bool = False, dd_err_since: datetime | None = None,
            wsjtx_on: bool = False, wsjtx_last: datetime | None = None, wsjtx_problems: list | None = None,
            bkt: dict | None = None, ntp: dict | None = None, dt: float | None = None,
            cam_on: bool = False, cam_age_s: float | None = None, cam_error: str | None = None,
-           cam_kind: str = "asi") -> list[dict]:
+           cam_kind: str = "asi", sdrc_on: bool = False, sdrc: dict | None = None) -> list[dict]:
     """[{"key", "name", "state": ok/warn/bad, "msg"}] for the parts in use."""
     now = now or datetime.now(timezone.utc)
     out = []
@@ -105,6 +108,18 @@ def checks(*, now: datetime | None = None, gpsdo: dict | None = None, gpsdo_on: 
             add("camera", "Telecamera", "bad", f"nessun fotogramma da {cam_age_s:.0f} s")
         else:
             add("camera", "Telecamera", "ok", "fotogrammi regolari")
+    if sdrc_on and sdrc is not None:               # ☀️ Sun/Moon Noise source (Ivan, 1/12): open · connected · IQ
+        if not sdrc.get("open"):
+            add("sdrconnect", "SDRconnect", "bad" if sdrc.get("measuring") else "warn",
+                "chiuso o server WebSocket spento")
+        elif not sdrc.get("measuring"):
+            add("sdrconnect", "SDRconnect", "warn", "aperto, Sun/Moon Noise non avviato")
+        elif not sdrc.get("connected"):
+            add("sdrconnect", "SDRconnect", "warn", "aperto, collegamento in corso")
+        elif sdrc.get("iq_age_s") is None or sdrc["iq_age_s"] > SDRC_IQ_STALE_S:
+            add("sdrconnect", "SDRconnect", "bad", "collegato, IQ fermi: premi ▶ in SDRconnect")
+        else:
+            add("sdrconnect", "SDRconnect", "ok", "aperto, collegato, IQ in arrivo")
     return out
 
 

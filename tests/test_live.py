@@ -109,3 +109,25 @@ def test_live_tab_renders(tmp_path, monkeypatch, lang):
             assert any("Rotor corrections" in t.label for t in at.toggle)
     finally:
         mt.stop()
+
+
+def test_sdrconnect_watchdog_states():
+    from emelab import watchdog
+
+    def st(**k):
+        items = watchdog.checks(sdrc_on=True, sdrc=k)
+        return [(i["state"], i["msg"]) for i in items if i["key"] == "sdrconnect"][0]
+
+    assert st(open=False, measuring=False)[0] == "warn"
+    assert st(open=False, measuring=True)[0] == "bad"
+    assert st(open=True, measuring=False)[0] == "warn"
+    assert st(open=True, measuring=True, connected=False)[0] == "warn"
+    assert st(open=True, measuring=True, connected=True, iq_age_s=None)[0] == "bad"
+    assert st(open=True, measuring=True, connected=True, iq_age_s=0.3)[0] == "ok"
+    assert not [i for i in watchdog.checks(sdrc_on=False, sdrc={"open": True}) if i["key"] == "sdrconnect"]
+
+
+def test_sdrconnect_live_state_closed_port():
+    from emelab import sdrconnect
+    s = sdrconnect.live_state("127.0.0.1", 1)
+    assert s["open"] is False and s["measuring"] is False
