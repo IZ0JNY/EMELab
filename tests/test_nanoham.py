@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """nanoHam tab: protocol, channels, alarms, link state per board, settings and the tab in both languages."""
+import os
+os.environ["EMELAB_DEMO"] = "1"   # the simulated board, for the tests only (never in the app)
 import csv
 import os
 import time
@@ -72,8 +74,9 @@ def test_three_default_boards_and_roundtrip(tmp_path, monkeypatch):
     monkeypatch.setenv("EMELAB_CONFIG", str(tmp_path))
     from emelab import ui_nanoham
     d = ui_nanoham.load_cfg()
-    assert [b.name for b in d["boards"]] == ["10GHz", "24GHz", "47GHz"]
-    assert all(b.enabled and not b.configured for b in d["boards"])          # nothing opened until a port is chosen
+    assert [b.name for b in d["boards"]] == ["10GHz", "24GHz", "47GHz", "76GHz", "134GHz"]
+    assert [b.enabled for b in d["boards"]] == [True, True, True, False, False]   # 76/134 GHz start OFF
+    assert not any(b.configured for b in d["boards"])                      # nothing opened until a port is chosen
     assert [c.name for c in d["boards"][0].channels][:4] == ["V Helix", "V Master", "V Slave", "V Aux"]
     d["boards"][0].channels[1].alarm_max = 15.0
     d["boards"][1].port = "COM9"
@@ -195,7 +198,11 @@ def test_live_choice_defaults_and_band_board():
     boards = nh.default_boards()
     assert nh.board_for_band(boards, "24G").name == "24GHz"
     assert nh.board_for_band(boards, "10GHz").name == "10GHz"
-    assert nh.board_for_band(boards, "134G") is None
+    assert nh.board_for_band(boards, "134G").name == "134GHz"
+    assert nh.board_for_band(boards, "122G") is None
+    # settings saved with three boards (before 0.1.33): 76 and 134 GHz added, OFF
+    old = nh.load_boards({"boards": [{"name": "10GHz"}, {"name": "24GHz"}, {"name": "47GHz"}]})
+    assert [(b.name, b.enabled) for b in old][3:] == [("76GHz", False), ("134GHz", False)]
 
 
 def test_live_items_and_strip():
@@ -402,3 +409,24 @@ def test_split_shown_hides_boards_without_link():
     assert hidden == [("24GHz", "NO DATA"), ("47GHz", "NO PORTA")]
     shown, hidden = split_shown(bs, st, False)
     assert len(shown) == 3 and hidden == []
+
+
+def test_demo_never_in_the_app(tmp_path, monkeypatch):
+    monkeypatch.setenv("EMELAB_CONFIG", str(tmp_path))
+    monkeypatch.delenv("EMELAB_DEMO")
+    from emelab import settings, ui_nanoham
+    settings.save_settings(nanoham={"boards": [{"name": "10GHz", "port": "DEMO"}, {"name": "24GHz"}]})
+    cfg = ui_nanoham.load_cfg()
+    assert cfg["boards"][0].port == "" and not cfg["boards"][0].demo
+    names, _ = ui_nanoham._port_options(cfg["boards"][0])
+    assert "DEMO" not in names
+
+
+def test_on_off_per_board(tmp_path, monkeypatch):
+    monkeypatch.setenv("EMELAB_CONFIG", str(tmp_path))
+    from emelab import settings, ui_nanoham
+    settings.save_settings(nanoham={"boards": [{"name": "10GHz"}, {"name": "24GHz"}]})
+    cfg = ui_nanoham.load_cfg()
+    assert ui_nanoham.set_enabled(cfg, "24GHz", False)
+    assert not ui_nanoham.set_enabled(cfg, "24GHz", False)
+    assert settings.load_settings()["nanoham"]["boards"][1]["enabled"] is False

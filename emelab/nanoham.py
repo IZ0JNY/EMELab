@@ -32,7 +32,8 @@ serial_ports, guess_fiber_port, nanoham_outputs = _pc.serial_ports, _pc.guess_fi
 reader, stop_reader, active_ports, logger = _pc.reader, _pc.stop_reader, _pc.active_ports, _pc.logger
 wifi_value_ok, label_ok, signal_bars = _pc.wifi_value_ok, _pc.label_ok, _pc.signal_bars
 
-BANDS = ("10GHz", "24GHz", "47GHz")       # Ivan's three setups, one NanoHam each
+BANDS = ("10GHz", "24GHz", "47GHz", "76GHz", "134GHz")   # one NanoHam per setup, all EMELab bands
+BANDS_ON = ("10GHz", "24GHz", "47GHz")    # Ivan's setups today: the 76 and 134 GHz boards start OFF
 LIVE_DEFAULT = (1, 5, 6, 7)               # shown in the 🔴 Live strip until chosen: V Helix, T box, T heatsink, PTT
 
 
@@ -93,13 +94,26 @@ def new_board(name: str):
 
 
 def default_boards() -> list:
-    """The three setups, enabled, each waiting for its COM port (found by itself for the setup in use)."""
-    return [new_board(b) for b in BANDS]
+    """One board per band, each waiting for its COM port (found by itself for the setup in use); 76/134 GHz OFF."""
+    out = [new_board(b) for b in BANDS]
+    for b in out:
+        b.enabled = b.name in BANDS_ON
+    return out
 
 
 def load_boards(d: dict | None) -> list:
-    """Boards from EMELab's settings.json («nanoham» → «boards»), or the three default ones."""
-    return [board_from_dict(b) for b in ((d or {}).get("boards") or []) if isinstance(b, dict)] or default_boards()
+    """Boards from EMELab's settings.json («nanoham» → «boards»), or the default ones. A band missing from older
+    settings (76GHz, 134GHz before 0.1.33) is added, OFF."""
+    boards = [board_from_dict(b) for b in ((d or {}).get("boards") or []) if isinstance(b, dict)]
+    if not boards:
+        return default_boards()
+    have = {band_key(b.name) for b in boards}
+    for name in BANDS:
+        if band_key(name) not in have:
+            nb = new_board(name)
+            nb.enabled = False
+            boards.append(nb)
+    return boards
 
 
 def auto_port(boards: list, band: str, ports=None) -> bool:

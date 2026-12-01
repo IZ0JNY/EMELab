@@ -1,3 +1,19 @@
+## EMELab 0.1.33 BETA TEST per Windows / for Windows
+
+**Installazione / Installation:** `EMELab-Setup-0.1.33.exe` (senza diritti di amministratore / no admin rights) oppure / or `EMELab-0.1.33-portable.zip` → `EMELab.bat`. Controllo del file scaricato / check the download: `SHA256SUMS.txt`.
+
+### 🇮🇹 Novità
+- **nanoHam, niente più DEMO:** la scheda simulata non c'è più; una scheda salvata come DEMO resta senza porta (e quindi nascosta). Tolta anche la sorgente DEMO di ☀️ Sun/Moon Noise.
+- **nanoHam, ON / OFF per ogni scheda** in cima a 🔴 Misure, sempre visibile: OFF = non letta, non registrata, non mostrata.
+- **nanoHam, porta COM e «Accesa» valgono subito**, senza premere «Salva e manda alla NanoHam».
+- **nanoHam a 76GHz e 134GHz:** le schede delle cinque bande, quelle nuove partono su OFF.
+
+### 🇬🇧 What's new
+- **nanoHam, no more DEMO:** the simulated board is gone; a board saved as DEMO is left without port (and so hidden). The DEMO source of ☀️ Sun/Moon Noise is gone too.
+- **nanoHam, ON / OFF for each board** at the top of 🔴 Measurements, always visible: OFF = not read, not logged, not shown.
+- **nanoHam, COM port and «On» take effect at once**, without pressing «Save and send to the NanoHam».
+- **nanoHam at 76GHz and 134GHz:** boards for all five bands, the new ones start OFF.
+
 ## EMELab 0.1.32 BETA TEST per Windows / for Windows
 
 **Installazione / Installation:** `EMELab-Setup-0.1.32.exe` (senza diritti di amministratore / no admin rights) oppure / or `EMELab-0.1.32-portable.zip` → `EMELab.bat`. Controllo del file scaricato / check the download: `SHA256SUMS.txt`.

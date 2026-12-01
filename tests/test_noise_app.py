@@ -1,5 +1,7 @@
 """The ☀️ Sun/Moon Noise test app (only that tab) starts and draws the tab."""
 import os
+os.environ["EMELAB_DEMO"] = "1"   # simulated samples for the tests only (never in the app)
+import os
 
 import pytest
 
