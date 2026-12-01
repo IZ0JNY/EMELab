@@ -57,20 +57,27 @@ function drawPower(){ const c=document.getElementById('cp'), g=c.getContext('2d'
     const age=(Date.now()-lastT)/1000; const s=document.getElementById('st');
     s.innerHTML = last.ov? `<span class="ov">${T.ov}</span>` : (age>2? T.stale : `${T.live} · ${(last.demo?'DEMO':'')}`); } }
 function rfOf(d,i,n){ return (d.fc - d.fs/2 + d.fs*(i+0.5)/n + CFG.lo)/1e6; }
-let v0=0, v1=1, sel=null, wfImg=null;           // zoom (fraction of the spectrum shown) and drag selection
+const VMIN=0.05, VMAX=0.95;                       // only the usable IF (±45 % of the sample rate)
+let v0=VMIN, v1=VMAX, sel=null, pan=null, wfImg=null;           // zoom (fraction of the spectrum shown) and drag selection
 const cs=document.getElementById('cs'), cw=document.getElementById('cw');
 function binAt(ev,c){ const r=c.getBoundingClientRect(), L=58, R=8; const fr=Math.min(1,Math.max(0,(ev.clientX-r.left-L)/(r.width-L-R)));
   return v0+(v1-v0)*fr; }                         // fraction 0..1 of the whole spectrum
 function zoom(ev){ ev.preventDefault(); const f=binAt(ev,ev.currentTarget), k=ev.deltaY<0?0.8:1.25;
-  let a=f-(f-v0)*k, b=f+(v1-f)*k; if(b-a>=1){a=0;b=1;} if(a<0){b-=a;a=0;} if(b>1){a-=b-1;b=1;} v0=Math.max(0,a); v1=Math.min(1,b); }
+  let a=f-(f-v0)*k, b=f+(v1-f)*k; if(b-a>=VMAX-VMIN){a=VMIN;b=VMAX;} if(a<VMIN){b+=VMIN-a;a=VMIN;} if(b>VMAX){a-=b-VMAX;b=VMAX;} v0=Math.max(VMIN,a); v1=Math.min(VMAX,b); }
 [cs,cw].forEach(c=>{ c.addEventListener('wheel',zoom,{passive:false});
-  c.addEventListener('dblclick',()=>{v0=0;v1=1;});
-  c.addEventListener('mousedown',ev=>{ if(ev.button===0) sel={a:binAt(ev,c),b:binAt(ev,c)}; });
-  c.addEventListener('mousemove',ev=>{ if(sel) sel.b=binAt(ev,c); });
+  c.addEventListener('dblclick',()=>{v0=VMIN;v1=VMAX;});
+  c.addEventListener('mousedown',ev=>{ if(ev.button!==0) return;
+    if(c===cw){ pan={x:ev.clientX,v0,v1,w:c.getBoundingClientRect().width-66}; c.style.cursor='grabbing'; ev.preventDefault(); return; }
+    sel={a:binAt(ev,c),b:binAt(ev,c)}; });
+  c.addEventListener('mousemove',ev=>{ if(sel&&c===cs) sel.b=binAt(ev,c); });
   c.addEventListener('contextmenu',ev=>{ ev.preventDefault(); if(!last) return; const f=binAt(ev,c), d=last;
     fetch(`http://127.0.0.1:${CFG.port}/set?notch=${Math.round((f-0.5)*d.fs)}:${Math.round(Math.max(3*d.fs/d.spec.length,(v1-v0)*d.fs/200))}`); }); });
-window.addEventListener('mouseup',()=>{ if(!sel||!last){sel=null;return;} const d=last, a=Math.min(sel.a,sel.b), b=Math.max(sel.a,sel.b); sel=null;
-  if((b-a)*d.fs<2000) return; fetch(`http://127.0.0.1:${CFG.port}/set?off=${Math.round(((a+b)/2-0.5)*d.fs)}&bw=${Math.round((b-a)*d.fs)}`); });
+window.addEventListener('mousemove',ev=>{ if(!pan) return; const span=pan.v1-pan.v0; let a=pan.v0-(ev.clientX-pan.x)/Math.max(50,pan.w)*span;
+  a=Math.max(VMIN,Math.min(VMAX-span,a)); v0=a; v1=a+span; });
+cw.style.cursor='grab';
+window.addEventListener('mouseup',()=>{ if(pan){ pan=null; cw.style.cursor='grab'; return; } if(!sel||!last){sel=null;return;} const d=last, a=Math.max(VMIN,Math.min(sel.a,sel.b)), b=Math.min(VMAX,Math.max(sel.a,sel.b)); sel=null;
+  if((b-a)*d.fs<2000){ fetch(`http://127.0.0.1:${CFG.port}/set?off=${Math.round(((a+b)/2-0.5)*d.fs)}&bw=${Math.round(d.bw)}`); return; }
+  fetch(`http://127.0.0.1:${CFG.port}/set?off=${Math.round(((a+b)/2-0.5)*d.fs)}&bw=${Math.round((b-a)*d.fs)}`); });
 function drawSpec(){ if(!last) return; const d=last, n=d.spec.length; const c=cs, g=c.getContext('2d');
   const [w,h,dpr]=fit(c); const L={l:58*dpr,r:8*dpr,t:6*dpr,b:18*dpr};
   const i0=Math.floor(v0*(n-1)), i1=Math.max(i0+2,Math.ceil(v1*(n-1))), vis=d.spec.slice(i0,i1+1), s=vis.slice().sort((a,b)=>a-b);
@@ -94,7 +101,9 @@ function drawWf(d,y0,y1,i0,i1){ const c=cw, g=c.getContext('2d'); const [w,h]=fi
   for(const sp of rows){ D.copyWithin(stride,0,D.length-stride);
     for(let x=0;x<w;x++){ const fr=(x-Lp)/(w-Lp-Rp); if(fr<0||fr>1){ D[x*4]=D[x*4+1]=D[x*4+2]=255; continue; }
       const v=(sp[Math.round(i0+fr*(i1-i0))]-y0)/(y1-y0); const [r,gg,b]=col(v); D[x*4]=r;D[x*4+1]=gg;D[x*4+2]=b;D[x*4+3]=255; } }
-  g.putImageData(wfImg,0,0); }
+  g.putImageData(wfImg,0,0);
+  const dpr=window.devicePixelRatio||1; g.fillStyle='#666'; g.font=(11*dpr)+'px sans-serif'; g.textAlign='right';
+  g.fillText(T.now,Lp-6*dpr,12*dpr); g.fillText('−'+Math.round(h/10)+' s',Lp-6*dpr,h-4*dpr); }
 function loop(){ try{ drawPower(); drawSpec(); }catch(e){} requestAnimationFrame(loop); }
 requestAnimationFrame(loop);
 </script>"""
@@ -106,5 +115,6 @@ def html(port: int, lo_hz: float, trv_label: str) -> str:
                    "wait": i18n.tr("in attesa dei dati…"), "nolink": i18n.tr("nessun collegamento con EMELab"),
                    "stale": i18n.tr("nessun dato da più di 2 s"), "live": i18n.tr("10 aggiornamenti al secondo"),
                    "ov": i18n.tr("SOVRACCARICO"), "band": i18n.tr("banda di misura"),
-                   "help": i18n.tr("rotella = zoom, doppio clic = tutto, trascina = banda di misura, clic destro = notch su una spuria")}}
+                   "now": i18n.tr("adesso"),
+                   "help": i18n.tr("rotella = zoom, doppio clic = tutto, trascina sullo spettro = banda di misura, clic = centra la banda, trascina sul waterfall = sposta, clic destro = notch su una spuria")}}
     return CSS + "<div id='nz'></div>" + JS.replace("__CFG__", json.dumps(cfg))

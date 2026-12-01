@@ -12,6 +12,7 @@ from __future__ import annotations
 import html
 import json
 import os
+import time
 import math
 from datetime import datetime, timezone
 
@@ -139,6 +140,38 @@ def _connection(cfg):
         if new != cfg:
             cfg.update(new)
             save_cfg(cfg)
+    if cfg["source"] == "sdrconnect":
+        _others(cfg)
+
+
+def _close_others_cb(pids):
+    n = sum(sc.close_process(p) for p in pids)
+    S["nz_closed"] = n
+    S.pop("nz_others_t", None)
+
+
+@_frag(5)
+def _others(cfg):
+    """Other programs connected to SDRconnect: at start and every 15 s while no IQ arrives (a forgotten EMELab can
+    keep the IQ stream for itself). EMELab's own Python can be closed with one click; anything else is only named."""
+    rad = sc.current()
+    now = time.monotonic()
+    due = S.get("nz_others_t") is None or (rad is not None and rad.frames == 0 and now - S["nz_others_t"] > 15)
+    if due:
+        S["nz_others"] = sc.other_clients(int(cfg["port"]))
+        S["nz_others_t"] = now
+    if S.get("nz_closed"):
+        st.success(i18n.tr("Chiusi") + f" {S.pop('nz_closed')} " + i18n.tr("EMELab rimasti aperti. Se l'IQ non riparte, chiudi e riapri SDRconnect."))
+    others = S.get("nz_others") or []
+    if not others:
+        return
+    mine = [o for o in others if sc.is_emelab_process(o["name"])]
+    names = ", ".join(f"{o['name']} (PID {o['pid']})" for o in others)
+    st.warning(i18n.tr("Altri programmi sono collegati a SDRconnect e possono tenersi lo stream IQ:") + " " + names)
+    if mine:
+        st.button(i18n.tr("Chiudi gli altri EMELab collegati") + f" ({len(mine)})", key="nz_close_others",
+                  on_click=_close_others_cb, args=([o["pid"] for o in mine],),
+                  help=i18n.tr("Chiude solo i programmi Python di EMELab collegati a SDRconnect; SDRconnect e gli altri programmi non vengono toccati."))
 
 
 def _clean_band_cb():

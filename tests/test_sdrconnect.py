@@ -276,3 +276,31 @@ def test_last_y_goes_to_new_measurement(tmp_path, monkeypatch):
     ui_noise.fill_new(ss, rec)
     assert ss["em_n_y"] == 12.1 and ss["em_n_kind"] == "sun" and ss["em_y_hot"]["db"] == -27.9
     assert ss["em_n_setup"] == 3 and ss["em_noise_applied"] == rec["t"]
+
+
+def test_band_stays_inside_the_if():
+    fs = 2e6
+    assert sc.fit_band(950e3, 200e3, fs) == (800e3, 200e3)      # pushed inwards from the IF edge
+    assert sc.fit_band(-990e3, 50e3, fs) == (-875e3, 50e3)
+    assert sc.fit_band(0, 5e6, fs) == (0, 1.8e6)               # never wider than 90 % of the IF
+    r = sc.Radiometer(params=sc.Params(integ_s=0.1), demo=True)
+    try:
+        r.set_params(sc.Params(offset_hz=1.5e6, bw_hz=100e3))
+        assert abs(r.params.offset_hz) + r.params.bw_hz / 2 <= sc.IF_EDGE * r.fs + 1
+    finally:
+        r.stop()
+
+
+def test_other_clients_from_netstat():
+    text = """
+  Proto  Local Address          Foreign Address        State           PID
+  TCP    0.0.0.0:5454           0.0.0.0:0              LISTENING       900
+  TCP    127.0.0.1:5454         127.0.0.1:53001        ESTABLISHED     900
+  TCP    127.0.0.1:53001        127.0.0.1:5454         ESTABLISHED     4242
+  TCP    127.0.0.1:53002        127.0.0.1:5454         TIME_WAIT       0
+  TCP    127.0.0.1:53003        127.0.0.1:8590         ESTABLISHED     77
+"""
+    assert sc.parse_netstat(text, 5454) == {4242}
+    assert sc.is_emelab_process("python.exe") and sc.is_emelab_process("PYTHONW.EXE")
+    assert not sc.is_emelab_process("SDRconnect.exe")
+    assert sc.other_clients() == [] or __import__("os").name == "nt"

@@ -86,6 +86,17 @@ class Params:
         return asdict(self)
 
 
+IF_EDGE = 0.45                           # usable part of the IF: ±45 % of the sample rate (the edges roll off)
+
+
+def fit_band(offset_hz: float, bw_hz: float, fs: float) -> tuple[float, float]:
+    """Keeps the measurement band inside the received IF: width at most 90 % of fs, centre moved inwards."""
+    half = IF_EDGE * fs
+    bw = float(min(max(bw_hz, 1000.0), 2 * half))
+    off = float(min(max(offset_hz, -half + bw / 2), half - bw / 2))
+    return off, bw
+
+
 def sigma_db(bw_hz: float, integ_s: float) -> float:
     """Radiometer equation: spread of one reading (dB)."""
     return 4.343 / math.sqrt(max(bw_hz * integ_s, 1.0))
@@ -384,6 +395,7 @@ class Radiometer:
 
     # -- public
     def set_params(self, p: Params):
+        p.offset_hz, p.bw_hz = fit_band(p.offset_hz, p.bw_hz, self.fs)
         with self._lock:
             self.params = p
             self._integ = None
@@ -724,6 +736,62 @@ _VER_RE = r"current version is\s*v?(\d+(?:\.\d+){1,3})"
 def _ver_tuple(v: str | None) -> tuple:
     import re
     return tuple(int(x) for x in re.findall(r"\d+", v or "")[:4])
+
+
+# ---------------------------------------------------------------- other programs connected to SDRconnect
+def parse_netstat(text: str, port: int) -> set[int]:
+    """PIDs of the programs with a connection TO SDRconnect's port (client side), from `netstat -ano`."""
+    pids = set()
+    for line in text.splitlines():
+        f = line.split()
+        if len(f) >= 5 and f[0].upper() == "TCP" and f[2].endswith(f":{port}") and not f[1].endswith(f":{port}"):
+            if f[3].upper() == "ESTABLISHED":
+                try:
+                    pids.add(int(f[4]))
+                except ValueError:
+                    pass
+    return pids
+
+
+def other_clients(port: int = 5454) -> list[dict]:
+    """Other programs connected to SDRconnect (Windows): [{pid, name}], this EMELab excluded. A program left open
+    can keep the IQ stream for itself, and then SDRconnect sends it to nobody else."""
+    if os.name != "nt":
+        return []
+    import subprocess
+    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    try:
+        out = subprocess.run(["netstat", "-ano", "-p", "TCP"], capture_output=True, text=True, timeout=10,
+                             creationflags=flags).stdout
+    except Exception:
+        return []
+    res = []
+    for pid in sorted(parse_netstat(out, port) - {os.getpid()}):
+        name = "?"
+        try:
+            t = subprocess.run(["tasklist", "/fi", f"PID eq {pid}", "/fo", "csv", "/nh"], capture_output=True,
+                               text=True, timeout=10, creationflags=flags).stdout.strip()
+            if t.startswith('"'):
+                name = t.split('","')[0].strip('"')
+        except Exception:
+            pass
+        res.append({"pid": pid, "name": name})
+    return res
+
+
+def is_emelab_process(name: str) -> bool:
+    """Only EMELab's own Python may be closed from the page: never SDRconnect or other programs."""
+    return name.lower() in ("python.exe", "pythonw.exe", "emelab.exe")
+
+
+def close_process(pid: int) -> bool:
+    import subprocess
+    try:
+        r = subprocess.run(["taskkill", "/PID", str(int(pid)), "/F"], capture_output=True, timeout=10,
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        return r.returncode == 0
+    except Exception:
+        return False
 
 
 def installed() -> dict | None:
