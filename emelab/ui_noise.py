@@ -136,7 +136,7 @@ def _fast_chart(D, rad):
     from emelab import noise_live
     r = _rf_now(D, rad) or {}
     lbl = " · ".join(x for x in (r.get("name"), r.get("model")) if x)
-    components.html(noise_live.html(sc.live().port, r.get("lo_hz", 0), lbl), height=580)
+    components.html(noise_live.html(sc.live().port, r.get("lo_hz", 0), lbl), height=560)
 
 
 # ---------------------------------------------------------------- connection and parameters
