@@ -41,7 +41,10 @@ def _frag(run_every):
 
 def load_cfg() -> dict:
     d = dict(openems_local.load_settings().get("noise") or {})
-    d.setdefault("source", "demo")
+    if os.environ.get("EMELAB_DEMO") == "1":      # simulated samples: tests and previews only
+        d.setdefault("source", "demo")
+    else:                                          # Ivan: no DEMO in EMELab
+        d["source"] = "sdrconnect"
     d.setdefault("host", "127.0.0.1")
     d.setdefault("port", sc.DEFAULT_PORT)
     d.setdefault("win_s", 20)
@@ -176,9 +179,13 @@ def _connection(cfg):
     rad = sc.current()
     with st.expander(i18n.tr("Collegamento"), icon=":material/usb:", expanded=not (rad and rad.connected)):
         c = st.columns([1.3, 1.5, 0.8, 1])
-        src = c[0].radio("Sorgente dei campioni", ["sdrconnect", "demo"], index=0 if cfg["source"] == "sdrconnect" else 1,
-                         format_func=lambda k: {"sdrconnect": "SDRconnect (RSP1A)", "demo": "DEMO (simulata)"}[k],
-                         key="nz_src")
+        if os.environ.get("EMELAB_DEMO") == "1":
+            src = c[0].radio("Sorgente dei campioni", ["sdrconnect", "demo"], index=0 if cfg["source"] == "sdrconnect" else 1,
+                             format_func=lambda k: {"sdrconnect": "SDRconnect (RSP1A)", "demo": "DEMO (simulata)"}[k],
+                             key="nz_src")
+        else:
+            src = "sdrconnect"
+            c[0].markdown("**" + i18n.tr("Sorgente dei campioni") + "**  \nSDRconnect (RSP1A)")
         host = c[1].text_input("Indirizzo di SDRconnect", cfg["host"], key="nz_host")
         port = c[2].number_input("Porta WebSocket", 1, 65535, int(cfg["port"]), key="nz_port",
                                  help="La porta del server WebSocket di SDRconnect: controllala nelle sue impostazioni.")

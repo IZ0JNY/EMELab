@@ -13,6 +13,7 @@ Settings in EMELab's settings.json under «nanoham»."""
 from __future__ import annotations
 
 import html
+import os
 import tempfile
 import time
 from datetime import datetime, timezone
@@ -60,10 +61,19 @@ def default_log_dir() -> str:
     return str(openems_local.config_dir() / "nanoham")
 
 
+def demo_allowed() -> bool:
+    """The simulated NanoHam («DEMO») only for tests and previews (EMELAB_DEMO=1), never for the user."""
+    return os.environ.get("EMELAB_DEMO") == "1"
+
+
 def load_cfg(sets: dict | None = None) -> dict:
     sets = openems_local.load_settings() if sets is None else sets
     d = dict(sets.get("nanoham") or {})
     d["boards"] = nh.load_boards(d)
+    if not demo_allowed():
+        for b in d["boards"]:                   # Ivan: no DEMO board in EMELab (the simulator is for the tests only)
+            if b.demo:
+                b.port = ""
     graphs = d.get("graphs") if isinstance(d.get("graphs"), dict) else {}
     d["graphs"] = {k: g for k, v in graphs.items() if (g := nh.clean_graphs(v)) is not None}
     d.setdefault("log_on", False)
@@ -291,6 +301,27 @@ def split_shown(boards: list, states: list[str], hide_off: bool) -> tuple[list, 
     return shown, hidden
 
 
+def set_enabled(cfg: dict, name: str, on: bool) -> bool:
+    """ON / OFF of one NanoHam (pure apart from saving): OFF = not read, not logged, not shown. True if changed."""
+    b = next((x for x in cfg["boards"] if x.name == name), None)
+    if b is None or b.enabled == on:
+        return False
+    b.enabled = on
+    save_cfg(cfg)
+    return True
+
+
+def _on_off_row(cfg: dict):
+    """Ivan: an ON / OFF switch on each NanoHam, right in 🔴 Misure."""
+    boards = cfg["boards"]
+    cols = st.columns(max(len(boards), 5))
+    for col, b in zip(cols, boards):
+        v = col.segmented_control(b.name, ["ON", "OFF"], default="ON" if b.enabled else "OFF",
+                                  key=f"nh_onoff_{b.name}_{int(b.enabled)}")
+        if v and set_enabled(cfg, b.name, v == "ON"):
+            st.rerun()
+
+
 def _states(boards: list, now: float) -> list[str]:
     return [nh.link_state(nh.effective(b), _rd(b), now) for b in boards]
 
@@ -311,6 +342,7 @@ def _hidden_line(hidden: list):
 
 
 def _measures(cfg: dict):
+    _on_off_row(cfg)
     _live_choice(cfg)
     _hide_toggle(cfg, "nh_hide_off")
 
@@ -351,7 +383,7 @@ def _measures(cfg: dict):
             _outputs(b, now)
         if not any(b.enabled and b.configured for b in all_boards):
             st.info("Nessuna NanoHam collegata: collega il cavo della fibra (la porta COM si trova da sola) oppure "
-                    "scegli fibra o Wi-Fi di ogni setup in ⚙️ Configurazione («DEMO» simula una scheda per provare).")
+                    "scegli fibra o Wi-Fi di ogni setup in ⚙️ Configurazione.")
 
     _live()
 
@@ -550,7 +582,7 @@ def outputs_from_rows(rows) -> list:
 def _port_options(b) -> tuple[list[str], dict]:
     ports = nh.serial_ports()
     fiber = nh.guess_fiber_port()
-    names = ["", nh.DEMO_PORT] + [p for p, _ in ports]
+    names = [""] + [p for p, _ in ports] + ([nh.DEMO_PORT] if demo_allowed() else [])
     if b.port not in names:
         names.append(b.port)
     desc = dict(ports)
@@ -665,6 +697,16 @@ def _link_editor(cfg: dict, i: int, b):
     c[1].text_input("Codice di fabbrica (S/N)", value=(bid or {}).get("chip", "") or "—", disabled=True,
                     key=f"nh_sn_{i}_{(bid or {}).get('chip', '')}")
     en = c[2].checkbox("Accesa", b.enabled, key=f"nh_en_{i}")
+    if (port, en) != (b.port, b.enabled) and mode == (b.mode if b.mode in MODE_TEXT else "FIBER"):
+        # Ivan: a new COM port (or DEMO → none) and «Accesa» take effect at once, without «Salva e manda»
+        if mode != "WIFI" and port and port != nh.DEMO_PORT and any(
+                x.port == port and x.enabled and j != i and x.mode != "WIFI" for j, x in enumerate(cfg["boards"])):
+            st.error("Questa porta è già usata da un'altra scheda.")
+        else:
+            b.port, b.enabled, b.baud = port, en, nh.BAUD
+            save_cfg(cfg)
+            S["nh_msg"] = "Salvato."
+            st.rerun()
     if st.button("💾 Salva e manda alla NanoHam", key=f"nh_link_save_{i}", type="primary"):
         ssid, wname, label = ssid.strip(), (wname or "").strip() or "nanoham", label.strip()
         err = None
@@ -780,7 +822,7 @@ def _board_editor(cfg: dict, i: int, b):
 
 
 def _config(cfg: dict):
-    st.caption("Una NanoHam per setup (10GHz, 24GHz, 47GHz). In fibra: NanoHam → TEL0153 → fibra → TEL0153 → cavo "
+    st.caption("Una NanoHam per setup (10GHz, 24GHz, 47GHz, 76GHz, 134GHz). In fibra: NanoHam → TEL0153 → fibra → TEL0153 → cavo "
                "USB-TTL 3,3 V (FTDI) → PC, 115200 baud; la porta COM del cavo si trova da sola per il setup in uso. "
                "In Wi-Fi: <nome in rete>.local, porta 4000. Chiudi nanoHam Console se legge la stessa NanoHam.")
     if S.get("nh_msg"):
@@ -789,7 +831,7 @@ def _config(cfg: dict):
         _board_editor(cfg, i, b)
     if st.button("➕ Aggiungi una scheda", key="nh_add"):
         used = {b.name for b in cfg["boards"]}
-        name = next(n for n in list(nh.BANDS) + ["76GHz", "134GHz"] + [f"NanoHam {k}" for k in range(2, 99)]
+        name = next(n for n in list(nh.BANDS) + [f"NanoHam {k}" for k in range(2, 99)]
                     if n not in used)
         cfg["boards"].append(nh.new_board(name))
         save_cfg(cfg)
