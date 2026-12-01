@@ -76,15 +76,21 @@ def parse_notches(txt: str) -> list[tuple[float, float]]:
 def tab(D):
     cfg = load_cfg()
     st.markdown("### ☀️🌙 " + i18n.tr("Rumore di Sole e Luna dall'IF a 144 MHz"))
+    # first what is measured (state, spectrum/waterfall, readings), then the setup at the bottom (Ivan, 1/12)
+    rad = sc.radiometer(cfg["host"], int(cfg["port"]), sc.Params.from_dict(cfg["params"]), cfg["source"] == "demo")
+    _live(D, cfg)
+    if cfg["source"] == "sdrconnect":
+        _others(cfg)
+    _fast_chart(D, rad)
+    _live_measure(D, cfg)
+    st.divider()
     st.caption("RSP1A in SDRconnect sull'uscita IF del transverter (con splitter e protezione TX). AGC spento e "
                "guadagno fisso si impostano in SDRconnect: EMELab legge solo i campioni IQ e non muove mai la parabola.")
     _install_box()
     _connection(cfg)
     _params(D, cfg)
-    rad = sc.radiometer(cfg["host"], int(cfg["port"]), sc.Params.from_dict(cfg["params"]), cfg["source"] == "demo")
-    _live(D, cfg)
-    _fast_chart(D, rad)
-    _live_measure(D, cfg)
+    # the boxes are below the readings now: apply what was just changed in them without waiting for a rerun
+    sc.radiometer(cfg["host"], int(cfg["port"]), sc.Params.from_dict(cfg["params"]), cfg["source"] == "demo")
 
 
 def _fast_chart(D, rad):
@@ -140,8 +146,6 @@ def _connection(cfg):
         if new != cfg:
             cfg.update(new)
             save_cfg(cfg)
-    if cfg["source"] == "sdrconnect":
-        _others(cfg)
 
 
 def _close_others_cb(pids):

@@ -75,8 +75,11 @@ function zoom(ev){ ev.preventDefault(); const f=binAt(ev,ev.currentTarget), k=ev
 window.addEventListener('mousemove',ev=>{ if(!pan) return; const span=pan.v1-pan.v0; let a=pan.v0-(ev.clientX-pan.x)/Math.max(50,pan.w)*span;
   a=Math.max(VMIN,Math.min(VMAX-span,a)); v0=a; v1=a+span; });
 cw.style.cursor='grab';
-window.addEventListener('mouseup',()=>{ if(pan){ pan=null; cw.style.cursor='grab'; return; } if(!sel||!last){sel=null;return;} const d=last, a=Math.max(VMIN,Math.min(sel.a,sel.b)), b=Math.min(VMAX,Math.max(sel.a,sel.b)); sel=null;
-  if((b-a)*d.fs<2000){ fetch(`http://127.0.0.1:${CFG.port}/set?off=${Math.round(((a+b)/2-0.5)*d.fs)}&bw=${Math.round(d.bw)}`); return; }
+function centreAt(f){ if(!last) return; f=Math.max(VMIN,Math.min(VMAX,f));
+  fetch(`http://127.0.0.1:${CFG.port}/set?off=${Math.round((f-0.5)*last.fs)}&bw=${Math.round(last.bw)}`); }
+window.addEventListener('mouseup',ev=>{ if(pan){ const moved=Math.abs(ev.clientX-pan.x); pan=null; cw.style.cursor='grab';
+    if(moved<4) centreAt(binAt(ev,cw)); return; } if(!sel||!last){sel=null;return;} const d=last, a=Math.max(VMIN,Math.min(sel.a,sel.b)), b=Math.min(VMAX,Math.max(sel.a,sel.b)); sel=null;
+  if((b-a)*d.fs<2000){ centreAt((a+b)/2); return; }
   fetch(`http://127.0.0.1:${CFG.port}/set?off=${Math.round(((a+b)/2-0.5)*d.fs)}&bw=${Math.round((b-a)*d.fs)}`); });
 function drawSpec(){ if(!last) return; const d=last, n=d.spec.length; const c=cs, g=c.getContext('2d');
   const [w,h,dpr]=fit(c); const L={l:58*dpr,r:8*dpr,t:6*dpr,b:18*dpr};
@@ -116,5 +119,5 @@ def html(port: int, lo_hz: float, trv_label: str) -> str:
                    "stale": i18n.tr("nessun dato da più di 2 s"), "live": i18n.tr("10 aggiornamenti al secondo"),
                    "ov": i18n.tr("SOVRACCARICO"), "band": i18n.tr("banda di misura"),
                    "now": i18n.tr("adesso"),
-                   "help": i18n.tr("rotella = zoom, doppio clic = tutto, trascina sullo spettro = banda di misura, clic = centra la banda, trascina sul waterfall = sposta, clic destro = notch su una spuria")}}
+                   "help": i18n.tr("rotella = zoom, doppio clic = tutto, trascina sullo spettro = banda di misura, clic = centra la banda lì, trascina sul waterfall = sposta la vista, clic destro = notch su una spuria")}}
     return CSS + "<div id='nz'></div>" + JS.replace("__CFG__", json.dumps(cfg))

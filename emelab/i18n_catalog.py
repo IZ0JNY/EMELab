@@ -3726,7 +3726,7 @@ ENTRIES = [
     ('incertezza troppo alta per la precisione voluta: allunga la finestra di lettura o allarga la banda di misura.', 'uncertainty too high for the precision wanted: lengthen the reading window or widen the measurement band.'),
     ('lettura troppo corta: allunga la finestra di lettura.', 'reading too short: lengthen the reading window.'),
     ('rotella = zoom, doppio clic = tutto, trascina = banda di misura, clic destro = notch su una spuria', 'wheel = zoom, double click = all, drag = measurement band, right click = notch on a spur'),
-    ('rotella = zoom, doppio clic = tutto, trascina sullo spettro = banda di misura, clic = centra la banda, trascina sul waterfall = sposta, clic destro = notch su una spuria', 'wheel = zoom, double click = all, drag on the spectrum = measurement band, click = centre the band, drag on the waterfall = pan, right click = notch on a spur'),
+    ('rotella = zoom, doppio clic = tutto, trascina sullo spettro = banda di misura, clic = centra la banda lì, trascina sul waterfall = sposta la vista, clic destro = notch su una spuria', 'wheel = zoom, double click = all, drag on the spectrum = measurement band, click = centre the band there, drag on the waterfall = pan the view, right click = notch on a spur'),
     ('Compila ➕ Nuova misura', 'Fill in ➕ New measurement'),
     ('Y, letture, sorgente, configurazione e ora vanno nel modulo ➕ Nuova misura di EMELab.', "Y, readings, source, setup and time go into EMELab's ➕ New measurement form."),
     ('Pronto: apri ➕ Nuova misura in EMELab, Y è già compilato.', 'Ready: open ➕ New measurement in EMELab, Y is already filled in.'),
