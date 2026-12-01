@@ -10,6 +10,7 @@ with a step attenuator is included. EMELab never moves the dish and never change
 from __future__ import annotations
 
 import html
+import json
 import os
 import math
 from datetime import datetime, timezone
@@ -317,6 +318,11 @@ def _live(D, cfg):
     if rad is None:
         return
     st.markdown(_status(rad) + _rf_box(D, rad), unsafe_allow_html=True)
+    if not rad.demo and rad.connected and rad.frames == 0 and rad.iq_asks:
+        with st.expander(i18n.tr("Diagnostica SDRconnect (mandala a Claude)"), expanded=True):
+            st.code("events " + json.dumps(rad.events) + "\nbinary " + json.dumps(rad.bin_types)
+                    + "\nprops " + json.dumps({k: rad.props.get(k) for k in sc.WATCH}) + "\n"
+                    + "\n".join(rad.last_texts), language=None)
     c = st.columns(2)
     w = rad.window(cfg["win_s"])
     c[0].metric(f"Media ultimi {cfg['win_s']} s", f"{w['db']:.3f} dBFS" if w else "—",

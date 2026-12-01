@@ -342,14 +342,17 @@ class WSClient:
             pass
 
 
-def msg(event: str, prop: str, value="") -> str:
-    return json.dumps({"event_type": event, "property": prop, "value": str(value)})
+def msg(event: str, prop: str, value="", device: str | None = None) -> str:
+    m = {"event_type": event, "property": prop, "value": str(value)}
+    if device:
+        m["device"] = device
+    return json.dumps(m)
 
 
 # ---------------------------------------------------------------- reader thread
 IQ_RETRY_S = 3.0
 WATCH = ("device_sample_rate", "device_center_frequency", "lna_state", "overload", "signal_power", "started",
-         "selected_device_name")
+         "selected_device_name", "can_control", "api_version", "device_stream_enable")
 
 
 class Radiometer:
@@ -367,6 +370,8 @@ class Radiometer:
         self.iq_asks = 0                 # times the IQ stream was asked again because no samples came
         self.bin_types: dict = {}        # binary frames received per payload type (diagnostics)
         self.texts = 0                   # JSON messages received (diagnostics)
+        self.events: dict = {}           # JSON messages per event_type (diagnostics)
+        self.last_texts: deque = deque(maxlen=25)  # last JSON messages, except the frequent signal power
         self.overloads = 0
         self.gain_changes = 0
         self.demo_hot_db = 0.0           # DEMO: extra noise of the «source» (Y), set by the page
@@ -479,8 +484,11 @@ class Radiometer:
             for p in WATCH:
                 ws.send(msg("get_property", p))
             def ask_iq():
-                ws.send(msg("iq_stream_enable", "", "true"))          # API 1.0.4: an event_type
-                ws.send(msg("set_property", "iq_stream_enable", "true"))  # as written in API 1.0.3
+                # every spelling seen in the API documents (1.0.3 and 1.0.4); SDRconnect ignores the ones it
+                # does not know, and enabling twice is harmless
+                ws.send(msg("iq_stream_enable", "", "true"))
+                ws.send(msg("iq_stream_enable", "iq_stream_enable", "true", "primary"))
+                ws.send(msg("set_property", "iq_stream_enable", "true"))
 
             ask_iq()
             ws.sock.settimeout(1.0)
@@ -505,6 +513,10 @@ class Radiometer:
                     except ValueError:
                         continue
                     self.texts += 1
+                    ev = str(j.get("event_type", ""))
+                    self.events[ev] = self.events.get(ev, 0) + 1
+                    if ev != "property_changed" or j.get("property") not in ("signal_power", "signal_snr"):
+                        self.last_texts.append(json.dumps(j)[:300])
                     if j.get("property"):
                         self._prop(j["property"], j.get("value"))
                 elif op == 2 and len(data) > 2:

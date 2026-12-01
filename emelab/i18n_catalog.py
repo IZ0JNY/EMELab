@@ -3653,6 +3653,7 @@ ENTRIES = [
     ('SOVRACCARICO: abbassa il guadagno in SDRconnect, la misura non è valida', 'OVERLOAD: lower the gain in SDRconnect, the measurement is not valid'),
     ('collegato ma nessun campione IQ: in SDRconnect avvia la ricezione', 'connected but no IQ samples: start receiving in SDRconnect'),
     ('stream IQ richiesto di nuovo', 'IQ stream asked again'),
+    ('Diagnostica SDRconnect (mandala a Claude)', 'SDRconnect diagnostics (send it to Claude)'),
     ('messaggi', 'messages'),
     ('blocchi binari', 'binary blocks'),
     ('chiudi le altre finestre EMELab che usano SDRconnect', 'close the other EMELab windows that use SDRconnect'),

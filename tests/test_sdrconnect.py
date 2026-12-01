@@ -163,7 +163,7 @@ def test_iq_stream_asked_again_when_no_samples(monkeypatch):
     """SDRconnect ignores the first request (▶ pressed later): EMELab asks again and the samples arrive."""
     monkeypatch.setattr(sc, "IQ_RETRY_S", 0.3)
     got = []
-    port = _fake_server(got, need=2)
+    port = _fake_server(got, need=3)  # 2 spellings per request: streams on the 2nd request
     r = sc.Radiometer("127.0.0.1", port, sc.Params(integ_s=0.1), demo=False)
     try:
         for _ in range(50):
