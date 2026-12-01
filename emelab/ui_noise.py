@@ -41,8 +41,9 @@ def _frag(run_every):
 
 def load_cfg() -> dict:
     d = dict(openems_local.load_settings().get("noise") or {})
-    d.setdefault("source", "sdrconnect")
-    if os.environ.get("EMELAB_DEMO") != "1":      # Ivan: no DEMO in EMELab (simulated samples only for the tests)
+    if os.environ.get("EMELAB_DEMO") == "1":      # simulated samples: tests and previews only
+        d.setdefault("source", "demo")
+    else:                                          # Ivan: no DEMO in EMELab
         d["source"] = "sdrconnect"
     d.setdefault("host", "127.0.0.1")
     d.setdefault("port", sc.DEFAULT_PORT)

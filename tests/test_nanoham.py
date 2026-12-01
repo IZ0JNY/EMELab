@@ -122,7 +122,8 @@ def _tab_app():
 def test_tab_renders_with_demo_board(tmp_path, monkeypatch):
     monkeypatch.setenv("EMELAB_CONFIG", str(tmp_path))
     from streamlit.testing.v1 import AppTest
-    from emelab import settings
+    from emelab import settings, i18n
+    i18n.set_lang("it")                       # another test may have left the interface in English
     settings.save_settings(nanoham={"boards": [{"name": "10GHz", "port": "DEMO"}, {"name": "24GHz"},
                                                {"name": "47GHz", "enabled": False}]})
     at = AppTest.from_function(_tab_app, default_timeout=60)
