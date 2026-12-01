@@ -235,30 +235,51 @@ def stats(r: list[tuple[datetime, float]]) -> dict | None:
             "drift": round(drift, 4), "from": r[0][0], "to": r[-1][0]}
 
 
-def clean_band(spec_db: np.ndarray, fs: float, bw_hz: float, dc_hz: float, near_hz: float = 0.0) -> float | None:
-    """Centre offset (Hz) of the cleanest band of width bw_hz in the spectrum (fft-shifted bins, dBFS): the fewest
-    and weakest spurs above the local median, flat, away from DC and from the filter edges; ties go to the band
-    nearest `near_hz`."""
+def propose_band(spec_db: np.ndarray, fs: float, bw_hz: float, dc_hz: float, near_hz: float = 0.0,
+                 lo_hz: float | None = None, hi_hz: float | None = None, spur_db: float = 3.0) -> dict | None:
+    """The cleanest band of width bw_hz inside [lo_hz, hi_hz] (offsets from the centre; default the usable IF) in the
+    spectrum (fft-shifted bins, dBFS). Each candidate is judged by its spurs (bins more than spur_db above the local
+    median), its ripple (spread of the smoothed level, dB) and its tilt; DC is never inside. Always returns the best
+    candidate with its numbers, even when nothing is perfectly clean, so the user can judge it:
+    {off, bw, spurs, ripple_db, tilt_db, worst_db}."""
     n = spec_db.size
     f = (np.arange(n) - n // 2 + 0.5) * fs / n
-    w = max(4, int(round(bw_hz / fs * n)))
-    usable = np.abs(f) <= fs * 0.40
-    best, best_off = None, None
-    for i in range(0, n - w, max(1, w // 16)):
-        seg_f = f[i:i + w]
-        if not usable[i] or not usable[i + w - 1]:
+    lo = -IF_EDGE * fs if lo_hz is None else lo_hz
+    hi = IF_EDGE * fs if hi_hz is None else hi_hz
+    bw = float(min(bw_hz, max(hi - lo, 2 * fs / n)))
+    w = max(4, int(round(bw / fs * n)))
+    best = None
+    for i in range(0, n - w + 1, max(1, w // 16)):
+        f0, f1 = f[i], f[i + w - 1]
+        if f0 < lo or f1 > hi or (f0 < dc_hz and f1 > -dc_hz):
             continue
-        seg = spec_db[i:i + w][np.abs(seg_f) > dc_hz]
-        if seg.size < 4:
-            continue
+        seg = spec_db[i:i + w]
         med = float(np.median(seg))
-        excess = np.clip(seg - med - 1.0, 0, None)
-        tilt = abs(float(np.polyfit(np.arange(seg.size), seg, 1)[0])) * seg.size
-        off = float(seg_f.mean())
-        score = float(excess.sum()) + 0.5 * tilt + 1e-3 * abs(off - near_hz) / max(bw_hz, 1)
-        if best is None or score < best:
-            best, best_off = score, off
-    return best_off
+        spurs = int((seg > med + spur_db).sum())
+        k = max(1, w // 16)
+        sm = np.convolve(seg, np.ones(k) / k, mode="valid")
+        ripple = float(np.percentile(sm, 90) - np.percentile(sm, 10))
+        tilt = float(np.polyfit(np.arange(seg.size), seg, 1)[0]) * seg.size
+        worst = float(seg.max() - med)
+        off = float(f[i:i + w].mean())
+        score = spurs * 2.0 + ripple + 0.5 * abs(tilt) + 0.2 * max(0.0, worst - spur_db) \
+            + 1e-3 * abs(off - near_hz) / max(bw, 1)
+        if best is None or score < best[0]:
+            best = (score, {"off": off, "bw": bw, "spurs": spurs, "ripple_db": round(ripple, 2),
+                            "tilt_db": round(tilt, 2), "worst_db": round(worst, 1)})
+    if best is None and bw > 4 * fs / n:
+        # no window of this width avoids the centre (DC) inside the allowed span: try a narrower one
+        r = propose_band(spec_db, fs, bw / 2, dc_hz, near_hz, lo, hi, spur_db)
+        if r:
+            r["narrowed"] = True
+        return r
+    return best[1] if best else None
+
+
+def clean_band(spec_db: np.ndarray, fs: float, bw_hz: float, dc_hz: float, near_hz: float = 0.0) -> float | None:
+    """Centre offset (Hz) of the cleanest band (see propose_band)."""
+    b = propose_band(spec_db, fs, bw_hz, dc_hz, near_hz)
+    return b["off"] if b else None
 
 
 # ---------------------------------------------------------------- minimal WebSocket client (RFC 6455)
@@ -681,6 +702,7 @@ class LiveServer:
 
         self.cond = threading.Condition()
         self.view = (0.0, 1.0)            # part of the spectrum shown on the page (fractions): sent at full resolution
+        self.proposal = None              # (offset, bw) of the band proposed by «Proponi banda pulita», drawn in green
         self.msgs: deque = deque(maxlen=50)
         self.seq = 0
         self.httpd = http.server.ThreadingHTTPServer(("127.0.0.1", port), H)
@@ -701,7 +723,7 @@ class LiveServer:
             m = json.dumps({"t": round(f["t"], 3), "p": None if f["p"] is None else round(f["p"], 4),
                             "r": None if f["r"] is None else round(f["r"], 4), "fc": fc, "fs": fs,
                             "bw": p.bw_hz, "off": p.offset_hz, "ov": ov, "demo": rad.demo, "dc": p.dc_hz,
-                            "notch": p.notches, "allow": rad.allowed(), "va": va, "vb": vb,
+                            "notch": p.notches, "allow": rad.allowed(), "va": va, "vb": vb, "prop": self.proposal,
                             "spec": [round(float(x), 1) for x in sp]}, separators=(",", ":"))
             with self.cond:
                 self.seq += 1

@@ -382,3 +382,24 @@ def test_zoomed_view_has_full_resolution():
     assert sp.size >= 100 and abs(a - 0.5) < 1e-3 and abs(b - 0.525) < 1e-3
     sp, a, b = sc.view_spectrum(full, 0.0, 1.0)
     assert sp.size <= sc.DISPLAY_BINS and a == 0.0
+
+
+def test_propose_band_inside_allowed_with_numbers():
+    n = 1024
+    sp = np.full(n, -70.0) + np.random.default_rng(1).normal(0, 0.2, n)
+    for k in range(520, 900, 17):                   # spurs in the upper part
+        sp[k] += 10
+    b = sc.propose_band(sp, 2e6, 100e3, 5e3, lo_hz=0.0, hi_hz=900e3, spur_db=3.0)
+    assert b and b["off"] - b["bw"] / 2 >= 0 and b["off"] + b["bw"] / 2 <= 900e3
+    assert b["spurs"] == 0 and b["ripple_db"] < 0.5
+    full = np.full(n, -70.0)
+    full[::5] += 10                                 # spurs everywhere: still a proposal, with its spurs counted
+    b = sc.propose_band(full, 2e6, 100e3, 5e3, lo_hz=0.0, hi_hz=900e3)
+    assert b and b["spurs"] > 0
+
+
+def test_propose_band_narrows_when_dc_is_always_inside():
+    sp = np.full(1024, -70.0)
+    b = sc.propose_band(sp, 2e6, 1e6, 5e3, lo_hz=-900e3, hi_hz=900e3)
+    assert b and b.get("narrowed") and b["bw"] < 1e6
+    assert not (b["off"] - b["bw"] / 2 < 5e3 and b["off"] + b["bw"] / 2 > -5e3)

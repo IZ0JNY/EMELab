@@ -25,8 +25,8 @@ const T = CFG.txt;
 const host = document.getElementById('nz');
 host.innerHTML = `<div class="hd"><b>${T.power}</b><span class="big" id="pv">—</span><span class="st" id="st">${T.wait}</span>
  <span style="flex:1"></span>${[30,120,600].map(s=>`<button class="btn" data-s="${s}">${s<120?s+' s':(s/60)+' min'}</button>`).join('')}</div>
- <canvas id="cp" height="170"></canvas><div class="hd"><b>${T.spec}</b><span class="big" id="rfc" style="white-space:nowrap"></span><span class="st" id="cur"></span><span class="st" id="rf"></span></div>
- <canvas id="cs" height="130"></canvas><canvas id="cw" height="130"></canvas>`;
+ <canvas id="cp" height="170"></canvas><div class="hd"><b style="white-space:nowrap">${T.spec}</b><span class="big" id="rfc" style="white-space:nowrap"></span><span class="st" id="cur"></span></div>
+ <div class="lg" style="display:flex;gap:18px;font-size:12px;color:#444;margin:2px 0 2px 58px"><span><i style="display:inline-block;width:14px;height:10px;background:rgba(245,133,24,.35);border-left:2px solid #c05a00;margin-right:5px"></i>${T.tband}</span><span><i style="display:inline-block;width:14px;height:10px;background:rgba(120,120,120,.35);margin-right:5px"></i>${T.tdc}</span><span><i style="display:inline-block;width:14px;height:10px;background:rgba(224,49,49,.4);margin-right:5px"></i>${T.tnotch}</span><span><i style="display:inline-block;width:14px;height:10px;background:rgba(47,158,68,.25);border:1px dashed #2f9e44;margin-right:5px"></i>${T.tprop}</span></div><canvas id="cs" height="130"></canvas><canvas id="cw" height="130"></canvas><div class="st" id="rf" style="margin:4px 0 0 58px;font-size:12px;color:#555"></div>`;
 let span = 120; const btns = host.querySelectorAll('.btn');
 function setSpan(s){span=s;btns.forEach(b=>b.classList.toggle('on',+b.dataset.s===s));}
 btns.forEach(b=>b.onclick=()=>setSpan(+b.dataset.s)); setSpan(120);
@@ -105,15 +105,13 @@ function drawSpec(){ if(!last) return; const d=last, n=d.spec.length, va=d.va??0
   const vline=(f,col)=>{ const x=X(f); if(x<L.l||x>w-L.r) return; g.strokeStyle=col; g.lineWidth=1.5*dpr; g.beginPath(); g.moveTo(x,L.t); g.lineTo(x,h-L.b); g.stroke(); };
   band(F(d.off-d.bw/2),F(d.off+d.bw/2),'rgba(245,133,24,.15)'); vline(F(d.off),'rgba(192,90,0,.9)');
   band(F(-d.dc),F(d.dc),'rgba(120,120,120,.25)');
+  if(d.prop){ const pa=F(d.prop[0]-d.prop[1]/2), pb=F(d.prop[0]+d.prop[1]/2); band(pa,pb,'rgba(47,158,68,.18)');
+    g.save(); g.setLineDash([5*dpr,4*dpr]); g.strokeStyle='#2f9e44'; g.lineWidth=1.5*dpr;
+    [pa,pb].forEach(f=>{ const x=X(f); if(x>=L.l&&x<=w-L.r){ g.beginPath(); g.moveTo(x,L.t); g.lineTo(x,h-L.b); g.stroke(); } }); g.restore(); }
   (d.notch||[]).forEach(([c0,w0])=>band(F(c0-w0/2),F(c0+w0/2),'rgba(224,49,49,.30)'));
   if(sel){ band(Math.min(sel.a,sel.b),Math.max(sel.a,sel.b),'rgba(76,120,168,.25)'); }
   g.strokeStyle='#4c78a8';g.lineWidth=1*dpr;g.beginPath(); let first=true;
   for(let i=0;i<n;i++){ const f=fr(i); if(f<v0||f>v1) continue; first?g.moveTo(X(f),Y(d.spec[i])):g.lineTo(X(f),Y(d.spec[i])); first=false; } g.stroke();
-  const tag=(f,txt,col)=>{ const x=X(f); if(x<L.l||x>w-L.r) return; g.save(); g.font=(10*dpr)+'px sans-serif'; g.textAlign='center';
-    const tw=g.measureText(txt).width+6*dpr; g.fillStyle='rgba(255,255,255,.85)'; g.fillRect(x-tw/2,L.t,tw,13*dpr);
-    g.fillStyle=col; g.fillText(txt,x,L.t+10*dpr); g.restore(); };
-  tag(F(d.off),T.tband,'#c05a00'); tag(F(0),T.tdc,'#555');
-  (d.notch||[]).forEach(([c0])=>tag(F(c0),T.tnotch,'#c92a2a'));
   document.getElementById('rfc').innerHTML = `<span style="font-size:13px;font-weight:400;opacity:.75">${T.centre}</span> ${rfF(d,F(d.off)).toFixed(4)} MHz`;
   document.getElementById('rf').textContent = `${T.band} ${rfF(d,F(d.off-d.bw/2)).toFixed(4)} – ${rfF(d,F(d.off+d.bw/2)).toFixed(4)} MHz RF · ${CFG.trv} · ${T.help}`;
   const med=s[Math.floor(s.length/2)]; drawWf(med-6,med+14); }
@@ -144,6 +142,6 @@ def html(port: int, lo_hz: float, trv_label: str) -> str:
                    "ov": i18n.tr("SOVRACCARICO"), "band": i18n.tr("banda di misura"),
                    "now": i18n.tr("adesso"), "cursor": i18n.tr("cursore"), "centre": i18n.tr("centro banda di misura"),
                    "tband": i18n.tr("banda di misura"), "tdc": i18n.tr("centro RSP1A (escluso)"),
-                   "tnotch": i18n.tr("notch (clic destro per togliere)"),
+                   "tnotch": i18n.tr("notch (clic destro per togliere)"), "tprop": i18n.tr("banda proposta"),
                    "help": i18n.tr("rotella = zoom, doppio clic = tutto, trascina sullo spettro = banda di misura, clic = centra la banda lì, trascina sul waterfall = sposta la vista, clic destro = notch su una spuria (di nuovo per toglierlo)")}}
     return CSS + "<div id='nz'></div>" + JS.replace("__CFG__", json.dumps(cfg))
