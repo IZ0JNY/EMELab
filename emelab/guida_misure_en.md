@@ -2,7 +2,7 @@
 
 Log every measurement **in UTC** (keep the PC synchronised with NTP or GPS), with the **setup** used and the **weather** at that moment. Always use the same receiver settings (bandwidth, integration time, AGC off) and take **3 readings**, then the average.
 
-In the **➕ New measurement** tab the **⚡ Read everything now** button (and opening the tab) fills in by itself the UTC time, the dish AZ/EL and offsets from DriverDish (read only, «status»), the pointing error, the weather (your station, otherwise Open-Meteo) and the WSJT-X frequency. Press it when you are on the peak, then type Y and record: the values stay editable. For Y you can also export the Continuum CSV of SDR Console: EMELab finds the cold-sky and the source windows by itself (adjustable on the plot) and computes Y with its uncertainty.
+In the **➕ New measurement** tab the **⚡ Read everything now** button (and opening the tab) fills in by itself the UTC time, the dish AZ/EL and offsets from DriverDish (read only, «status»), the pointing error, the weather (your station, otherwise Open-Meteo) and the WSJT-X frequency. Press it when you are on the peak, then type Y and record: the values stay editable. For Y you can also export the Continuum CSV of SDR Console: EMELab finds the cold-sky and the source windows by itself (adjustable on the plot) and computes Y with its uncertainty. Or, live, the **☀️ Sun/Moon Noise** tab reads an RSP1A on the 144 MHz IF through SDRconnect (bandwidth, Blackman-Harris FFT window, continuum method, spur filter, integration) and brings Y here.
 
 #### 1. Sun noise (Y sun / cold sky) — the main measurement
 - **What it measures:** the real G/T of the station. EMELab compares it with what your feed and dish should give.

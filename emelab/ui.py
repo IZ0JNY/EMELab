@@ -696,6 +696,20 @@ def stations_band(setup) -> str | None:
     return stations.band_of(float(setup["band_ghz"]) * 1000.0)
 
 
+def _noise_autofill():
+    """A Y just measured in ☀️ Sun/Moon Noise (this app or the test app) fills the form once, with a note."""
+    from emelab import ui_noise
+    rec = ui_noise.load_last()
+    ss = _st.session_state
+    if rec and rec["t"] != ss.get("em_noise_applied"):
+        ui_noise.fill_new(ss, rec)
+        ss["em_noise_msg"] = rec
+    m = ss.get("em_noise_msg")
+    if m:
+        st.info("☀️ Sun/Moon Noise: Y " + f"{m['y_db']:.2f} ± {m['y_err']:.2f} dB · " +
+                i18n.tr("compilato da Sun/Moon Noise") + f" ({m['hot']['utc'][11:19]} UTC)")
+
+
 def _new(D, tab_open: bool | None = None):
     stn = D.station()
     sets = D.setups()
@@ -713,6 +727,7 @@ def _new(D, tab_open: bool | None = None):
         if openems_local.load_settings().get("em_autofill", True):
             with st.spinner("Lettura di DriverDish, meteo e WSJT-X…"):
                 _autofill_cb(D)
+    _noise_autofill()
     now = datetime.now(timezone.utc)
     c = st.columns(4)
     active.follow("em_n_setup", active.setup(D)["id"] if active.setup(D) else None, D)

@@ -19,6 +19,7 @@ TARGETS = {
     "gpsdo": [LIVE, "gpsdo", "wsjtx"],
     "clock": [LIVE, "wsjtx"],
     "watchdog": [LIVE],                     # the watchdog checks everything: only the Live tab sums it up
+    "new": ["new"],                         # ☀️ Sun/Moon Noise → ➕ Nuova misura (opened even if hidden)
 }
 # toasts that become clickable: start of the (Italian) text → alert kind
 TOASTS = {"🚨 Telecamera: fuori tracking! Controlla il puntamento della parabola.": "camera",
