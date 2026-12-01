@@ -168,7 +168,8 @@ def _install_box():
             st.button("▶ " + i18n.tr("Apri SDRconnect"), key="nz_open_sdrc", on_click=lambda: os.startfile(inst["exe"]))
         st.caption(f"✅ SDRconnect {ver} " + i18n.tr("installato") +
                    (f" · {i18n.tr('ultima versione')} {latest}" if latest else "") +
-                   (f" · {inst['folder']}" if inst.get("folder") else ""))
+                   (f" · {inst['folder']}" if inst.get("folder") else "") +
+                   f" · [⬇️ {i18n.tr('Scarica SDRconnect')}]({sc.SDRCONNECT_DOWNLOAD})")   # download link (Ivan, 1/12)
 
 
 def _connection(cfg):
