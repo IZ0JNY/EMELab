@@ -25,8 +25,8 @@ const T = CFG.txt;
 const host = document.getElementById('nz');
 host.innerHTML = `<div class="hd"><b>${T.power}</b><span class="big" id="pv">—</span><span class="st" id="st">${T.wait}</span>
  <span style="flex:1"></span>${[30,120,600].map(s=>`<button class="btn" data-s="${s}">${s<120?s+' s':(s/60)+' min'}</button>`).join('')}</div>
- <canvas id="cp" height="170"></canvas><div class="hd"><b style="white-space:nowrap">${T.spec}</b><span class="big" id="rfc" style="white-space:nowrap"></span><span class="st" id="cur"></span><div class="lg" style="display:flex;gap:18px;font-size:12px;color:#444;margin-left:auto;align-self:center"><span><i style="display:inline-block;width:14px;height:10px;background:rgba(245,133,24,.35);border-left:2px solid #c05a00;margin-right:5px"></i>${T.tband}</span><span><i style="display:inline-block;width:14px;height:10px;background:rgba(120,120,120,.35);margin-right:5px"></i>${T.tdc}</span><span><i style="display:inline-block;width:14px;height:10px;background:rgba(224,49,49,.4);margin-right:5px"></i>${T.tnotch}</span><span><i style="display:inline-block;width:14px;height:10px;background:rgba(47,158,68,.25);border:1px dashed #2f9e44;margin-right:5px"></i>${T.tprop}</span></div></div>
- <canvas id="cs" height="130"></canvas><canvas id="cw" height="130"></canvas><div class="st" id="rf" style="margin:4px 0 0 58px;font-size:12px;color:#555"></div>`;
+ <canvas id="cp" height="170"></canvas><div class="hd"><b style="white-space:nowrap">${T.spec}</b><span class="big" id="rfc" style="white-space:nowrap"></span><div class="lg" style="display:flex;gap:18px;font-size:12px;color:#444;margin-left:auto;align-self:center;white-space:nowrap"><span><i style="display:inline-block;width:14px;height:10px;background:rgba(245,133,24,.35);border-left:2px solid #c05a00;margin-right:5px"></i>${T.tband}</span><span><i style="display:inline-block;width:14px;height:10px;background:rgba(120,120,120,.35);margin-right:5px"></i>${T.tdc}</span><span><i style="display:inline-block;width:14px;height:10px;background:rgba(224,49,49,.4);margin-right:5px"></i>${T.tnotch}</span><span><i style="display:inline-block;width:14px;height:10px;background:rgba(47,158,68,.25);border:1px dashed #2f9e44;margin-right:5px"></i>${T.tprop}</span></div></div>
+ <canvas id="cs" height="130"></canvas><canvas id="cw" height="130"></canvas><div class="st" id="rf" style="margin:4px 0 0 58px;font-size:12px;color:#555"></div><div id="cur" style="position:fixed;display:none;pointer-events:none;z-index:5;white-space:nowrap;font-size:12px;background:rgba(255,255,255,.92);border:1px solid #aaa;border-radius:4px;padding:1px 6px;color:#222"></div>`;
 let span = 120; const btns = host.querySelectorAll('.btn');
 function setSpan(s){span=s;btns.forEach(b=>b.classList.toggle('on',+b.dataset.s===s));}
 btns.forEach(b=>b.onclick=()=>setSpan(+b.dataset.s)); setSpan(120);
@@ -73,8 +73,11 @@ function zoom(ev){ ev.preventDefault(); const f=binAt(ev,ev.currentTarget), k=ev
     if(c===cw){ pan={x:ev.clientX,v0,v1,w:c.getBoundingClientRect().width-66}; c.style.cursor='grabbing'; ev.preventDefault(); return; }
     sel={a:binAt(ev,c),b:binAt(ev,c)}; });
   c.addEventListener('mousemove',ev=>{ if(sel&&c===cs) sel.b=binAt(ev,c);
-    if(last){ const f=binAt(ev,c); document.getElementById('cur').textContent=T.cursor+' '+((last.fc-last.fs/2+last.fs*f+CFG.lo)/1e6).toFixed(4)+' MHz'; } });
-  c.addEventListener('mouseleave',()=>{ document.getElementById('cur').textContent=''; });
+    if(last){ const f=binAt(ev,c), t=document.getElementById('cur');   // tooltip by the cursor: the layout never moves (Ivan, 1/12)
+      t.textContent=((last.fc-last.fs/2+last.fs*f+CFG.lo)/1e6).toFixed(4)+' MHz'; t.style.display='block';
+      const x=ev.clientX+14, w=t.offsetWidth; t.style.left=(x+w>window.innerWidth-4?ev.clientX-14-w:x)+'px';
+      t.style.top=Math.max(0,ev.clientY-26)+'px'; } });
+  c.addEventListener('mouseleave',()=>{ document.getElementById('cur').style.display='none'; });
   c.addEventListener('contextmenu',ev=>{ ev.preventDefault(); if(!last) return; const f=binAt(ev,c), d=last, hz=(f-0.5)*d.fs;
     const hit=(d.notch||[]).find(([c0,w0])=>Math.abs(hz-c0)<=Math.max(w0/2,(v1-v0)*d.fs/150));
     if(hit){ fetch(`http://127.0.0.1:${CFG.port}/set?unnotch=${Math.round(hit[0])}`); return; }
