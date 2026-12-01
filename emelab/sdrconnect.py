@@ -775,14 +775,14 @@ class LiveServer:
 PARAMS_VER = 0                           # bumped when the page (canvas) changes the parameters
 
 
-BW_STEPS_KHZ = (1, 2, 5, 10, 20, 50, 100, 200, 500, 1000)
+BW_STEPS_KHZ = tuple(range(1, 21)) + (50, 100, 200, 500, 1000)   # 1 kHz steps up to 20 kHz, then round (Ivan, 1/12)
 START_BW_HZ = 100e3                      # width of the measurement band when the app starts
 START_BW_DONE = False
 
 
 def round_bw(bw_hz: float) -> float:
-    """A width without odd decimals (Ivan, 1/12): whole kHz from 10 kHz up, 0.1 kHz below."""
-    return round(bw_hz / 1e3) * 1e3 if bw_hz >= 10e3 else max(100.0, round(bw_hz / 100) * 100.0)
+    """A width without odd decimals (Ivan, 1/12): always whole kHz, at least 1 kHz."""
+    return max(1e3, round(bw_hz / 1e3) * 1e3)
 
 
 def bw_steps_khz(max_khz: float, current_khz: float | None = None) -> list[float]:
@@ -820,6 +820,9 @@ def apply_from_page(q: dict) -> bool:
         elif "notch" in q:
             c, w = (float(x) for x in q["notch"].split(":"))
             d["notches"] = list(d.get("notches") or []) + [(c, max(w, 100.0))]
+        elif "renotch" in q:                         # a notch edge dragged on the waterfall: new centre and width
+            old, c, w = (float(x) for x in q["renotch"].split(":"))
+            d["notches"] = [(c, max(w, 100.0)) if abs(float(n[0]) - old) <= 1.0 else n for n in (d.get("notches") or [])]
         elif "unnotch" in q:
             c = float(q["unnotch"])
             d["notches"] = [n for n in (d.get("notches") or []) if abs(float(n[0]) - c) > 1.0]

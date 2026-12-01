@@ -418,14 +418,24 @@ def test_propose_band_narrows_to_avoid_spurs():
 
 
 def test_round_widths():
-    assert sc.round_bw(36_490.0) == 36_000.0 and sc.round_bw(4_270.0) == 4_300.0
+    assert sc.round_bw(36_490.0) == 36_000.0 and sc.round_bw(4_270.0) == 4_000.0 and sc.round_bw(300.0) == 1_000.0
     assert sc.bw_step(36e3, True, 1.8e6) == 50e3 and sc.bw_step(36e3, False, 1.8e6) == 20e3
     assert sc.bw_step(50e3, False, 1.8e6) == 20e3 and sc.bw_step(1e3, False, 1.8e6) == 1e3
+    assert sc.bw_step(20e3, False, 1.8e6) == 19e3 and sc.bw_step(7e3, True, 1.8e6) == 8e3 and sc.bw_step(20e3, True, 1.8e6) == 50e3
     assert sc.bw_step(500e3, True, 600e3) == 500e3
-    assert sc.bw_steps_khz(800, 36.49) == [1, 2, 5, 10, 20, 36, 50, 100, 200, 500]
+    assert sc.bw_steps_khz(800, 36.49) == list(range(1, 21)) + [36, 50, 100, 200, 500]
 
 
 def test_overview_spectrum_covers_whole_span():
     full = np.full(4096, 1e-6)
     ov = sc.overview_spectrum(full)
     assert ov.size == 512 and abs(float(ov[0]) + 60.0) < 1e-3
+
+
+def test_renotch_from_page():
+    r = sc.radiometer("127.0.0.1", 1, sc.Params(notches=[(300e3, 3e3), (100e3, 2e3)]), demo=True)
+    try:
+        assert sc.apply_from_page({"renotch": "300000:301000:5000"})
+        assert sorted(r.params.notches) == [(100e3, 2e3), (301e3, 5e3)]
+    finally:
+        sc.stop()
