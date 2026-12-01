@@ -3656,7 +3656,7 @@ ENTRIES = [
     ('Diagnostica SDRconnect (mandala a Claude)', 'SDRconnect diagnostics (send it to Claude)'),
     ('messaggi', 'messages'),
     ('blocchi binari', 'binary blocks'),
-    ('chiudi le altre finestre EMELab che usano SDRconnect', 'close the other EMELab windows that use SDRconnect'),
+    ('in SDRconnect la modalità di rete deve essere «Full IQ»', 'in SDRconnect the network mode must be «Full IQ»'),
     ('campioni IQ in arrivo', 'IQ samples arriving'),
     ('guadagno cambiato', 'gain changed'),
     ('sovraccarichi', 'overloads'),

@@ -288,7 +288,7 @@ def _status(rad) -> str:
         if rad.iq_asks:
             bt = ", ".join(f"{k}×{v}" for k, v in sorted(rad.bin_types.items())) or "0"
             txt += (f" · {i18n.tr('stream IQ richiesto di nuovo')} ×{rad.iq_asks} · {i18n.tr('messaggi')} {rad.texts}"
-                    f" · {i18n.tr('blocchi binari')} {bt} · {i18n.tr('chiudi le altre finestre EMELab che usano SDRconnect')}")
+                    f" · {i18n.tr('blocchi binari')} {bt} · {i18n.tr('in SDRconnect la modalità di rete deve essere «Full IQ»')}")
     else:
         color, txt = OK, i18n.tr("campioni IQ in arrivo")
     info = []
