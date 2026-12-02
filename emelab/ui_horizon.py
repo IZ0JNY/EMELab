@@ -51,6 +51,36 @@ def _track(lat, lon, h, hours=24.0, step=5.0, body="moon"):
     return [(s.t, getattr(s, body).az, getattr(s, body).el_radio) for s in astro.track(t0, hours, step, lat, lon, h)]
 
 
+def _pass(lat, lon, h, body="moon", step=5.0):
+    """The whole pass of the body for the chart: the one in the sky now, from its rise (even if already past) to its
+    set; with the body below the horizon, the next one. No cut at «now + 24 h»: the Moon comes back about 50 minutes
+    later every day and on another path, so a 24 h window cut tomorrow's pass in mid-sky and the line looked broken.
+    Returns (points, now)."""
+    t0 = datetime.now(timezone.utc).replace(second=0, microsecond=0)
+    t0 -= timedelta(minutes=t0.minute % int(step))
+    back = 18.0                                                  # a Moon pass lasts at most ~16 h at 41°N
+    pts = [(s.t, getattr(s, body).az, getattr(s, body).el_radio)
+           for s in astro.track(t0 - timedelta(hours=back), back + 36.0, step, lat, lon, h)]
+    return _pick_pass(pts, t0), t0
+
+
+def _pick_pass(pts, t0):
+    """From a long track, the pass (above −1°) that contains t0, or else the first one after t0."""
+    segs, cur = [], []
+    for p in pts:
+        if p[2] >= -1:
+            cur.append(p)
+        elif cur:
+            segs.append(cur)
+            cur = []
+    if cur:
+        segs.append(cur)
+    for s in segs:
+        if s[0][0] <= t0 <= s[-1][0] or s[0][0] > t0:
+            return s
+    return []
+
+
 _PEAKS_FAILED: dict = {}          # place → time of the last failed download (retry after 10 minutes, not at every rerun)
 
 
@@ -88,30 +118,34 @@ def _terrain_colors(hz):
     return cols, snow
 
 
-def _draw_track(fig, track, group, name, color, mark_color, icon, now_color, now_name):
-    """A body over the horizon: its path (above −1°), the local hours on it and where it is now."""
-    segs, cur = [], []
-    for p in track:
-        if p[2] >= -1:
-            cur.append(p)
-        elif cur:
-            segs.append(cur)
-            cur = []
-    if cur:
-        segs.append(cur)
+def _draw_track(fig, pts, t_now, group, name, color, mark_color, icon, now_color, now_name):
+    """A body over the horizon: its whole pass, dashed and paler where it has already been, solid from now to
+    the set; the local hours on it and where it is now."""
+    if not pts:
+        return
     tz = _local_tz()
-    for i, s in enumerate(segs):
-        fig.add_trace(go.Scatter(x=[p[1] for p in s], y=[p[2] for p in s], mode="lines", name=name,
-                                 line=dict(color=color, width=2), legendgroup=group, showlegend=i == 0,
-                                 text=[f"{p[0].astimezone(tz):%H:%M}" for p in s],
+    past = [p for p in pts if p[0] <= t_now]
+    future = [p for p in pts if p[0] >= t_now]
+    parts = []
+    if len(past) > 1:
+        parts.append((past, dict(color=color, width=1.5, dash="dot"), 0.55, name + " · " + i18n.tr("già percorsa")))
+    if future:
+        up_now = pts[0][0] <= t_now
+        parts.append((future, dict(color=color, width=2), 1.0,
+                      name + " · " + (i18n.tr("da adesso al tramonto") if up_now else i18n.tr("prossimo passaggio"))))
+    for k, (s, line, op, label) in enumerate(parts):
+        fig.add_trace(go.Scatter(x=[p[1] for p in s], y=[p[2] for p in s], mode="lines", name=label, opacity=op,
+                                 line=line, legendgroup=f"{group}{k}",
+                                 text=[f"{p[0].astimezone(tz):%d/%m %H:%M}" for p in s],
                                  hovertemplate=f"{icon} " + "%{text} · AZ %{x:.0f}° · EL %{y:.1f}°<extra></extra>"))
-        hours = [p for p in s if p[0].minute == 0]
-        fig.add_trace(go.Scatter(x=[p[1] for p in hours], y=[p[2] for p in hours], mode="markers+text",
+        hours = [p for p in s if p[0].minute == 0 and (op == 1.0 or p[0] < t_now)]
+        fig.add_trace(go.Scatter(x=[p[1] for p in hours], y=[p[2] for p in hours], mode="markers+text", opacity=op,
                                  marker=dict(size=5, color=mark_color), text=[f"{p[0].astimezone(tz):%H}" for p in hours],
                                  textposition="top center", textfont=dict(size=10, color=mark_color), showlegend=False,
-                                 hoverinfo="skip"))
-    if track and track[0][2] > -1:
-        fig.add_trace(go.Scatter(x=[track[0][1]], y=[track[0][2]], mode="markers+text", text=[icon],
+                                 legendgroup=f"{group}{k}", hoverinfo="skip"))
+    if pts[0][0] <= t_now <= pts[-1][0]:
+        p = min(pts, key=lambda q: abs((q[0] - t_now).total_seconds()))
+        fig.add_trace(go.Scatter(x=[p[1]], y=[p[2]], mode="markers+text", text=[icon],
                                  textposition="top center", marker=dict(size=14, color=now_color, line=dict(color="#555", width=1)),
                                  name=now_name))
 
@@ -139,7 +173,10 @@ def _az_range(tracks, margin=10.0):
     return max(0.0, 5.0 * math.floor((lo - margin) / 5)), min(360.0, 5.0 * math.ceil((hi + margin) / 5))
 
 
-def _plot(hz, track, manual, title, dx_hz=None, height=560, peaks=None, sun_track=None):
+def _plot(hz, track, manual, title, dx_hz=None, height=560, peaks=None, sun_track=None, t_now=None):
+    """track / sun_track: the whole pass to draw (see _pass); t_now splits it into done and to come."""
+    if t_now is None:
+        t_now = track[0][0] if track else datetime.now(timezone.utc)
     fig = go.Figure()
     az, el = hz["az"] + [360.0], hz["el"] + [hz["el"][0]]
     cols, snow = _terrain_colors(hz)
@@ -178,9 +215,9 @@ def _plot(hz, track, manual, title, dx_hz=None, height=560, peaks=None, sun_trac
                                      line=dict(color="rgba(40,90,170,0.75)", dash="dash", width=1.5, shape="hv"),
                                      hoverinfo="skip", legendgroup="free", showlegend=i == 0,
                                      name=i18n.tr("Dove puoi puntare la parabola (Assistente)")))
-    _draw_track(fig, track, "m", i18n.tr("Luna, prossime 24 ore"), "#9e9e9e", "#757575", "🌙", "#f5f0d0", i18n.tr("Luna adesso"))
+    _draw_track(fig, track, t_now, "m", i18n.tr("Luna"), "#9e9e9e", "#757575", "🌙", "#f5f0d0", i18n.tr("Luna adesso"))
     if sun_track:
-        _draw_track(fig, sun_track, "s", i18n.tr("Sole, prossime 24 ore"), "#f4a300", "#e08e00", "☀️", "#ffc107",
+        _draw_track(fig, sun_track, t_now, "s", i18n.tr("Sole"), "#f4a300", "#e08e00", "☀️", "#ffc107",
                     i18n.tr("Sole adesso"))
     if peaks:
         fig.add_trace(go.Scatter(x=[p["az"] for p in peaks], y=[p["el"] for p in peaks], mode="markers",
@@ -305,8 +342,10 @@ def tab(D):
         m[3].metric("🌙 Luna fuori dalle montagne", "—", i18n.tr("mai nelle prossime 24 ore"), delta_color="off")
     peaks = _peaks(hz)
     sun = _track(lat, lon, h, body="sun")
-    st.plotly_chart(_plot(hz, track, manual, i18n.tr("Il tuo orizzonte, la Luna e il Sole (ore locali)"), peaks=peaks,
-                          sun_track=sun),
+    moon_pass, t_now = _pass(lat, lon, h)
+    sun_pass, _ = _pass(lat, lon, h, body="sun")
+    st.plotly_chart(_plot(hz, moon_pass, manual, i18n.tr("Il tuo orizzonte, la Luna e il Sole (ore locali)"), peaks=peaks,
+                          sun_track=sun_pass, t_now=t_now),
                     width="stretch", key="hz_me")
     for icon, name, tr_, p in (("🌙", "Luna fuori dalle montagne", track, nxt),
                                ("☀️", "Sole fuori dalle montagne", sun,
@@ -389,8 +428,9 @@ def tab(D):
     st.markdown(f"<span style='color:{ASSUMED_COLOR}'>" + i18n.tr("Posizione del DX dal centro del locator") +
                 f" {html.escape(loc_dx)}" + (" (" + i18n.tr("±2 km: gli ostacoli vicini sono approssimati") + ")" if len(loc_dx) < 8 else "") +
                 "</span>", unsafe_allow_html=True)
-    st.plotly_chart(_plot(hzd, trd, None, f"{pick or loc_dx}: " + i18n.tr("orizzonte e Luna (ore locali tue)"),
-                          peaks=_peaks(hzd)),
+    dx_pass, dx_now = _pass(dlat, dlon, hzd["ground_m"])
+    st.plotly_chart(_plot(hzd, dx_pass, None, f"{pick or loc_dx}: " + i18n.tr("orizzonte e Luna (ore locali tue)"),
+                          peaks=_peaks(hzd), t_now=dx_now),
                     width="stretch", key="hz_dx_plot")
     win, base = _windows(track, hz, manual, trd, hzd, 5.0)
     tot = sum((w["end"] - w["start"]).total_seconds() / 60 + 5 for w in win)

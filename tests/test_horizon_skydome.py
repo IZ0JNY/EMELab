@@ -176,3 +176,18 @@ def test_az_range_follows_the_seasons():
     summer = _az_range([sun(datetime(2026, 6, 21, tzinfo=timezone.utc))])
     winter = _az_range([sun(datetime(2026, 12, 21, tzinfo=timezone.utc))])
     assert summer[0] < winter[0] - 20 and summer[1] > winter[1] + 20
+
+
+def test_horizon_chart_draws_the_whole_pass():
+    """The Moon on the Horizon chart: the whole pass in the sky now (rise → set, even the part already gone), never
+    the piece of tomorrow's pass cut in mid-sky by a 24 h window (the «broken» Moon line)."""
+    from datetime import datetime, timedelta, timezone
+    from emelab.ui_horizon import _pick_pass
+    t0 = datetime(2026, 12, 2, 6, 40, tzinfo=timezone.utc)
+    pts = [(t0 + timedelta(minutes=5 * i), 0.0, el) for i, el in
+           enumerate([-5, 0, 10, 40, 20, 0, -5, -5, 0, 30, 5, -5])]
+    # t0 is at index 0 → below the horizon: the next pass, whole
+    assert [p[2] for p in _pick_pass(pts, t0)] == [0, 10, 40, 20, 0]
+    # now in the middle of the second pass: that pass, from its rise
+    assert [p[2] for p in _pick_pass(pts, t0 + timedelta(minutes=50))] == [0, 30, 5]
+    assert _pick_pass(pts, t0 + timedelta(minutes=60)) == []
