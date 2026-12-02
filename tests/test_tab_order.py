@@ -40,16 +40,26 @@ def test_assistant_moves_and_hides_tabs(tmp_path, monkeypatch):
     assert not any("Schede da mostrare" in e.label for e in at.sidebar.expander)
     labels = menu_labels(at)
     assert labels == ["🧭 Assistente", "🔴 Live", "🏠 Stazione", "🌙 Luna", "📡 Log QSO", "🗓️ Pianificatore"]
+
+    def apply():
+        # the list is a fragment: the tab bar changes with «Aggiorna la barra delle schede» (since Streamlit 1.68
+        # AppTest reruns only the fragment on a click inside it, as the browser does)
+        if not at.button(key="tab_bar_apply").disabled:
+            at.button(key="tab_bar_apply").click().run()
     at.button(key="tabup_planner").click().run()
+    apply()
     labels = menu_labels(at)
     assert labels.index("🗓️ Pianificatore") == labels.index("📡 Log QSO") - 1
     at.checkbox(key="tabvis_moon").uncheck().run()
+    apply()
     assert "🌙 Luna" not in menu_labels(at)
     s = json.loads((tmp_path / "settings.json").read_text(encoding="utf-8"))
     assert s["tabs_order"].index("planner") < s["tabs_order"].index("log") and "moon" not in s["tabs"]
     at.checkbox(key="tabvis_camera").check().run()
+    apply()
     assert "📷 Telecamera Astronomica" in menu_labels(at)
     at.button(key="tab_order_reset").click().run()
+    apply()
     labels = menu_labels(at)
     assert labels.index("📡 Log QSO") < labels.index("🗓️ Pianificatore")
 
