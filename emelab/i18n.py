@@ -280,11 +280,18 @@ def _link_columns(data, kw):
     return kw
 
 
+_PLACEHOLDER = {("selectbox", False): "Scegli un'opzione", ("selectbox", True): "Scegli o aggiungi un'opzione",
+                ("multiselect", False): "Scegli le opzioni", ("multiselect", True): "Scegli o aggiungi opzioni"}
+
+
 def _call(fn, name, *args, **kw):
     if name in ("dataframe", "table") and (args or "data" in kw):
         data0 = args[0] if args else kw["data"]
         if name == "dataframe":
             kw = _link_columns(_tr_data(data0), kw)
+    if name in ("selectbox", "multiselect") and kw.get("placeholder") is None:
+        # Streamlit's own placeholder is English («Choose options»): in the Italian app it showed as is
+        kw["placeholder"] = _PLACEHOLDER[(name, bool(kw.get("accept_new_options")))]
     if _lang != "it":
         args = list(args)
         if name in _ARG0 and args and isinstance(args[0], str):

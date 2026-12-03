@@ -452,8 +452,8 @@ def _watchdog_bg(D):
     if session.active(sets):                                      # toasts only during an EME session
         for i in bad_now:
             _st.toast(watchdog.TOAST_PREFIX + i18n.tr(i["msg"]), icon="🚨")
-    bad = [i for i in items if i["state"] == "bad"]
-    if bad:
+    bad = [i for i in items if i["state"] == "bad"] if session.active(sets) else []   # outside a session: only
+    if bad:                                                       # the passive «🔕 Avvisi in pausa» line
         st.error("🚨 " + " · ".join(i18n.tr(i["name"]) for i in bad))
 
 
