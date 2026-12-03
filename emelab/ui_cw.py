@@ -213,9 +213,9 @@ def _partner(D, sets, band, f_ghz, moon, dx_call, dx, dx_loc, me=None, on=False)
             return (f'<div><div style="font-size:12.5px;color:#6b6f7b">{html.escape(k)}</div>'
                     f'<div style="font-family:Source Code Pro,Consolas,monospace;font-size:19px;font-weight:600">{v}</div>'
                     f'<div style="font-size:12px;color:#6b6f7b">{sub}</div></div>')
-        cells = [cell(i18n.tr("Doppler proprio eco"), f"{d0:+,.0f} Hz".replace(",", ".")),
+        cells = [cell(i18n.tr("Doppler proprio eco"), f"{d0 / 1000:+.2f} kHz"),
                  cell(i18n.tr("Doppler verso il corrispondente"),
-                      f"{d:+,.0f} Hz".replace(",", ".") if d is not None else "n.d.",
+                      f"{d / 1000:+.2f} kHz" if d is not None else "n.d.",
                       "" if d is not None else html.escape(i18n.tr("serve il locatore del corrispondente"))),
                  cell("RX · IF", hz(icom.rf_to_if(int(f + rx), trvs)), f"{rx:+.0f} Hz · RF {hz(f + rx)}"),
                  cell("TX · IF", hz(icom.rf_to_if(int(f + tx), trvs)), f"{tx:+.0f} Hz · RF {hz(f + tx)}")]
