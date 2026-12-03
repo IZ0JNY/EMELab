@@ -18,6 +18,7 @@ Frequencies above 1.4 GHz use the 6-byte BCD format of the SQ6EMM custom firmwar
 and on CI-V, as on the IC-905); 5-byte frames (stock firmware) are read the same way."""
 from __future__ import annotations
 
+import re
 import socket
 import time
 
@@ -451,7 +452,35 @@ SETTERS = {   # key → (CI-V builder, rigctld line builder)
     "comp": (lambda v: (0x16, 0x44, bytes([int(bool(v))])), lambda v: f"set_func COMP {int(bool(v))}"),
     "vox": (lambda v: (0x16, 0x46, bytes([int(bool(v))])), lambda v: f"set_func VOX {int(bool(v))}"),
     "dualwatch": (lambda v: (0x16, 0x59, bytes([int(bool(v))])), lambda v: f"set_func DUAL_WATCH {int(bool(v))}"),
+    # ⌨️ CW tab (phase 2, 3/12/2026): every one only from a button or a switch of the CW tab
+    "cw_text": (lambda v: (0x17, None, cw_bytes(v)), lambda v: "send_morse " + cw_clean(v)),
+    "cw_stop": (lambda v: (0x17, None, b"\xff"), lambda v: "stop_morse"),
+    "key_wpm": (lambda v: (0x14, 0x0C, wpm_level(v)), lambda v: f"set_level KEYSPD {int(round(v))}"),
+    "break_in": (lambda v: (0x16, 0x47, bytes([{"OFF": 0, "SEMI": 1, "FULL": 2}[v]])),
+                 lambda v: {"OFF": ["set_func SBKIN 0", "set_func FBKIN 0"], "SEMI": ["set_func SBKIN 1"],
+                            "FULL": ["set_func FBKIN 1"]}[v]),
+    "split": (lambda v: (0x0F, None, bytes([1 if v else 0])), lambda v: f"set_split_vfo {1 if v else 0} VFOB"),
+    "tx_freq_hz": (lambda v: (0x25, 0x01, freq_bytes(int(v))), lambda v: f"set_split_freq {int(v)}"),
 }
+
+CW_CHARS = set("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/?.,=+-^ ")
+CW_MAX = 30                 # characters per CI-V 17 frame (IC-9700)
+
+
+def cw_clean(text: str) -> str:
+    """Text the IC-9700 keyer can send: upper case, Morse characters only; |SK| → ^SK (Icom joins the next two)."""
+    t = re.sub(r"\|([A-Z]{2})\|", r"^\1", (text or "").upper())
+    return " ".join("".join(c for c in t if c in CW_CHARS).split())
+
+
+def cw_bytes(text: str) -> bytes:
+    return cw_clean(text)[:CW_MAX].encode("ascii")
+
+
+def wpm_level(wpm: float) -> bytes:
+    """Keyer speed 6–48 WPM → CI-V level 0–255 (14 0C)."""
+    w = max(6.0, min(48.0, float(wpm)))
+    return int_to_bcd(round((w - 6) / 42 * 255), 2, little=False)
 
 
 def write(sets: dict, key: str, value) -> tuple[bool, str]:
@@ -468,7 +497,8 @@ def write(sets: dict, key: str, value) -> tuple[bool, str]:
                 ok = r.send(*civ(value))
         elif src == "rigctld":
             with Rigctld(sets.get("radio_host", "127.0.0.1"), sets.get("radio_rport", 4532)) as r:
-                ok = r.send_line(rig(value))
+                lines = rig(value)
+                ok = all([r.send_line(x) for x in (lines if isinstance(lines, list) else [lines])])
         elif src == "lan":
             ok = _lan(sets).send(*civ(value))
         else:

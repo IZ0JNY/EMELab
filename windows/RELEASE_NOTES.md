@@ -1,3 +1,23 @@
+## EMELab 0.1.34 BETA TEST per Windows / for Windows
+
+**Installazione / Installation:** `EMELab-Setup-0.1.34.exe` (senza diritti di amministratore / no admin rights) oppure / or `EMELab-0.1.34-portable.zip` → `EMELab.bat`. Controllo del file scaricato / check the download: `SHA256SUMS.txt`.
+
+### 🇮🇹 Novità
+- **Nuova scheda ⌨️ CW per il CW via EME** (da attivare nel menu delle schede): decodifica con **DeepCW** (il decoder di CWKey) dall'audio dell'IC-9700, cascata stretta (±100 Hz a 10GHz, ±250 Hz da 24GHz) e testo in diretta, con il **filtro EME «tono ricostruito»** che rende leggibili i segnali allargati dalla libration.
+- **Keyer dell'IC-9700 con le macro da sked F1–F8** (+ Shift per la seconda fila: NIL, QRT, QSY, locatore, YES/NO), periodi T/R da 1, 2 o 2,5 minuti, 1° o 2° periodo, ripetizione fino alla fine del proprio periodo, 💡 macro suggerita da quello che arriva, testo libero, **Esc / ■ STOP** ferma subito.
+- **Correzione Doppler verso la radio** con i modi di WSJT-X (CFOM, Full, Own Echo, On DX Echo, Call DX): si sceglie quello che usa il corrispondente, EMELab scrive RX e TX (split) ogni 2 s.
+- **Sicurezza:** alla radio va qualcosa solo con «Comandi CW verso la radio» acceso (si spegne a ogni avvio) e solo da un tasto o un interruttore; la correzione Doppler è bloccata se WSJT-X ha il suo Doppler tracking acceso. Serve il collegamento diretto (rigctld, LAN o seriale) scelto nella scheda 📟 Radio.
+- **Orizzonte:** la Luna e il Sole con il passaggio intero, senza il taglio alle 24 ore.
+- **Schede:** segnaposto delle liste in italiano, niente banner rosso di SDRconnect fuori dalla sessione EME.
+
+### 🇬🇧 What's new
+- **New ⌨️ CW tab for CW via EME** (switch it on in the tab menu): decoding with **DeepCW** (the CWKey decoder) from the IC-9700 audio, narrow waterfall (±100 Hz at 10GHz, ±250 Hz from 24GHz) and live text, with the **EME «rebuilt tone» filter** that makes signals spread by libration readable.
+- **IC-9700 keyer with the sked macros F1–F8** (+ Shift for the second row: NIL, QRT, QSY, locator, YES/NO), T/R periods of 1, 2 or 2.5 minutes, 1st or 2nd period, repeat until the end of one's own period, 💡 suggested macro from what is received, free text, **Esc / ■ STOP** stops at once.
+- **Doppler correction to the radio** with the WSJT-X modes (CFOM, Full, Own Echo, On DX Echo, Call DX): pick what the correspondent uses, EMELab writes RX and TX (split) every 2 s.
+- **Safety:** nothing goes to the radio unless «CW commands to the radio» is on (it switches off at every start) and only from a key or a switch; the Doppler correction is blocked while WSJT-X has its own Doppler tracking on. It needs the direct link (rigctld, LAN or serial) chosen in the 📟 Radio tab.
+- **Horizon:** the Moon and the Sun with the whole pass, no longer cut at 24 hours.
+- **Tabs:** list placeholders in Italian, no red SDRconnect banner outside the EME session.
+
 ## EMELab 0.1.33 BETA TEST per Windows / for Windows
 
 **Installazione / Installation:** `EMELab-Setup-0.1.33.exe` (senza diritti di amministratore / no admin rights) oppure / or `EMELab-0.1.33-portable.zip` → `EMELab.bat`. Controllo del file scaricato / check the download: `SHA256SUMS.txt`.

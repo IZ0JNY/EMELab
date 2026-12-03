@@ -2,7 +2,11 @@
 # Copyright (C) 2026 Ivan De Cesaris, IZ0JNY
 """⌨️ CW tab: CW on EME with DeepCW (the decoder of CWKey, github.com/IZ0JNY/HF-Sun-SDR).
 
-Phase 1 (2/12/2026): receive only. The IC-9700's receive audio (USB Audio CODEC, shared with WSJT-X as the Radio
+Phase 2 (3/12/2026): keyer of the IC-9700 with the sked macros F1–F8 (+ Shift), T/R periods, Doppler written to the
+radio (cw_keyer). Everything that writes to the radio is behind «Comandi CW verso la radio» (off at every start) and
+happens only from a key, a button or the «Correzione Doppler ON» switch.
+
+Phase 1 (2/12/2026): receive. The IC-9700's receive audio (USB Audio CODEC, shared with WSJT-X as the Radio
 scope does) goes to DeepCW in a background thread; waterfall and text arrive in the page live (cw_live). The
 correspondent box computes the Doppler corrections of the mode he asks for (WSJT-X formulas, cw_doppler) and only
 shows them: nothing is sent to the radio. Keyer, macros and Doppler written to the radio come in phase 2, each one
@@ -14,7 +18,7 @@ from datetime import datetime, timezone
 
 import streamlit as _st
 
-from emelab import active, cw_doppler, cw_live, deepcw, i18n, icom, stations
+from emelab import active, cw_doppler, cw_keyer, cw_live, deepcw, i18n, icom, stations
 from emelab import settings as openems_local
 
 st = i18n.wrap(_st)
@@ -78,9 +82,13 @@ def tab(D=None):
     band = active.band(D)
     f_ghz = active.band_ghz(D)
     st.markdown("### ⌨️ " + i18n.tr("CW · EME"))
-    st.caption("Decodifica CW con DeepCW (da CWKey) dall'audio di ricezione dell'IC-9700, condiviso con WSJT-X. "
-               "Fase 1: solo ricezione, alla radio non viene mandato niente.")
+    st.caption("Decodifica CW con DeepCW (da CWKey) dall'audio di ricezione dell'IC-9700, condiviso con WSJT-X; "
+               "keyer con le macro da sked e Doppler verso la radio solo con «Comandi CW verso la radio» acceso.")
     me = _station(D)
+    kmac, kshift = _macros(sets)
+    wsjtx_src = sets.get("radio_source", "wsjtx") == "wsjtx"
+    per = int(sets.get("cw_period", 60))
+    first = bool(sets.get("cw_first", True))
     dx_call = S.get("cw_dx_call", sets.get("cw_dx_call", ""))
     dx = _find_call(D, dx_call)
     dx_loc = (S.get("cw_dx_loc") or (dx or {}).get("locator") or "").upper() or None
@@ -105,10 +113,16 @@ def tab(D=None):
 
     left, right = st.columns([5, 3], gap="medium")
     with left:
-        c = st.columns([2, 2, 3])
+        c = st.columns([3, 2, 3])
         listen = c[0].toggle("🎧 Ascolto CW", value=bool(sets.get("cw_listen", True)), key="cw_listen_t",
                              help="legge l'audio dell'IC-9700 e lo decodifica con DeepCW anche quando cambi scheda; "
                                   "spento libera la scheda audio")
+        cmd_on = c[0].toggle("📟 Comandi CW verso la radio", value=False, key="cw_cmd", disabled=wsjtx_src,
+                             help="acceso: le macro F1–F8, il testo libero, «Prepara la radio» e la correzione Doppler "
+                                  "scrivono sull'IC-9700. Si spegne a ogni avvio di EMELab.") and not wsjtx_src
+        if wsjtx_src:
+            c[0].caption("Per trasmettere serve il collegamento diretto con la radio: nella scheda 📟 Radio scegli "
+                         "rigctld, rete (LAN) o porta seriale.")
         pitch = c[1].number_input("Pitch (Hz)", 200, 1500, int(sets.get("cw_pitch", 700)), 10, key="cw_pitch_i",
                                   help="la nota del CW nell'audio della radio: la cascata è centrata qui e DeepCW "
                                        "si aggancia al segnale più vicino")
@@ -130,22 +144,25 @@ def tab(D=None):
                                  span=cw_live.span_for_band(band), track=bool(sets.get("cw_track", True)), eme=eme,
                                  spread_hz=spread)
             calls = [x for x in (me.get("callsign"), dx_call) if x]
-            page = cw_live.html(cw_live.server().port, eng.track, calls, wf_h=210, text_h=200)
+            key = {"on": cmd_on, "macros": [i18n.tr(m[0]) for m in kmac], "shift": [i18n.tr(m[0]) for m in kshift],
+                   "period": per, "first": first, "call": dx_call.upper(), "mycall": (me.get("callsign") or "").upper()}
+            page = cw_live.html(cw_live.server().port, eng.track, calls, wf_h=200, text_h=170, key=key)
             if hasattr(_st, "iframe"):                       # Streamlit ≥ 1.52
-                _st.iframe(page, height=520)
+                _st.iframe(page, height=590)
             else:
                 import streamlit.components.v1 as components
-                components.html(page, height=520)
+                components.html(page, height=590)
         elif listen:
             st.warning("Scheda audio dell'IC-9700 non trovata (USB Audio CODEC): collega la radio alla USB.")
         else:
             cw_live.stop()
             st.info("Ascolto spento.")
     with right:
-        _partner(D, sets, band, f_ghz, moon, dx_call, dx, dx_loc)
+        call, loc, mode, fmhz = _partner(D, sets, band, f_ghz, moon, dx_call, dx, dx_loc, me, cmd_on)
+        _keyer(sets, me, call, loc, kmac, kshift, cmd_on)
 
 
-def _partner(D, sets, band, f_ghz, moon, dx_call, dx, dx_loc):
+def _partner(D, sets, band, f_ghz, moon, dx_call, dx, dx_loc, me=None, on=False):
     with st.container(border=True):
         st.markdown("**👤 " + i18n.tr("Corrispondente") + "**")
         c = st.columns(2)
@@ -167,19 +184,21 @@ def _partner(D, sets, band, f_ghz, moon, dx_call, dx, dx_loc):
     with st.container(border=True):
         st.markdown("**🌀 " + i18n.tr("Correzione Doppler (come WSJT-X)") + "**")
         sug = cw_doppler.PARTNER[his]
-        mode = st.selectbox("Il mio modo", cw_doppler.MODES, index=cw_doppler.MODES.index(sug),
-                            format_func=lambda k: i18n.tr(cw_doppler.LABELS[k]), key=f"cw_mymode_{sug}")
+        c = st.columns(2)
+        mode = c[0].selectbox("Il mio modo", cw_doppler.MODES, index=cw_doppler.MODES.index(sug),
+                              format_func=lambda k: i18n.tr(cw_doppler.LABELS[k]), key=f"cw_mymode_{sug}")
+        fmhz = c[1].number_input("Frequenza di lavoro (MHz)", 1000.0, 300000.0,
+                                 float(sets.get(f"cw_f_{band}", NOMINAL_MHZ.get(band, f_ghz * 1000))), 0.001,
+                                 format="%.3f", key=f"cw_f_{band}_i")
         st.caption("💡 " + i18n.tr("Lui usa {his} → tu {mine}").format(
             his=i18n.tr(cw_doppler.PARTNER_LABELS[his]), mine=i18n.tr(cw_doppler.LABELS[sug])) + " · "
             + i18n.tr(cw_doppler.WHEN[mode]))
-        fmhz = st.number_input("Frequenza di lavoro (MHz)", 1000.0, 300000.0,
-                               float(sets.get(f"cw_f_{band}", NOMINAL_MHZ.get(band, f_ghz * 1000))), 0.001,
-                               format="%.3f", key=f"cw_f_{band}_i")
+        _doppler_switch(sets, me or {}, loc, mode, fmhz, on)
         if abs(fmhz - float(sets.get(f"cw_f_{band}", NOMINAL_MHZ.get(band, 0)))) > 1e-6:
             openems_local.save_settings(**{f"cw_f_{band}": fmhz})
         if not moon:
             st.info("Inserisci la posizione della stazione (scheda Stazione) per calcolare il Doppler.")
-            return
+            return call, loc, mode, fmhz
         _, d0s, ds, _ = moon
         k = fmhz / 1000.0 / f_ghz
         d0, d = d0s * k, (ds * k if ds is not None else None)
@@ -194,15 +213,107 @@ def _partner(D, sets, band, f_ghz, moon, dx_call, dx, dx_loc):
             return (f'<div><div style="font-size:12.5px;color:#6b6f7b">{html.escape(k)}</div>'
                     f'<div style="font-family:Source Code Pro,Consolas,monospace;font-size:19px;font-weight:600">{v}</div>'
                     f'<div style="font-size:12px;color:#6b6f7b">{sub}</div></div>')
-        cells = [cell(i18n.tr("Doppler proprio eco"), f"{d0:+,.0f} Hz".replace(",", ".")),
+        cells = [cell(i18n.tr("Doppler proprio eco"), f"{d0 / 1000:+.2f} kHz"),
                  cell(i18n.tr("Doppler verso il corrispondente"),
-                      f"{d:+,.0f} Hz".replace(",", ".") if d is not None else "n.d.",
+                      f"{d / 1000:+.2f} kHz" if d is not None else "n.d.",
                       "" if d is not None else html.escape(i18n.tr("serve il locatore del corrispondente"))),
                  cell("RX · IF", hz(icom.rf_to_if(int(f + rx), trvs)), f"{rx:+.0f} Hz · RF {hz(f + rx)}"),
                  cell("TX · IF", hz(icom.rf_to_if(int(f + tx), trvs)), f"{tx:+.0f} Hz · RF {hz(f + tx)}")]
         h = '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px 14px">' + "".join(cells) + "</div>"
         st.html(h) if hasattr(_st, "html") else _st.markdown(h, unsafe_allow_html=True)
         echo = cw_doppler.own_echo_offset(mode, d0, d)
-        st.caption(i18n.tr("Il mio eco arriva a {x:+.0f} Hz dal pitch.").format(x=echo) + " "
-                   + i18n.tr("Fase 1: solo calcolo, la radio non viene toccata. Keyer, macro e Doppler verso la radio "
-                             "arrivano nella fase 2, sempre e solo con un tasto."))
+        st.caption(i18n.tr("Il mio eco arriva a {x:+.0f} Hz dal pitch.").format(x=echo))
+    return call, loc, mode, fmhz
+
+
+def _macros(sets) -> tuple[list, list]:
+    def bank(key, default):
+        v = sets.get(key)
+        if isinstance(v, list) and len(v) == 8 and all(isinstance(x, (list, tuple)) and len(x) == 2 for x in v):
+            return [tuple(x) for x in v]
+        return list(default)
+    return bank("cw_macros", cw_keyer.DEFAULT_MACROS), bank("cw_shift", cw_keyer.DEFAULT_SHIFT)
+
+
+def _doppler_switch(sets, me, loc, mode, fmhz, on):
+    """«Correzione Doppler ON»: RX and TX written to the radio every 2 s (only with the commands on)."""
+    wd = _wsjtx_doppler()
+    blocked = (i18n.tr("WSJT-X ha già il suo Doppler tracking acceso ({m})").format(m=wd)
+               if wd and wd != "None" else None)
+    dop_on = st.toggle("Correzione Doppler ON", value=False, key="cw_dop_on", disabled=not on or bool(blocked),
+                       help="scrive ogni 2 s RX (VFO A) e TX (VFO B, split) con il modo scelto sopra; il TX non si "
+                            "muove mentre il keyer trasmette")
+    dop = cw_keyer.doppler()
+    dop.blocked = blocked if on else i18n.tr("comandi spenti")
+    if dop_on and not dop.on:
+        dop.last = (None, None)
+    dop.on = bool(dop_on and on and not blocked)
+    dop.compute = (lambda s=dict(sets), m=dict(me), l=loc, md=mode, f=fmhz * 1e6:
+                   cw_keyer.doppler_if(s, m, l, md, f))
+    if blocked:
+        st.caption("⛔ " + blocked + " · " + i18n.tr("spegnilo in WSJT-X per correggere da qui."))
+    elif dop.on and dop.error:
+        st.error(dop.error)
+    elif dop.on and dop.last[0]:
+        st.caption(i18n.tr("Doppler alla radio: RX {rx} · TX {tx} MHz").format(
+            rx=f"{dop.last[0] / 1e6:.6f}", tx=f"{(dop.last[1] or 0) / 1e6:.6f}"))
+
+
+def _keyer(sets, me, call, loc, kmac, kshift, on):
+    """Keyer settings; the keyer sends only with «Comandi CW verso la radio» on (session only, off at every start)."""
+    k = cw_keyer.keyer()
+    with st.container(border=True):
+        st.markdown("**📟 " + i18n.tr("Keyer e radio") + "**")
+        c = st.columns([2, 3, 3])
+        wpm = c[0].number_input("WPM", 6, 48, int(sets.get("cw_wpm", 12)), 1, key="cw_wpm_i")
+        per = c[1].selectbox("Periodo T/R", cw_keyer.PERIODS, index=cw_keyer.PERIODS.index(int(sets.get("cw_period", 60)))
+                             if int(sets.get("cw_period", 60)) in cw_keyer.PERIODS else 0,
+                             format_func=cw_keyer.period_label, key="cw_period_s")
+        first = c[2].radio("Trasmetto", [True, False], index=0 if sets.get("cw_first", True) else 1, horizontal=True,
+                           format_func=lambda v: i18n.tr("1° periodo") if v else i18n.tr("2° periodo"), key="cw_first_r")
+        rep = st.toggle("Ripeti la macro fino alla fine del mio periodo", value=bool(sets.get("cw_repeat", True)),
+                        key="cw_repeat_t", help="come si fa sempre in EME: la stessa frase per tutto il periodo, "
+                                                "poi la radio si ferma 3 s prima del cambio")
+        new = {"cw_wpm": int(wpm), "cw_period": int(per), "cw_first": bool(first), "cw_repeat": bool(rep)}
+        if any(sets.get(x) != v for x, v in new.items()):
+            openems_local.save_settings(**new)
+            if (int(per), bool(first)) != (int(sets.get("cw_period", 60)), bool(sets.get("cw_first", True))):
+                st.rerun()                                   # the page's period clock follows at once
+        k.wpm, k.period, k.repeat = float(wpm), cw_keyer.Period(int(per), bool(first)), bool(rep)
+        k.macros, k.shift = list(kmac), list(kshift)
+        k.vars = {"call": call, "mycall": (me.get("callsign") or "").upper(),
+                  "myloc": (me.get("locator") or "").upper(), "callloc": (loc or "").upper()}
+        if k.enabled and not on and k.state != "idle":
+            k.stop("off")
+        k.enabled = on
+        if st.button("⚙️ Prepara la radio per il CW", disabled=not on, use_container_width=True,
+                     help="modo CW, split acceso (TX sul VFO B), velocità del keyer e semi break-in"):
+            res = [cw_keyer.radio_send(x, v) for x, v in (("mode", "CW"), ("split", True), ("key_wpm", float(wpm)),
+                                                         ("break_in", "SEMI"))]
+            bad = [m for ok, m in res if not ok]
+            (st.error if bad else st.success)("; ".join(bad) if bad else i18n.tr("Radio pronta: CW, split, keyer."))
+        st.caption("⌨️ " + i18n.tr("F1–F8 macro · Shift+F1–F8 seconda fila · Esc ferma subito · le macro premute nel "
+                                   "suo periodo partono all'inizio del mio."))
+    with st.expander("✏️ " + i18n.tr("Modifica le macro")):
+        st.caption("{CALL} = corrispondente · {MYCALL} = il mio nominativo · {MYLOC} = il mio locatore · "
+                   "{CALLLOC} = il suo locatore · |SK| = segno unito")
+        out = {}
+        for key, bank, pre in (("cw_macros", kmac, "F"), ("cw_shift", kshift, "⇧F")):
+            rows = []
+            for i, (lab, txt) in enumerate(bank):
+                c = st.columns([2, 5])
+                lab2 = c[0].text_input(f"{pre}{i + 1}", lab, key=f"{key}_l{i}")
+                txt2 = c[1].text_input(i18n.tr("Testo"), txt, key=f"{key}_t{i}")
+                rows.append([lab2, txt2])
+            out[key] = rows
+        c = st.columns(2)
+        if c[0].button("💾 Salva le macro", key="cw_mac_save"):
+            openems_local.save_settings(**out)
+            st.rerun()
+        if c[1].button("↩️ Macro predefinite", key="cw_mac_reset"):
+            openems_local.save_settings(cw_macros=None, cw_shift=None)
+            for key in ("cw_macros", "cw_shift"):
+                for i in range(8):
+                    S.pop(f"{key}_l{i}", None)
+                    S.pop(f"{key}_t{i}", None)
+            st.rerun()
