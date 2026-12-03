@@ -381,6 +381,14 @@ def rec_dir() -> Path:
 
 
 def apply_from_page(q: dict) -> str | None:
+    if "stop" in q or "macro" in q or "send" in q:               # keyer (phase 2): only from a key of the page
+        from emelab import cw_keyer
+        k = cw_keyer.keyer()
+        if "stop" in q:
+            return k.stop()
+        if "macro" in q:
+            return k.macro(int(q["macro"]), q.get("shift") == "1")
+        return k.queue(q["send"], q["send"][:20])
     eng = _ENGINE
     if not eng:
         return "no engine"
@@ -448,6 +456,19 @@ CSS = """<style>
  .btn{font-size:12.5px;border:1px solid #ccc;background:#fff;border-radius:6px;padding:2px 9px;cursor:pointer;color:#31333f}
  .btn.on{background:#ff4b4b;color:#fff;border-color:#ff4b4b}
  .lg{color:#7d8799;font-size:11.5px;font-family:"Source Sans Pro",sans-serif;margin-top:4px}
+ #tx .x{color:#ffae42}
+ .kb{display:flex;gap:5px;margin-top:7px;flex-wrap:wrap;align-items:stretch}
+ .fk{flex:1 1 0;min-width:86px;border:1px solid #d0d3da;background:#fff;border-radius:7px;padding:3px 4px;cursor:pointer;
+     color:#31333f;font-size:12.5px;line-height:1.15;text-align:center}
+ .fk b{display:block;font-size:11px;color:#6b6f7b;font-weight:600}
+ .fk.sg{border-color:#21a366;box-shadow:0 0 0 2px #21a36655;background:#effaf3}
+ .fk.sh{background:#f3f0ff}
+ .fk:disabled{opacity:.45;cursor:not-allowed}
+ .kr{display:flex;gap:6px;margin-top:6px;align-items:center;font-size:12.5px;color:#31333f;flex-wrap:wrap}
+ .kr input[type=text]{flex:1 1 180px;font-family:"Source Code Pro",Consolas,monospace;font-size:14px;padding:3px 7px;
+     border:1px solid #ccc;border-radius:6px;text-transform:uppercase}
+ .stop{background:#d33f49;color:#fff;border:none;border-radius:7px;padding:4px 14px;font-weight:700;cursor:pointer}
+ .pill{border-radius:10px;padding:1px 8px;font-size:12px;white-space:nowrap}
 </style>"""
 
 JS = r"""<script>
@@ -459,11 +480,12 @@ host.innerHTML = `<div class="box"><div class="hd"><span id="hl"></span>
  <div id="tx"></div>
  <div class="bar"><button class="btn" id="trk">🎯 ${T.track}</button><button class="btn" id="rec">● Rec</button>
   <button class="btn" id="clr">✕ ${T.clear}</button><span id="msg" style="color:#6b6f7b"></span></div>
+ <div id="kbox"></div>
  <div class="lg">${T.legend}</div>`;
 const cv = document.getElementById('wf'), tx = document.getElementById('tx');
 const WF_H = CFG.wfh, SPAN_S = 60, COLS = SPAN_S * 10;
 cv.style.height = WF_H + 'px'; tx.style.height = CFG.txh + 'px';
-let cols = [], last = null, lastT = 0, pend = {s: '', c: []}, chars = [], lines = [], track = CFG.track;
+let cols = [], last = null, lastT = 0, pend = {s: '', c: []}, chars = [], lines = [], track = CFG.track, txc = [];
 const trkB = document.getElementById('trk'); trkB.classList.toggle('on', track);
 trkB.onclick = () => { track = !track; trkB.classList.toggle('on', track); fetch(`${BASE}/set?track=${track ? 1 : 0}`); };
 document.getElementById('clr').onclick = () => fetch(`${BASE}/set?clear=1`);
@@ -472,7 +494,8 @@ document.getElementById('rec').onclick = () => fetch(`${BASE}/set?rec=1`).then(r
 function esc(s){ return s.replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c])); }
 function hl(s){ return esc(s).replace(/\b([A-Z0-9]{1,3}[0-9][A-Z0-9]{0,3}[A-Z])\b/g, m => CFG.calls.includes(m) ? `<span style="color:#7ee787;font-weight:600">${m}</span>` : m); }
 function drawText(){ const atEnd = tx.scrollTop + tx.clientHeight >= tx.scrollHeight - 4;
-  let h = lines.map(([m, s], i) => `<div><span class="t">${m}</span>${hl(s)}${i === lines.length - 1 ? `<span class="g">${esc(pend.s)}</span>` : ''}</div>`).join('');
+  let h = lines.map(([m, s, x], i) => x ? `<div class="x"><span class="t">${m}</span>▶ ${esc(s)}</div>` :
+    `<div><span class="t">${m}</span>${hl(s)}${i === lines.length - 1 ? `<span class="g">${esc(pend.s)}</span>` : ''}</div>`).join('');
   if (!lines.length && pend.s) h = `<div><span class="t">··:··</span><span class="g">${esc(pend.s)}</span></div>`;
   if (!lines.length && !pend.s) h = `<div class="g" style="font-size:13px">${T.empty}</div>`;
   tx.innerHTML = h; if (atEnd) tx.scrollTop = tx.scrollHeight; }
@@ -480,8 +503,12 @@ const es = new EventSource(`${BASE}/stream`);
 es.onmessage = e => { const d = JSON.parse(e.data);
   if (d.k === 'col') { cols.push(d); if (cols.length > COLS) cols.shift(); last = d; lastT = Date.now(); }
   else if (d.k === 'txt') { const L = lines[lines.length - 1];
-    if (L && L[0] === d.m) L[1] += d.s; else lines.push([d.m, d.s.trimStart()]); if (lines.length > 300) lines.shift();
-    chars.push(...d.c); if (chars.length > 400) chars.splice(0, chars.length - 400); drawText(); }
+    if (L && L[0] === d.m && !L[2]) L[1] += d.s; else lines.push([d.m, d.s.trimStart()]); if (lines.length > 300) lines.shift();
+    chars.push(...d.c); if (chars.length > 400) chars.splice(0, chars.length - 400); drawText(); kSuggest(); }
+  else if (d.k === 'tx') { const m = new Date(d.t * 1000).toISOString().slice(11, 16), L = lines[lines.length - 1];
+    if (L && L[0] === m && L[2]) L[1] += d.s; else lines.push([m, d.s, 1]); txc.push([d.s, d.t]); drawText(); }
+  else if (d.k === 'key') { kState(d); }
+  else if (d.k === 'dop') { kDop(d); }
   else if (d.k === 'pend') { pend = d; drawText(); }
   else if (d.k === 'hist') { lines = d.lines; drawText(); }
   else if (d.k === 'clear') { lines = []; chars = []; pend = {s: '', c: []}; drawText(); } };
@@ -532,20 +559,68 @@ function draw(){ const dpr = window.devicePixelRatio || 1, r = cv.getBoundingCli
   document.getElementById('hr').innerHTML = (last.snr != null ? `SNR ≈ ${last.snr.toFixed(0)} dB · ` : '') +
     (last.lvl != null ? `audio ${last.lvl.toFixed(0)} dBFS` : '');
   requestAnimationFrame(draw); }
+// ---- keyer (phase 2): the macros are sent only when their key is pressed; Esc / STOP stops at once
+const K = CFG.key; let shift = false, kst = {state: 'idle'}, sug = 0, dop = null;
+function kSuggest(){ if (!K) return; const rx = lines.filter(l => !l[2]).slice(-2).map(l => l[1]).join(' ').toUpperCase(), w = rx.split(/\s+/);
+  let i = 0; if (w.includes('73') || w.includes('TNX') || w.includes('RRR') || w.includes('RR')) i = 4; else if (w.includes('RO')) i = 3;
+  else if (w.some(x => x.length >= 2 && /^O+$/.test(x))) i = 2; else if (K.call && rx.includes(K.call) && K.mycall && rx.includes(K.mycall)) i = 1;
+  sug = i; kDraw(); }
+function kSend(q){ fetch(`${BASE}/set?${q}`).then(r => r.text()).then(t => { if (t !== 'ok') document.getElementById('kmsg').textContent = t; }); }
+function kStop(){ kSend('stop=1'); }
+function kMacro(i){ kSend(`macro=${i}&shift=${shift ? 1 : 0}`); }
+function kDraw(){ if (!K) return; const bank = shift ? K.shift : K.macros;
+  document.getElementById('fks').innerHTML = bank.map((l, i) => `<button class="fk${shift ? ' sh' : ''}${!shift && i === sug ? ' sg' : ''}" data-i="${i}"${K.on ? '' : ' disabled'}><b>${shift ? '⇧' : ''}F${i + 1}${!shift && i === sug ? ' 💡' : ''}</b>${esc(l)}</button>`).join('');
+  for (const b of document.querySelectorAll('.fk')) b.onclick = () => kMacro(+b.dataset.i); }
+function kState(d){ kst = d; }
+function kDop(d){ dop = d; }
+function hms(s){ s = Math.max(0, Math.round(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
+function kTick(){ if (!K) return; const now = Date.now() / 1000, P = K.period, idx = Math.floor((now % 86400) / P), mine = (idx % 2 === 0) === K.first;
+  const left = P - (now % 86400) % P; let h = mine ? `<span class="pill" style="background:#fff1e0;color:#b55a00">▶ ${T.myp} · ${hms(left)}</span>` :
+    `<span class="pill" style="background:#e8f1ff;color:#1c5fb8">👂 ${T.hisp} · ${hms(left)}</span>`;
+  if (kst.state === 'sending') h += ` <b style="color:#d33f49">● TX ${esc(kst.label || '')}</b>`;
+  else if (kst.state === 'waiting') h += ` <b style="color:#b55a00">⏳ ${esc(kst.label || '')} · ${T.wait2} ${hms(kst.at - now)}</b>`;
+  if (kst.err) h += ` <span style="color:#d33f49">${esc(kst.err)}</span>`;
+  if (dop && dop.rx) h += ` · Doppler RX ${(dop.rx / 1e6).toFixed(6)} TX ${(dop.tx / 1e6).toFixed(6)} MHz` + (dop.err ? ` <span style="color:#d33f49">${esc(dop.err)}</span>` : '');
+  document.getElementById('kst').innerHTML = h; }
+if (K) {
+  document.getElementById('kbox').innerHTML = `<div class="kb"><div id="fks" style="display:flex;gap:5px;flex:1 1 auto;flex-wrap:wrap"></div>
+    <button class="fk" id="shb" style="flex:0 0 52px;min-width:52px"><b>Shift</b>⇧</button></div>
+   <div class="kr"><input type="text" id="free" placeholder="${T.free}"${K.on ? '' : ' disabled'}>
+    <button class="btn" id="fsend"${K.on ? '' : ' disabled'}>${T.send}</button><button class="stop" id="kstop">■ STOP (Esc)</button>
+    <span id="kst"></span><span id="kmsg" style="color:#d33f49"></span></div>` + (K.on ? '' : `<div class="lg" style="color:#b55a00">${T.off}</div>`);
+  document.getElementById('shb').onclick = () => { shift = !shift; kDraw(); };
+  document.getElementById('kstop').onclick = kStop;
+  const fr = document.getElementById('free');
+  const fsend = () => { const v = fr.value.trim(); if (v) { kSend('send=' + encodeURIComponent(v)); fr.value = ''; } };
+  document.getElementById('fsend').onclick = fsend;
+  fr.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); fsend(); } });
+  const onKey = e => { if (e.key === 'Escape') { kStop(); return; }
+    const m = /^F([1-8])$/.exec(e.key); if (!m || !K.on) return; e.preventDefault(); e.stopPropagation();
+    shift = e.shiftKey; kMacro(+m[1] - 1); kDraw(); };
+  const onShift = e => { if (e.key === 'Shift' && (e.type === 'keydown') !== shift) { shift = e.type === 'keydown'; kDraw(); } };
+  for (const d of [document, (() => { try { return window.parent.document; } catch (_) { return null; } })()]) {
+    if (!d) continue; d.addEventListener('keydown', onKey, true); d.addEventListener('keydown', onShift); d.addEventListener('keyup', onShift); }
+  kDraw(); setInterval(kTick, 250); kTick();
+}
 requestAnimationFrame(draw); drawText();
 </script>"""
 
 
-def html(port: int, track: bool = True, calls: list[str] | None = None, wf_h: int = 230, text_h: int = 300) -> str:
+def html(port: int, track: bool = True, calls: list[str] | None = None, wf_h: int = 230, text_h: int = 300,
+         key: dict | None = None) -> str:
+    """key: the keyer bar (phase 2) = {"on", "macros", "shift" (labels), "period" (s), "first", "call", "mycall"}."""
     from emelab import i18n
     cfg = {"port": int(port), "track": bool(track), "calls": [c.upper() for c in (calls or []) if c],
-           "wfh": int(wf_h), "txh": int(text_h),
+           "wfh": int(wf_h), "txh": int(text_h), "key": key,
            "txt": {"floor": i18n.tr("fondo"), "contrast": i18n.tr("contrasto"), "track": i18n.tr("Insegui il segnale"),
                    "clear": i18n.tr("Pulisci"), "saved": i18n.tr("Salvato:"), "wait": i18n.tr("in attesa dell'audio…"),
                    "nolink": i18n.tr("nessun collegamento con EMELab"), "stale": i18n.tr("nessun audio da più di 2 s"),
                    "live": i18n.tr("in diretta"), "now": i18n.tr("adesso"),
                    "empty": i18n.tr("Il testo decodificato da DeepCW comparirà qui."),
+                   "myp": i18n.tr("mio periodo"), "hisp": i18n.tr("suo periodo"), "wait2": i18n.tr("parte tra"),
+                   "free": i18n.tr("testo libero, Invio per trasmettere"), "send": i18n.tr("Trasmetti"),
+                   "off": i18n.tr("Macro bloccate: accendi «Comandi CW verso la radio» qui sopra."),
                    "legend": i18n.tr("bianco = decodificato e sicuro · grigio = DeepCW sta ancora ascoltando (≈2 s) · "
-                                     "verde = nominativi · clic sulla cascata = decodifica quel segnale · "
+                                     "verde = nominativi · arancione = trasmesso · clic sulla cascata = decodifica quel segnale · "
                                      "fondo e contrasto cambiano solo il disegno, non la decodifica")}}
     return CSS + "<div id='cwl'></div>" + JS.replace("__CFG__", json.dumps(cfg))
