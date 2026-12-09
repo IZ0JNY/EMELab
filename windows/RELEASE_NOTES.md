@@ -1,3 +1,17 @@
+## EMELab 0.2.0 BETA TEST per Windows / for Windows
+
+**Installazione / Installation:** `EMELab-Setup-0.2.0.exe` (senza diritti di amministratore / no admin rights) oppure / or `EMELab-0.2.0-portable.zip` → `EMELab.bat`. Controllo del file scaricato / check the download: `SHA256SUMS.txt`.
+
+### 🇮🇹 Novità
+- **Nuova schermata di avvio** nello stile di FeedLab PRO: una parabola da 240 cm puntata sulla Luna, con il titolo EME**Lab** in bianco e oro e «avvio in corso…» mentre EMELab parte.
+- **🛒 Mercato componenti, ricerca del 9 dicembre:** 7 prodotti nuovi. LNA ADL8143 (8–14 GHz, NF 1,0 dB), QPA2609 (7–14 GHz), ADL8141 (14–24 GHz), ADL8142 (23–31 GHz), MAAL-011111 (22–38 GHz); driver a 24 GHz CMD291P4 e TGA2521-SM (ultimo ordine entro il 31/12/2026).
+- **🛒 Mercato componenti, ricerca del 6 dicembre:** 32 prodotti nuovi tra LNA e SSPA.
+
+### 🇬🇧 What's new
+- **New startup screen** in the FeedLab PRO style: a 240 cm dish aimed at the Moon, with the EME**Lab** title in white and gold and «starting…» while EMELab starts.
+- **🛒 Market Survey, research of 9 December:** 7 new products. LNAs ADL8143 (8–14 GHz, NF 1.0 dB), QPA2609 (7–14 GHz), ADL8141 (14–24 GHz), ADL8142 (23–31 GHz), MAAL-011111 (22–38 GHz); 24 GHz drivers CMD291P4 and TGA2521-SM (last order by 31/12/2026).
+- **🛒 Market Survey, research of 6 December:** 32 new LNA and SSPA products.
+
 ## EMELab 0.1.34 BETA TEST per Windows / for Windows
 
 **Installazione / Installation:** `EMELab-Setup-0.1.34.exe` (senza diritti di amministratore / no admin rights) oppure / or `EMELab-0.1.34-portable.zip` → `EMELab.bat`. Controllo del file scaricato / check the download: `SHA256SUMS.txt`.
