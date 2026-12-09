@@ -2,8 +2,8 @@
 # Copyright (C) 2026 Ivan De Cesaris, IZ0JNY
 """Startup screen of the EMELab window, shown while the app server starts (same style as FeedLab PRO).
 
-The hero picture (emelab/data/splash_hero.jpg) is a Blender render of a 2.4 m offset dish on its pole,
-with the band setup at the focus, pointing at the Moon. It is embedded as base64 because the native
+The hero picture (emelab/data/splash_hero.jpg) is a Blender render of a 2.4 m prime-focus EME dish on
+an az/el pole mount, seen from behind against the Moon it is pointing at (tools/splash). It is embedded as base64 because the native
 window loads this page from a string, not from a file.
 """
 from __future__ import annotations
@@ -27,13 +27,13 @@ def _hero_uri() -> str:
 
 
 PAGE = """<!DOCTYPE html><html><head><meta charset="utf-8"><style>
-html,body{margin:0;height:100%;overflow:hidden;background:#07090f;color:#e8e6df;
+html,body{margin:0;height:100%;overflow:hidden;background:#070709;color:#e8e6df;
   font-family:"Segoe UI Variable Display","Segoe UI",Inter,Arial,sans-serif;-webkit-font-smoothing:antialiased}
-.hero{position:fixed;left:0;right:0;top:0;height:74vh;background:#07090f url("@HERO@") center 30%/cover no-repeat;
-  -webkit-mask-image:radial-gradient(ellipse 72% 92% at 50% 36%,#000 58%,transparent 100%);
-  mask-image:radial-gradient(ellipse 72% 92% at 50% 36%,#000 58%,transparent 100%)}
+.hero{position:fixed;left:0;right:0;top:0;height:72vh;background:#070709 url("@HERO@") center top/cover no-repeat;
+  -webkit-mask-image:linear-gradient(90deg,transparent 0,#000 14%,#000 86%,transparent 100%);
+  mask-image:linear-gradient(90deg,transparent 0,#000 14%,#000 86%,transparent 100%)}
 .glow{position:fixed;left:0;right:0;bottom:0;height:46vh;
-  background:radial-gradient(ellipse 50% 70% at 50% 100%,rgba(212,160,60,.10),transparent 70%)}
+  background:radial-gradient(ellipse 50% 70% at 50% 100%,rgba(212,160,60,.07),transparent 70%)}
 .box{position:fixed;left:0;right:0;bottom:4.2vh;text-align:center}
 h1{margin:0;font-size:clamp(40px,6.4vh,74px);font-weight:300;letter-spacing:.02em;line-height:1.05}
 h1 b{font-weight:700;background:linear-gradient(180deg,#f7dc8f 0%,#e2b04a 55%,#b9822a 100%);
