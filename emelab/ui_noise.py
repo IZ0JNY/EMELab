@@ -91,6 +91,7 @@ def tab(D):
         _others(cfg)
     _fast_chart(D, rad)
     _live_measure(D, cfg)
+    qe_box(D)
     st.divider()
     st.caption("RSP1A in SDRconnect sull'uscita IF del transverter (con splitter e protezione TX). AGC spento e "
                "guadagno fisso si impostano in SDRconnect: EMELab legge solo i campioni IQ e non muove mai la parabola.")
@@ -441,6 +442,14 @@ def _finish(stop_early: bool = False):
         return
     S[run["which"]] = dict(w, kind=run["kind"], overload=rad.overloads > run["ov0"],
                            gain_changes=rad.gain_changes - run["g0"], params=rad.params.to_dict())
+    keep_y(run["kind"])
+
+
+def keep_y(kind: str) -> None:
+    """The last Y of each source (Earth, Sun, Moon) against the cold sky, for the 🧮 QE/SQE calculator."""
+    res = y_of(S.get("nz_cold"), S.get("nz_hot"))
+    if res and (S.get("nz_hot") or {}).get("kind") == kind:
+        S["nz_y_" + kind] = dict(res, t=datetime.now(timezone.utc).isoformat())
 
 
 def _run_box(rad):
@@ -451,7 +460,7 @@ def _run_box(rad):
     el = (datetime.now(timezone.utc) - run["t0"]).total_seconds()
     if el >= run["dur"]:
         _finish()
-        return
+        _st.rerun()                                  # the whole page: the 🧮 QE/SQE calculator takes the new Y
     w = rad.between(run["t0"])
     name = {"nz_cold": "❄️ Cielo freddo", "nz_hot": SOURCES.get(run["kind"], ""), "nz_lin_a": "① Senza attenuatore",
             "nz_lin_b": "② Con attenuatore"}.get(run["which"], "")
@@ -627,3 +636,107 @@ def _linearity(cfg):
             c[3].metric("Differenza letta", f"{d:.3f} dB", delta=f"{d - att:+.3f} dB", delta_color="normal" if ok else "inverse")
             (st.success if ok else st.warning)(
                 i18n.tr("Lineare") if ok else i18n.tr("Non lineare: abbassa il guadagno in SDRconnect o nel transverter e ripeti."))
+
+
+# ---------------------------------------------------------------- 🧮 W7PUA QE / SQE calculator
+def _qe_take(force: bool = False):
+    """Puts the last Earth / Sun readings of this tab in the calculator (once per new reading, or when asked)."""
+    for kind, key in (("ground", "qe_yeq"), ("sun", "qe_ysq")):
+        r = S.get("nz_y_" + kind)
+        if r and (force or S.get(key + "_from") != r["t"]):
+            S[key] = round(float(r["y_db"]), 2)
+            S[key + "_from"] = r["t"]
+
+
+def _qe_defaults_cb(tq, te, sfu):
+    S["qe_tq"], S["qe_te"], S["qe_sfu"] = round(tq, 1), te, round(sfu, 1)
+
+
+def qe_box(D):
+    """W7PUA's QE (receiver from Earth − quiet sky) and SQE (+ gain from Sun − quiet sky) on the readings of this tab."""
+    from emelab import analysis, qe_calc, stations
+    setup = active.setup(D)
+    f = float(setup["band_ghz"]) if setup and setup.get("band_ghz") else 10.368
+    hp = None
+    try:
+        hp = analysis.hpbw_of(setup) if setup and setup.get("D_m") else None
+    except Exception:
+        pass
+    el = None
+    for k in ("sun", "moon"):
+        y, e = _expected(D, k, with_el=True)
+        if e is not None and e > 5:
+            el = e
+            break
+    tq0 = qe_calc.tq_suggested(f, el)
+    flux = float(openems_local.load_settings().get("emelab_flux") or 550.0)
+    sfu0 = qe_calc.sfu_at(flux, f)
+    S.setdefault("qe_tq", round(tq0, 1))
+    S.setdefault("qe_te", qe_calc.TE_DEFAULT)
+    S.setdefault("qe_sfu", round(sfu0, 1))
+    S.setdefault("qe_yeq", 0.0)
+    S.setdefault("qe_ysq", 0.0)
+    _qe_take()
+
+    st.markdown("#### 🧮 " + i18n.tr("Calcolatore QE / SQE di W7PUA") + f" · {stations.band_label(f)}")
+    st.caption("Dal rumore Terra − cielo freddo ricava la temperatura e la cifra di rumore del ricevitore; aggiungendo "
+               "Sole − cielo freddo e il flusso solare ricava anche G/T e il guadagno dell'antenna (W7PUA, "
+               "Microwave Update 2003). Le letture ⛰️ Terra e ☀️ Sole fatte qui sopra entrano da sole.")
+    c = st.columns([1, 1, 1, 1, 1, 1.15], vertical_alignment="bottom")
+    tq = c[0].number_input("TQ cielo freddo (K)", 3.0, 400.0, step=1.0, key="qe_tq",
+                           help=i18n.tr("W7PUA: 30 K per partire; sopra 15 GHz aggiungi il vapore acqueo "
+                                        "(a 24 GHz +60 K a 30° di elevazione, +30 K a 90°)."))
+    te = c[1].number_input("TE Terra (K)", 50.0, 330.0, step=1.0, key="qe_te",
+                           help=i18n.tr("Temperatura di rumore della Terra (alberi, prato) vista da tutta l'antenna: "
+                                        "250 K per partire."))
+    yeq = c[2].number_input("Terra − cielo (dB)", 0.0, 30.0, step=0.01, format="%.2f", key="qe_yeq")
+    ysq = c[3].number_input("Sole − cielo (dB)", 0.0, 40.0, step=0.01, format="%.2f", key="qe_ysq")
+    sfu = c[4].number_input(f"Flusso a {f:g} GHz (SFU)", 1.0, 20000.0, step=1.0, format="%.1f", key="qe_sfu",
+                            help=i18n.tr("Flusso solare alla frequenza di misura. Proposto da quello a 15.4 GHz della "
+                                         "scheda Analisi") + f" ({flux:g} SFU).")
+    c[5].button("↺ " + i18n.tr("Valori di partenza"), key="qe_defaults", width="stretch", on_click=_qe_defaults_cb,
+                args=(tq0, qe_calc.TE_DEFAULT, sfu0))
+    if S.get("nz_y_ground") or S.get("nz_y_sun"):
+        c[5].button("⬇️ " + i18n.tr("Ultime letture"), key="qe_take", width="stretch", on_click=_qe_take, args=(True,))
+    assumed = [n for n, v, v0 in (("TQ", tq, tq0), ("TE", te, qe_calc.TE_DEFAULT), ("SFU", sfu, sfu0))
+               if abs(v - v0) < 0.06]
+    if assumed:
+        st.markdown(f"<span style='color:{ASSUMED_COLOR};font-size:0.85rem'>● {', '.join(assumed)} "
+                    + html.escape(i18n.tr("presunto")) + " · " + html.escape(i18n.tr(
+                        "valori di partenza di W7PUA / EMELab, mettili tu se li conosci meglio")) + "</span>",
+                    unsafe_allow_html=True)
+    r = qe_calc.receiver(yeq, tq, te) if yeq > 0 else None
+    q = qe_calc.sqe(yeq, ysq, tq, te, sfu, f, hp) if (yeq > 0 and ysq > 0) else None
+    m = st.columns(5)
+    rng = qe_calc.tr_range(yeq, tq, te) if r else None
+    m[0].metric("T ricevitore", f"{r['tr']:.0f} K" if r else "—",
+                help=(f"{rng[0]:.0f}–{rng[1]:.0f} K " + i18n.tr("con ±0.1 dB su Terra − cielo")) if rng else None)
+    nf_exp = float(setup["nf_db"]) if setup and setup.get("nf_db") else None
+    m[1].metric("NF ricevitore", f"{r['nf_db']:.2f} dB" if r else "—",
+                delta=f"{r['nf_db'] - nf_exp:+.2f} dB" if (r and nf_exp is not None) else None, delta_color="inverse",
+                help=(i18n.tr("Differenza dalla NF della configurazione in uso") + f" ({nf_exp:g} dB)") if nf_exp else None)
+    m[2].metric("T sistema (cielo freddo)", f"{r['t_sys']:.0f} K" if r else "—", help="TR + TQ")
+    m[3].metric("G/T", f"{q['gt_db']:.1f} dB/K" if q else "—",
+                help=f"i = {q['i']:.4f} K · ySQ = {q['ysq']:.3f}" if q else None)
+    g_exp = float(setup["gain_dbi"]) if setup and setup.get("gain_dbi") else None
+    gtxt = "—"
+    if q:
+        gtxt = f"{q.get('g_dbi_corr', q['g_dbi']):.1f} dBi"
+    ghelp = None
+    if q:
+        ghelp = i18n.tr("W7PUA senza correzione") + f" {q['g_dbi']:.1f} dBi"
+        if q.get("k"):
+            ghelp += f" · {i18n.tr('Sole/fascio')} K = {q['k']:.2f} (HPBW {hp:.2f}°)"
+        if g_exp:
+            ghelp += f" · {i18n.tr('configurazione')} {g_exp:g} dBi"
+    m[4].metric("Guadagno antenna", gtxt,
+                delta=f"{(q.get('g_dbi_corr', q['g_dbi']) - g_exp) + 0.0:+.1f} dB".replace("-0.0", "0.0").replace("+0.0", "0.0")
+                if (q and g_exp) else None,
+                delta_color="normal", help=ghelp)
+    if yeq > 0 and not r:
+        st.warning("Con questi numeri non c'è soluzione: Terra − cielo deve essere maggiore di 0 dB e TE maggiore di "
+                   "TQ·10^(dB/10). Controlla TE e TQ.")
+    if q and hp and q.get("k", 1) < 0.9:
+        st.caption("☀️ " + i18n.tr("Il Sole") + f" (~0.56°) " + i18n.tr("è grande rispetto al fascio") +
+                   f" ({hp:.2f}°): " + i18n.tr("il guadagno mostrato è corretto per le dimensioni del Sole") +
+                   f" (+{-10 * math.log10(q['k']):.1f} dB " + i18n.tr("rispetto al calcolo W7PUA") + ").")
