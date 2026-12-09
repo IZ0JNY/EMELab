@@ -186,5 +186,14 @@
  "~0.9 W; Idq 900 mA": "~0.9 W; Idq 900 mA",
  "~12 W; 23 dB large-signal gain; Idq 250 mA": "~12 W; guadagno a grande segnale 23 dB; Idq 250 mA",
  "~18 W; 18 dB power gain CW; PAE 30-40%; Idq 150 mA": "~18 W; guadagno di potenza in CW 18 dB; PAE 30-40%; Idq 150 mA",
- "~18 W; 28 dB power gain CW; Idq 180 mA": "~18 W; guadagno di potenza in CW 28 dB; Idq 180 mA"
+ "~18 W; 28 dB power gain CW; Idq 180 mA": "~18 W; guadagno di potenza in CW 28 dB; Idq 180 mA",
+ "NF/gain typ over 8-10 GHz; self-biased 1.5 V, 35 mA; OP1dB 7.5 dBm": "NF/guadagno tipici a 8-10 GHz; autopolarizzato 1.5 V, 35 mA; OP1dB 7.5 dBm",
+ "NF 1.5 dB / gain 26 dB typ over 22-24 GHz (1.4 dB over 15-22 GHz); 2 V, 25 mA; 24.048 GHz at band edge": "NF 1.5 dB / guadagno 26 dB tipici a 22-24 GHz (1.4 dB a 15-22 GHz); 2 V, 25 mA; 24.048 GHz al bordo della banda",
+ "NF/gain typ over 27-31 GHz (not stated at 24 GHz); 2 V, 25 mA self-biased": "NF/guadagno tipici a 27-31 GHz (non dichiarati a 24 GHz); 2 V, 25 mA autopolarizzato",
+ "3 stages; NF typ, frequency not stated; gain specified 24-36 GHz; 3.3 V, 55 mA": "3 stadi; NF tipica senza frequenza dichiarata; guadagno specificato a 24-36 GHz; 3.3 V, 55 mA",
+ "P1dB 18 dBm: also usable as a robust first stage": "P1dB 18 dBm: utilizzabile anche come primo stadio robusto",
+ "P1dB 25.5 dBm; OIP3 31.5 dBm at 20 GHz; Qorvo replacement for TGA2521-SM; 24.048 GHz at band edge": "P1dB 25.5 dBm; OIP3 31.5 dBm a 20 GHz; sostituto Qorvo del TGA2521-SM; 24.048 GHz al bordo della banda",
+ "last time buy ends 31 Dec 2026; 24.048 GHz at band edge": "ultimo ordine possibile entro il 31 dicembre 2026; 24.048 GHz al bordo della banda",
+ "active (new, recommended for new designs)": "attivo (nuovo, consigliato per nuovi progetti)",
+ "last time buy (EOL PCN 24-0015, LTB 2026-12-31; replaced by CMD291P4)": "ultimo ordine (EOL PCN 24-0015, LTB 31/12/2026; sostituito dal CMD291P4)"
 }
