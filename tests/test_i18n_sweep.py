@@ -27,7 +27,7 @@ NOT_ITALIAN = {"per", "da", "lo", "led", "media", "al", "io", "um", "si", "email
                "sole", "via", "area", "auto", "de", "ok", "no", "fe", "eme", "es", "tra", "ed", "po", "eco", "fine",
                "on", "off", "set", "dish", "mare", "terra", "meteo", "open", "vario", "navi", "novità", "italiano",
                "ciao", "costantino", "bit", "mono", "te", "se", "ci", "ma", "mi", "ti", "a", "o", "i", "il",
-               "tue"}                   # «Tue» = Tuesday in the English clock of 🔴 Live, not the Italian «tue»
+               "tue", "integra"}        # «Integra» = Integra Technologies (maker); «Tue» = Tuesday in the English clock of 🔴 Live, not the Italian «tue»
 # common short Italian words that the catalogue-learnt list misses because they also appear in English texts
 ALWAYS_ITALIAN = {"è", "di", "del", "della", "delle", "dei", "degli", "dal", "dalla", "nel", "nella", "sul", "sulla",
                   "alla", "allo", "una", "uno", "che", "non", "sono", "anche", "ogni", "senza", "più", "perché",
