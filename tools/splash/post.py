@@ -13,7 +13,7 @@ lum = im.mean(2)
 dark = lum < 0.035
 
 # warm studio glow behind the subject (like the FeedLab PRO splash)
-cx, cy = W * 0.52, H * 0.42
+cx, cy = W * 0.42, H * 0.45
 d = np.sqrt(((xx - cx) / (W * 0.42)) ** 2 + ((yy - cy) / (H * 0.62)) ** 2)
 warm = np.exp(-d * d * 1.6)[..., None] * np.array([0.060, 0.042, 0.020])
 im = im + warm * (1 - np.clip(lum / 0.12, 0, 1))[..., None]
@@ -35,14 +35,14 @@ disc = (np.sqrt((xx - mx) ** 2 + (yy - my) ** 2) < mr).astype(np.float32)
 dimg = Image.fromarray((disc * 255).astype(np.uint8))
 g1 = np.asarray(dimg.filter(ImageFilter.GaussianBlur(mr * 0.25))).astype(np.float32) / 255
 g2 = np.asarray(dimg.filter(ImageFilter.GaussianBlur(mr * 1.2))).astype(np.float32) / 255
-halo = (g1 * 0.25 + g2 * 0.45) * (1 - disc) * dark
+halo = (g1 * 0.22 + g2 * 0.30) * (1 - disc) * dark
 im = im + halo[..., None] * np.array([1.0, 0.92, 0.78])
 
 # bloom of the highlights (gold-tinted)
 hi = np.clip(im - 0.75, 0, None)
 bl = np.asarray(Image.fromarray((np.clip(hi, 0, 1) * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(W * 0.012))
                 ).astype(np.float32) / 255
-im = im + bl * np.array([0.55, 0.45, 0.30])
+im = im + bl * np.array([0.55, 0.45, 0.30]) * 0.15
 
 # vignette and fade into the page colour at the bottom
 bg = np.array([7, 7, 9]) / 255

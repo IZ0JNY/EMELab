@@ -32,13 +32,13 @@ def mat(name, color, metal=0.0, rough=0.5, coat=0.0, aniso=0.0, emit=None, estr=
     return m
 
 
-M_REFL = mat("reflector", (0.86, 0.87, 0.89), 1.0, 0.24, aniso=0.6)   # spun aluminium
+M_REFL = mat("reflector", (0.88, 0.88, 0.89), float(os.environ.get("RMET", 1.0)), 0.3, aniso=float(os.environ.get("RANI", 0.25)))   # spun aluminium
 M_TUBE = mat("tube", (0.80, 0.81, 0.83), 1.0, 0.30)
 M_GALV = mat("galv", (0.58, 0.60, 0.62), 1.0, 0.42)
 M_ANOD = mat("anod", (0.035, 0.036, 0.042), 0.6, 0.32, coat=0.6)      # black anodised housings
 M_GOLD = mat("gold", (1.0, 0.74, 0.34), 1.0, 0.16)
 M_BRASS = mat("brass", (0.92, 0.64, 0.30), 1.0, 0.26)
-M_FEEDBOX = mat("feedbox", (0.82, 0.83, 0.85), 1.0, 0.20)
+M_FEEDBOX = mat("feedbox", (0.95, 0.80, 0.55), 1.0, 0.28)
 M_CABLE = mat("cable", (0.015, 0.015, 0.017), 0.0, 0.45, coat=0.3)
 M_LED = mat("led", (0.2, 1, 0.3), 0, 0.5, emit=(0.15, 1.0, 0.3), estr=12)
 
@@ -139,7 +139,7 @@ col.objects.link(refl)
 refl.data.materials.append(M_REFL)
 smooth(refl)
 s = refl.modifiers.new("s", "SOLIDIFY")
-s.thickness, s.offset = 0.004, -1
+s.thickness, s.offset = 0.03, -1
 refl.parent = dish
 # UV-free radial anisotropy: tangent around the axis
 nt = M_REFL.node_tree
@@ -169,8 +169,8 @@ nt.links.new(ln.outputs["Value"], mm.inputs[0])
 nt.links.new(mm.outputs[0], mr.inputs[0])
 mr2 = nt.nodes.new("ShaderNodeMapRange")
 mr2.inputs["From Min"].default_value = -1
-mr2.inputs["To Min"].default_value = 0.22
-mr2.inputs["To Max"].default_value = 0.27
+mr2.inputs["To Min"].default_value = E("RR0", 0.28)
+mr2.inputs["To Max"].default_value = E("RR1", 0.31)
 nt.links.new(mr.outputs[0], mr2.inputs["Value"])
 nt.links.new(mr2.outputs["Result"], nt.nodes["Principled BSDF"].inputs["Roughness"])
 
@@ -182,32 +182,8 @@ tube_curve(rim_pts, 0.014, M_REFL, dish, closed=True)
 hub_z = -0.05
 cyl((0, 0, hub_z - 0.16), (0, 0, 0.0), 0.16, M_TUBE, dish)
 cyl((0, 0, hub_z - 0.20), (0, 0, hub_z - 0.16), 0.20, M_ANOD, dish)
-for k in range(16):
-    t = 2 * math.pi * k / 16 + math.pi / 16
-    u = Vector((math.cos(t), math.sin(t), 0))
-    pts = []
-    for i in range(13):
-        r = 0.14 + (R - 0.16) * i / 12
-        depth = 0.075 * (1 - 0.55 * i / 12)
-        pts.append(u * r + Vector((0, 0, zf(r) - 0.004 - depth / 2)))
-    rib = tube_curve(pts, 1.0, M_TUBE, dish)
-    rib.data.bevel_mode = "PROFILE"
-    rib.data.bevel_depth = 0.0
-    rib.data.extrude = 0.0
-    rib.data.bevel_mode = "ROUND"
-    rib.data.bevel_depth = 0.016
-for rr in (0.55, 1.0):
-    pts = [Vector((rr * math.cos(2 * math.pi * j / 128), rr * math.sin(2 * math.pi * j / 128), zf(rr) - 0.06))
-           for j in range(128)]
-    tube_curve(pts, 0.012, M_TUBE, dish, closed=True)
-# diagonal braces between the rings
-for k in range(16):
-    t0 = 2 * math.pi * k / 16 + math.pi / 16
-    t1 = t0 + 2 * math.pi / 16
-    a = Vector((0.55 * math.cos(t0), 0.55 * math.sin(t0), zf(0.55) - 0.06))
-    b = Vector((1.0 * math.cos(t1), 1.0 * math.sin(t1), zf(1.0) - 0.06))
-    cyl(a, b, 0.008, M_TUBE, dish, 16)
-
+# solid back: the reflector skin is thick, with a back cone to the hub (no visible trusses)
+s.thickness = 0.03
 # quadripod to the focus and the feed
 feed_ring_z = F - 0.02
 for k in range(4):
@@ -221,30 +197,20 @@ box((0, 0, F + 0.33), (0.20, 0.20, 0.22), M_FEEDBOX, dish, bevel=0.012)
 box((0, 0, F + 0.452), (0.21, 0.21, 0.02), M_ANOD, dish, bevel=0.006)
 for sx, sy in ((1, 1), (1, -1), (-1, 1), (-1, -1)):
     cyl((sx * 0.085, sy * 0.085, F + 0.46), (sx * 0.085, sy * 0.085, F + 0.468), 0.006, M_BRASS, dish, 12)
-box((0.101, 0.0, F + 0.36), (0.004, 0.08, 0.025), mat("lbl", (0.6, 0.05, 0.03), 0, 0.4), dish, bevel=0)
 box((0.102, 0.05, F + 0.40), (0.004, 0.008, 0.008), M_LED, dish, bevel=0)
 cyl((0, 0, F + 0.215), (0, 0, F + 0.22), 0.10, M_ANOD, dish)          # clamp ring
 cyl((0, 0, F + 0.10), (0, 0, F + 0.22), 0.030, M_GOLD, dish)          # waveguide section
 # W2IMU-style dual-mode horn: small throat, step, wide aperture; open towards the dish
+M_HOLE = mat("hole", (0.01, 0.008, 0.005), 0.0, 0.6)
 cyl((0, 0, F + 0.03), (0, 0, F + 0.10), 0.040, M_GOLD, dish, 64)
-bpy.ops.mesh.primitive_cone_add(vertices=64, radius1=0.072, radius2=0.040, depth=0.04, location=(0, 0, F + 0.01),
-                                end_fill_type="NOTHING")
+bpy.ops.mesh.primitive_cone_add(vertices=64, radius1=0.075, radius2=0.040, depth=0.04, location=(0, 0, F + 0.01))
 cone = bpy.context.active_object
 cone.data.materials.append(M_GOLD)
-cone.modifiers.new("s", "SOLIDIFY").thickness = 0.003
 bpy.ops.object.shade_smooth()
 link(cone, dish)
-cyl((0, 0, F - 0.09), (0, 0, F - 0.01), 0.072, M_GOLD, dish, 64, cap=False).modifiers.new("s", "SOLIDIFY").thickness = 0.004
-tube_curve([Vector((0, 0, F - 0.09)) + Vector((0.072 * math.cos(a), 0.072 * math.sin(a), 0))
-            for a in [2 * math.pi * j / 96 for j in range(96)]], 0.004, M_GOLD, dish, closed=True)
-# hard-line cable along one strut
-t = math.pi / 4
-p0 = Vector((0.0, 0.11, F + 0.30))
-p1 = Vector((0.6 * math.cos(t) * 0.5, 0.6 * math.sin(t), (F + zf(R)) / 2 + 0.05))
-p2 = Vector((0.98 * R * math.cos(t), 0.98 * R * math.sin(t), zf(R) - 0.05))
-p3 = Vector((0.5 * math.cos(t), 0.5 * math.sin(t), -0.12))
-tube_curve([p0, p1, p2, p3], 0.008, M_CABLE, dish, kind="BEZIER")
-
+cyl((0, 0, F - 0.10), (0, 0, F - 0.01), 0.075, M_GOLD, dish, 96)
+cyl((0, 0, F - 0.112), (0, 0, F - 0.095), 0.081, M_GOLD, dish, 96)
+cyl((0, 0, F - 0.1135), (0, 0, F - 0.108), 0.066, M_HOLE, dish, 96)
 # ======================= mount and pole (world) =======================
 POLE_TOP = Vector((0, 0, E("PH", 3.0)))
 HEAD = POLE_TOP + Vector((0, 0, 0.42))                          # elevation axis
@@ -296,16 +262,6 @@ for sx in (-1, 1):
     a_ = box((0, 0, 0), (0.03, 0.30, 0.45), M_ANOD, None, None, 0.01)
     a_.parent = aim
     a_.location = (sx * 0.17, 0, 0.12)
-# counterweight arm below
-cw = cyl((0, 0, 0), (0, 0, 0.01), 0.01, M_ANOD)
-cw.parent = aim
-cw.location = (0, 0, 0)
-arm = box((0, 0, 0), (0.06, 0.06, 0.70), M_GALV, None, None, 0.006)
-arm.parent = aim
-arm.location = (0, -0.0, -0.40)
-cwt = box((0, 0, 0), (0.26, 0.18, 0.16), M_ANOD, None, None, 0.02)
-cwt.parent = aim
-cwt.location = (0, 0, -0.78)
 # rear housing on the hub
 hb = box((0, 0, 0), (0.40, 0.40, 0.08), M_ANOD, None, None, 0.012)
 hb.parent = aim
@@ -378,12 +334,20 @@ def light(name, kind, loc, energy, color, size, target):
 
 
 dc = HEAD + beam * 0.8
-light("moon_back", "SUN", moon_pos, E("SUNE", 3.5), (1.0, 0.93, 0.82), (2.0,), HEAD)              # backlight from the Moon
-light("key_gold", "AREA", HEAD + Vector((-3.2, -2.4, 0.4)), E("KE", 420), (1.0, 0.72, 0.38), (3.0, 1.2), dc)
-light("rim_gold", "AREA", HEAD + Vector((3.0, 1.5, -1.0)), E("RE", 600), (1.0, 0.66, 0.30), (1.0, 3.0), dc)
-light("top_soft", "AREA", HEAD + Vector((0.5, -1.0, 4.0)), E("TE", 300), (0.85, 0.90, 1.0), (4.0, 4.0), dc)
-light("fill_blue", "AREA", HEAD + Vector((-1.0, -6.0, 1.5)), E("FE", 90), (0.55, 0.65, 1.0), (5.0, 3.0), dc)
-
+light("moon_side", "SUN", moon_pos, E("SUNE", 2.5), (0.92, 0.94, 1.0), (1.0,), HEAD)
+L = lambda nm, off, e, colr, sz: light(nm, "AREA", HEAD + Vector(off), e, colr, sz, dc)
+L("softbox_top", (-1.5, -2.5, 4.5), E("TE", 900), (1.0, 0.95, 0.88), (5.0, 3.0))
+L("key_gold", (-4.0, -1.5, 0.6), E("KE", 350), (1.0, 0.72, 0.40), (2.5, 2.5))
+L("rim_gold", (3.5, 3.0, 1.0), E("RE", 900), (1.0, 0.68, 0.32), (1.5, 4.0))
+L("rim_top", (1.0, 3.0, 3.5), E("RT", 400), (1.0, 0.85, 0.6), (3.0, 1.0))
+L("fill", (-1.0, -6.0, 0.5), E("FE", 80), (0.6, 0.7, 1.0), (6.0, 3.0))
+bpy.context.view_layer.update()
+feedpos = aim.matrix_world @ (dish.matrix_basis @ Vector((0, 0, F + 0.3)))
+fl_loc = feedpos + (CAM - feedpos).normalized() * 1.4 + Vector((0, 0, 0.5))
+light("feed_light", "AREA", fl_loc, E("FLE", 40), (1.0, 0.85, 0.65), (0.5, 0.5), feedpos)
+for o in bpy.data.objects:
+    if o.type == "LIGHT" and o.data.type == "AREA":
+        o.visible_camera = False
 # ======================= camera =======================
 cd = bpy.data.cameras.new("cam")
 cd.lens = LENS
