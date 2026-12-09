@@ -1,14 +1,18 @@
-## EMELab 0.2.0 BETA TEST per Windows / for Windows
+## EMELab 0.2 BETA TEST per Windows / for Windows
 
-**Installazione / Installation:** `EMELab-Setup-0.2.0.exe` (senza diritti di amministratore / no admin rights) oppure / or `EMELab-0.2.0-portable.zip` → `EMELab.bat`. Controllo del file scaricato / check the download: `SHA256SUMS.txt`.
+**Installazione / Installation:** `EMELab-Setup-0.2.exe` (senza diritti di amministratore / no admin rights) oppure / or `EMELab-0.2-portable.zip` → `EMELab.bat`. Controllo del file scaricato / check the download: `SHA256SUMS.txt`.
 
 ### 🇮🇹 Novità
 - **Nuova schermata di avvio** nello stile di FeedLab PRO: una parabola da 240 cm puntata sulla Luna, con il titolo EME**Lab** in bianco e oro e «avvio in corso…» mentre EMELab parte.
+- **☀️ Sun/Moon Noise, calcolatore QE / SQE di W7PUA** (nella stessa scheda): dalle letture ⛰️ Terra − cielo e ☀️ Sole ricava temperatura e NF del ricevitore, G/T e guadagno dell'antenna, con il confronto con la configurazione in uso.
+- **🛒 Mercato componenti, fornitori nuovi:** Mi-Wave (moduli in guida a 24, 47 e 76 GHz, anche LNA), Miller MMIC, e 20 produttori tra GaN/MMIC, moduli in guida e sistemi criogenici (AmpliTech, Sunpower CryoTel, Lake Shore…).
 - **🛒 Mercato componenti, ricerca del 9 dicembre:** 7 prodotti nuovi. LNA ADL8143 (8–14 GHz, NF 1,0 dB), QPA2609 (7–14 GHz), ADL8141 (14–24 GHz), ADL8142 (23–31 GHz), MAAL-011111 (22–38 GHz); driver a 24 GHz CMD291P4 e TGA2521-SM (ultimo ordine entro il 31/12/2026).
 - **🛒 Mercato componenti, ricerca del 6 dicembre:** 32 prodotti nuovi tra LNA e SSPA.
 
 ### 🇬🇧 What's new
 - **New startup screen** in the FeedLab PRO style: a 240 cm dish aimed at the Moon, with the EME**Lab** title in white and gold and «starting…» while EMELab starts.
+- **☀️ Sun/Moon Noise, W7PUA QE / SQE calculator** (in the same tab): from the ⛰️ Earth − sky and ☀️ Sun readings it works out receiver temperature and NF, antenna G/T and gain, compared with the setup in use.
+- **🛒 Market Survey, new suppliers:** Mi-Wave (waveguide modules at 24, 47 and 76 GHz, LNAs too), Miller MMIC, and 20 makers of GaN/MMIC, waveguide modules and cryogenic systems (AmpliTech, Sunpower CryoTel, Lake Shore…).
 - **🛒 Market Survey, research of 9 December:** 7 new products. LNAs ADL8143 (8–14 GHz, NF 1.0 dB), QPA2609 (7–14 GHz), ADL8141 (14–24 GHz), ADL8142 (23–31 GHz), MAAL-011111 (22–38 GHz); 24 GHz drivers CMD291P4 and TGA2521-SM (last order by 31/12/2026).
 - **🛒 Market Survey, research of 6 December:** 32 new LNA and SSPA products.
 
