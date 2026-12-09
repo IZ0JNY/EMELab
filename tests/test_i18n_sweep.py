@@ -34,7 +34,8 @@ ALWAYS_ITALIAN = {"è", "di", "del", "della", "delle", "dei", "degli", "dal", "d
                   "questo", "questa", "quando", "oppure", "gli", "sotto", "sopra", "circa", "mano"}
 # texts that are the same in both languages on purpose (proper names, Latin names, the Italian-only e-mail of the
 # sked, which has its own English version in wizard.sked_text)
-STATIC_OK = {"wizard.py", "moon_map.py", "credits.py", "updates.py", "i18n.py", "i18n_catalog.py"}
+STATIC_OK = {"wizard.py", "moon_map.py", "credits.py", "updates.py", "i18n.py", "i18n_catalog.py",
+             "splash.py"}                      # splash.KEYS holds its own Italian and English keywords
 
 
 def _words(s):
