@@ -264,8 +264,13 @@ def main(argv=None) -> int:
             i18n.set_lang(i18n.default_lang())
             patch_downloads()
             title = i18n.tr(APP["title"])
-            loading = i18n.tr(LOADING).replace("@NAME@", APP["name"]).replace("@EMOJI@", APP["emoji"])
-            window = webview.create_window(title, html=loading, width=1440, height=920, min_size=(900, 600))
+            if APP is APPS["emelab"]:
+                from . import splash
+                loading = splash.html(i18n.tr, i18n.get_lang())                # startup screen with the dish and the Moon
+            else:
+                loading = i18n.tr(LOADING).replace("@NAME@", APP["name"]).replace("@EMOJI@", APP["emoji"])
+            window = webview.create_window(title, html=loading, width=1440, height=920, min_size=(900, 600),
+                                           background_color="#07090F")
 
             def load():
                 win_set_icon(title)
