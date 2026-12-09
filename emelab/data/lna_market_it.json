@@ -233,5 +233,6 @@
  "P1dB 14 dBm; 4 V, 119 mA; covers 47 and 76 GHz": "P1dB 14 dBm; 4 V, 119 mA; copre 47 e 76 GHz",
  "NF 4 dB; 4 V, 173 mA": "NF 4 dB; 4 V, 173 mA",
  "2 W wideband (DC-12 GHz); 12 V, 380 mA": "2 W a larga banda (DC-12 GHz); 12 V, 380 mA",
- "active (Recommended for New Design)": "attivo (consigliato per nuovi progetti)"
+ "active (Recommended for New Design)": "attivo (consigliato per nuovi progetti)",
+ "die (QFN option)": "die (disponibile anche in QFN)"
 }
