@@ -1,3 +1,15 @@
+## EMELab 0.1.35 BETA TEST per Windows / for Windows
+
+**Installazione / Installation:** `EMELab-Setup-0.1.35.exe` (senza diritti di amministratore / no admin rights) oppure / or `EMELab-0.1.35-portable.zip` → `EMELab.bat`. Controllo del file scaricato / check the download: `SHA256SUMS.txt`.
+
+### 🇮🇹 Novità
+- **Nuova schermata di avvio** nello stile di FeedLab PRO: una parabola da 240 cm puntata sulla Luna, con il titolo EME**Lab** in bianco e oro e «avvio in corso…» mentre EMELab parte.
+- **🛒 Mercato componenti:** ricerca di mercato del 6 dicembre, 32 prodotti nuovi (LNA e SSPA).
+
+### 🇬🇧 What's new
+- **New startup screen** in the FeedLab PRO style: a 240 cm dish aimed at the Moon, with the EME**Lab** title in white and gold and «starting…» while EMELab starts.
+- **🛒 Market Survey:** market research of 6 December, 32 new products (LNAs and SSPAs).
+
 ## EMELab 0.1.34 BETA TEST per Windows / for Windows
 
 **Installazione / Installation:** `EMELab-Setup-0.1.34.exe` (senza diritti di amministratore / no admin rights) oppure / or `EMELab-0.1.34-portable.zip` → `EMELab.bat`. Controllo del file scaricato / check the download: `SHA256SUMS.txt`.
