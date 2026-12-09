@@ -1,6 +1,6 @@
-## EMELab 0.2.0 BETA TEST per Windows / for Windows
+## EMELab 0.2 BETA TEST per Windows / for Windows
 
-**Installazione / Installation:** `EMELab-Setup-0.2.0.exe` (senza diritti di amministratore / no admin rights) oppure / or `EMELab-0.2.0-portable.zip` → `EMELab.bat`. Controllo del file scaricato / check the download: `SHA256SUMS.txt`.
+**Installazione / Installation:** `EMELab-Setup-0.2.exe` (senza diritti di amministratore / no admin rights) oppure / or `EMELab-0.2-portable.zip` → `EMELab.bat`. Controllo del file scaricato / check the download: `SHA256SUMS.txt`.
 
 ### 🇮🇹 Novità
 - **Nuova schermata di avvio** nello stile di FeedLab PRO: una parabola da 240 cm puntata sulla Luna, con il titolo EME**Lab** in bianco e oro e «avvio in corso…» mentre EMELab parte.

@@ -26,8 +26,12 @@ def version_tuple(v: str) -> tuple[int, ...]:
 
 
 def is_newer(latest: str, current: str) -> bool:
+    """Numeric comparison; trailing zeros don't count, so 0.2 and 0.2.0 are the same version."""
     a, b = version_tuple(latest), version_tuple(current)
-    return bool(a) and bool(b) and a > b
+    if not a or not b:
+        return False
+    n = max(len(a), len(b))
+    return a + (0,) * (n - len(a)) > b + (0,) * (n - len(b))
 
 
 def notes_for(body: str, lang: str = "it") -> str:
