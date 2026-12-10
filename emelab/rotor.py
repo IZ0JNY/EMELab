@@ -105,9 +105,10 @@ def preflight(status: dict | None, now: float | None = None) -> str | None:
 
 
 def apply(daz: float, d_el: float, status: dict | None, host: str = "127.0.0.1", port: int = 9999,
-          reason: str = "manuale", send=None) -> dict:
+          reason: str = "manuale", send=None, limit: float = OFFSET_LIMIT_DEG) -> dict:
     """Send the offset changes (axis degrees). Returns {"ok", "sent": [...], "error"}. `send` replaces the telnet
-    connection in tests."""
+    connection in tests. `limit` widens ±OFFSET_LIMIT_DEG only for the 🎯 raster scan (Ivan's choice), which always
+    returns to where it started."""
     with _lock:
         why = preflight(status)
         if why:
@@ -120,9 +121,9 @@ def apply(daz: float, d_el: float, status: dict | None, host: str = "127.0.0.1",
             cur = status.get("off_" + axis)
             if cur is None:
                 return {"ok": False, "sent": [], "error": f"offset {axis.upper()} di DriverDish non letto"}
-            if abs(cur + d) > OFFSET_LIMIT_DEG + 1e-9:
+            if abs(cur + d) > limit + 1e-9:
                 return {"ok": False, "sent": [], "error": f"l'offset {axis.upper()} di DriverDish andrebbe a {cur + d:+.3f}°, "
-                                                            f"oltre ±{OFFSET_LIMIT_DEG}°: controlla puntamento e allineamento "
+                                                            f"oltre ±{limit}°: controlla puntamento e allineamento "
                                                             "della telecamera"}
             cmds.append((axis, d, key, check_command(command(axis, d))))
         if not cmds:
