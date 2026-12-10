@@ -32,7 +32,10 @@ def _t(tpl: str, **kw) -> str:
 
 STEP_OF_WIDTH = 0.3             # sky step of the cross as a fraction of the Moon-noise response width
 STEP_MIN_DEG, STEP_MAX_DEG = 0.02, 0.25
-SETTLE_S = 2.0                  # wait after the rotor has stopped before integrating
+SETTLE_S = 0.5                  # wait after the rotor has stopped before integrating (Ivan: the dish is fast)
+SLEW_DEG_S = 0.4                # Ivan: about 2–3 s for 1° (10/12/2026)
+MOVE_START_S = 0.5              # start/stop of each step, plus the «moving» question
+MOVE_S = None                   # measured time per step (saved after every run) replaces the model when known
 DWELL_S = 4.0                   # integration on each point
 MOVE_TIMEOUT_S = 20.0
 # Ivan's measured Moon noise (10/12/2026): 2.3–2.5 dB at 10 and 24 GHz, 1 dB at 47 GHz
@@ -172,6 +175,7 @@ class Cross:
     settle_s: float = SETTLE_S
     dwell_s: float | None = None                      # None: from y_db (dwell_s())
     send: object = None                               # tests: replaces the telnet connection
+    is_moving: object = None                          # direct «moving» query (fast); None: the 2 s status reader
     sleep: object = time.sleep
     state: str = "pronta"                             # pronta → in corso → fatta | errore | fermata
     step: str = ""
@@ -181,6 +185,7 @@ class Cross:
     net: list = field(default_factory=lambda: [0.0, 0.0])
     started: datetime | None = None
     limit: float = rotor.OFFSET_LIMIT_DEG
+    move_times: list = field(default_factory=list)
     _stop: threading.Event = field(default_factory=threading.Event)
 
     reason = "croce rumore lunare"
@@ -195,9 +200,10 @@ class Cross:
 
     def _move(self, daz: float, d_el: float):
         """Send an offset change (in ≤ MAX_STEP_DEG pieces) and wait for the rotor to settle."""
+        daz, d_el = round(daz, 3), round(d_el, 3)     # DriverDish takes thousandths: keep the books in them
         while abs(daz) > 1e-6 or abs(d_el) > 1e-6:
-            a = max(-rotor.MAX_STEP_DEG, min(rotor.MAX_STEP_DEG, daz))
-            e = max(-rotor.MAX_STEP_DEG, min(rotor.MAX_STEP_DEG, d_el))
+            a = round(max(-rotor.MAX_STEP_DEG, min(rotor.MAX_STEP_DEG, daz)), 3)
+            e = round(max(-rotor.MAX_STEP_DEG, min(rotor.MAX_STEP_DEG, d_el)), 3)
             t0 = time.monotonic()
             while True:                               # rotor.preflight: interval, TRACKING ON, not moving
                 st = self.get_status()
@@ -212,18 +218,34 @@ class Cross:
             r = rotor.apply(a, e, st, self.host, self.port, reason=self.reason, send=self.send, limit=self.limit)
             if not r["ok"]:
                 raise RuntimeError(r["error"])
-            self.net[0] += a
-            self.net[1] += e
-            daz, d_el = round(daz - a, 6), round(d_el - e, 6)
+            self.net[0] = round(self.net[0] + a, 3)
+            self.net[1] = round(self.net[1] + e, 3)
+            daz, d_el = round(daz - a, 3), round(d_el - e, 3)
         self._settle()
 
     def _settle(self):
+        """Wait for the rotator to stop: asking DriverDish «moving» directly when possible (the status reader is
+        only every 2 s), then settle_s more. The time it took is kept to estimate the next durations."""
         t0 = time.monotonic()
-        self.sleep(1.0)
-        while (self.get_status() or {}).get("moving"):
-            if time.monotonic() - t0 > MOVE_TIMEOUT_S:
-                raise RuntimeError("il rotore non si ferma")
-            self.sleep(0.5)
+        if self.is_moving is not None:
+            self.sleep(0.3)
+            while True:
+                try:
+                    mv = self.is_moving()
+                except OSError:
+                    mv = None
+                if mv is False:
+                    break
+                if time.monotonic() - t0 > MOVE_TIMEOUT_S:
+                    raise RuntimeError("il rotore non si ferma")
+                self.sleep(0.3)
+        else:
+            self.sleep(2.2)                           # one period of the status reader, so «moving» is fresh
+            while (self.get_status() or {}).get("moving"):
+                if time.monotonic() - t0 > MOVE_TIMEOUT_S:
+                    raise RuntimeError("il rotore non si ferma")
+                self.sleep(0.5)
+        self.move_times.append(time.monotonic() - t0)
         self.sleep(self.settle_s)
 
     def _integrate(self) -> dict:
@@ -288,7 +310,7 @@ def raster_dwell_s(y_db: float) -> float:
 
 def raster_grid(span: float = RASTER_SPAN_DEG, n: int = RASTER_N) -> list[tuple[float, float]]:
     """Sky offsets (az, el) of the raster, row by row in a serpentine (no long jumps back), from the top row."""
-    vals = [round(-span + 2 * span * i / (n - 1), 4) for i in range(n)]
+    vals = [round(-span + 2 * span * i / (n - 1), 3) for i in range(n)]
     out = []
     for r, el in enumerate(reversed(vals)):
         row = vals if r % 2 == 0 else list(reversed(vals))
@@ -296,7 +318,7 @@ def raster_grid(span: float = RASTER_SPAN_DEG, n: int = RASTER_N) -> list[tuple[
     return out
 
 
-def raster_peak(cells: list[dict], y_db: float, span: float = RASTER_SPAN_DEG) -> dict:
+def raster_peak(cells: list[dict], y_db: float, span: float = RASTER_SPAN_DEG, tight: bool = False) -> dict:
     """cells: {"az", "el" (DriverDish offset changes from the start, degrees), "db"}. Quadratic surface through the top of the map
     (moontrack.fit_peak_2d). Returns {"az", "el"} of the peak (offset changes), the start level and the best level."""
     import numpy as np
@@ -304,7 +326,10 @@ def raster_peak(cells: list[dict], y_db: float, span: float = RASTER_SPAN_DEG) -
     y = np.array([c["el"] for c in cells], float)
     db = np.array([c["db"] for c in cells], float)
     lin = 10 ** (db / 10)
-    ex = lin - np.percentile(lin, 20)               # cold sky ≈ the lower part of the map
+    if tight:                                        # tight mesh: no cold sky in it, take it from the source's Y
+        ex = lin - lin.max() / 10 ** (y_db / 10)
+    else:
+        ex = lin - np.percentile(lin, 20)           # cold sky ≈ the lower part of the map
     p = None
     top = ex >= 0.3 * ex.max() if ex.max() > 0 else np.zeros_like(ex, bool)
     if top.sum() >= 6 and len(set(x[top])) >= 3 and len(set(y[top])) >= 3:
@@ -326,7 +351,10 @@ def raster_peak(cells: list[dict], y_db: float, span: float = RASTER_SPAN_DEG) -
     rise = best["db"] - min(db)
     out = {"az": round(p[0], 3) if p else best["az"], "el": round(p[1], 3) if p else best["el"],
            "best_db": best["db"], "start_db": start["db"], "rise_db": round(rise, 3), "ok": True, "why": ""}
-    if rise < 0.3 * y_db:
+    if tight:
+        if abs(out["az"]) >= span - 1e-6 or abs(out["el"]) >= span - 1e-6:
+            out.update(ok=False, why="il massimo è sul bordo della mesh: applica la correzione e ripeti la mesh")
+    elif rise < 0.3 * y_db:
         out.update(ok=False, why=_t("la mappa sale solo di {a} dB (sorgente {b} dB): Luna o Sole fuori dalla mappa ±2°, o "
                                     "radiometro non attivo", a=f"{rise:.2f}", b=f"{y_db:.1f}"))
     elif abs(out["az"]) >= span - 1e-6 or abs(out["el"]) >= span - 1e-6:
@@ -345,6 +373,15 @@ class Raster(Cross):
     cells: list = field(default_factory=list)
     grid: list = field(default_factory=list)
 
+    def grid_points(self):
+        return raster_grid()
+
+    def default_dwell(self) -> float:
+        return raster_dwell_s(self.y_db)
+
+    def peak(self) -> dict:
+        return raster_peak(self.cells, self.y_db)
+
     def run(self):
         st0 = self.get_status() or {}
         el = float(st0.get("dish_el") or st0.get("target_el") or 0.0)
@@ -352,8 +389,8 @@ class Raster(Cross):
         here = (0.0, 0.0)
         end = "errore"
         if self.dwell_s is None:
-            self.dwell_s = raster_dwell_s(self.y_db)
-        self.grid = [(a, e) for a, e in raster_grid() if abs(oa + a) <= self.limit + 1e-9 and abs(oe + e) <= self.limit + 1e-9]
+            self.dwell_s = self.default_dwell()
+        self.grid = [(a, e) for a, e in self.grid_points() if abs(oa + a) <= self.limit + 1e-9 and abs(oe + e) <= self.limit + 1e-9]
         try:
             if len(self.grid) < 9:
                 raise RuntimeError(_t("con l'offset attuale di DriverDish (AZ {a}°, EL {b}°) la mappa uscirebbe da ±{c}°: "
@@ -367,7 +404,7 @@ class Raster(Cross):
                 here = (a, e)
                 m = self._integrate()
                 self.cells.append({"az": a, "el": e, "db": m["db"], "sem": m.get("sem")})
-            pk = raster_peak(self.cells, self.y_db)
+            pk = self.peak()
             pk.update(dish_el=el, utc=datetime.now(timezone.utc))
             self.result, end = pk, "fatta"
         except Exception as e:                       # noqa: BLE001
@@ -384,6 +421,45 @@ class Raster(Cross):
                     _t("ritorno non riuscito ({a}): controlla l'offset in DriverDish", a=e)
                 end = "errore"
             self.step, self.state = "", end
+
+
+MESH_N = 5                     # tight mesh: 5 × 5 points over ±(cross step), for the checks every 5–10 minutes
+
+
+@dataclass
+class Mesh(Raster):
+    """«Mesh stretta» (Ivan, 10/12): after the first centring a small 5 × 5 grid over ±(cross step) around where
+    DriverDish points now, with its own little heat map; within Ivan's ±0.5° offsets, full integration per point."""
+    reason = "mesh rumore"
+    limit: float = rotor.OFFSET_LIMIT_DEG
+
+    def grid_points(self):
+        return raster_grid(step_deg(self.hpbw_deg), MESH_N)
+
+    def default_dwell(self) -> float:
+        return dwell_s(self.y_db)
+
+    def peak(self) -> dict:
+        return raster_peak(self.cells, self.y_db, step_deg(self.hpbw_deg), tight=True)
+
+
+def move_time_s(step: float) -> float:
+    """Time of one step of `step` degrees with Ivan's rotator (≈0.4°/s plus start and stop)."""
+    return MOVE_START_S + abs(step) / SLEW_DEG_S
+
+
+def duration_s(kind: str, hpbw_deg: float, y_db: float, move_s: float | None = None) -> float:
+    """Rough length of a map / mesh / cross: points × (step + settle + integration) + the way back. move_s: the
+    rotator's measured time per step for this kind (saved after every run), else move_time_s() of the step."""
+    d = step_deg(hpbw_deg)
+    if kind == "raster":
+        n, step, dw, back = RASTER_N ** 2, 2 * RASTER_SPAN_DEG / (RASTER_N - 1), raster_dwell_s(y_db), 2 * RASTER_SPAN_DEG
+    elif kind == "mesh":
+        n, step, dw, back = MESH_N ** 2, 2 * d / (MESH_N - 1), dwell_s(y_db), 2 * d
+    else:
+        n, step, dw, back = len(PLAN), d, dwell_s(y_db), 0.0
+    mv = move_s if move_s else move_time_s(step)
+    return n * (max(mv + SETTLE_S + dw, rotor.MIN_INTERVAL_S)) + (move_time_s(back) if back else 0.0)
 
 
 def expected_gain_db(res: dict, hpbw_deg: float, y_db: float) -> float:
@@ -428,11 +504,22 @@ class Verify:
         c, res = self.cross, self.cross.result
         try:
             c.net = [0.0, 0.0]
-            if not isinstance(c, Raster):            # the cross correction stays within Ivan's ±0.5°; going to the
-                c.limit = rotor.OFFSET_LIMIT_DEG     # peak of the ±2° map may use the raster's 2°
+            if type(c) is not Raster:                # cross and mesh corrections stay within Ivan's ±0.5°; going to
+                c.limit = rotor.OFFSET_LIMIT_DEG     # the peak of the ±2° map may use the raster's 2°
             c._move(res["az"], res["el"])
             self.after = c._integrate()
-            if isinstance(c, Raster):
+            if isinstance(c, Mesh):
+                gain = self.after["db"] - res["start_db"]
+                want = res["best_db"] - res["start_db"]
+                ok = gain >= want - max(0.03, 3 * (self.after.get("sem") or 0.0) * 1.414)
+                self.verdict = {"ok": ok, "gain_db": round(gain, 3), "want_db": round(want, 3),
+                                "msg": _t("di nuovo centrati: {a} dB rispetto alla partenza (il punto migliore della "
+                                          "mesh era {b} dB)", a=f"{gain:+.2f}", b=f"{want:+.2f}")
+                                if ok else (_t("salito di {a} dB ma la mesh diceva {b} dB: ", a=f"{gain:+.2f}",
+                                               b=f"{want:+.2f}")
+                                            + i18n.tr("il verso di ao/eo potrebbe essere invertito" if gain < -0.03
+                                                      else "rifai la mesh"))}
+            elif isinstance(c, Raster):
                 gain = self.after["db"] - res["start_db"]
                 want = res["best_db"] - res["start_db"]
                 ok = gain >= want - max(0.05, 0.1 * want)
@@ -462,6 +549,7 @@ class DropWatch:
         self.ref_db, self.ref_t, self.low, self.last_db = ref_db, (time.time() if now is None else now), 0, None
 
     drop_db: float = 0.1
+    every_s: float = EVERY_S
 
     def feed(self, window_db: float) -> None:
         """One RX window (mean dB of the radiometer while receiving)."""
@@ -477,6 +565,6 @@ class DropWatch:
             return "nessuna croce ancora"
         if self.low >= DROP_WINDOWS:
             return _t("rumore lunare sceso di {a} dB", a=f"{self.ref_db - (self.last_db or self.ref_db):.2f}")
-        if self.ref_t is not None and now - self.ref_t >= EVERY_S:
+        if self.ref_t is not None and now - self.ref_t >= self.every_s:
             return _t("{a} minuti dall'ultima croce", a=f"{(now - self.ref_t) / 60:.0f}")
         return None

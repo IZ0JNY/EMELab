@@ -4,8 +4,16 @@ from datetime import datetime
 
 import pytest
 
-from emelab import recenter as rc
+from emelab import i18n, recenter as rc
 from emelab import rotor
+
+
+@pytest.fixture(autouse=True)
+def _italian():
+    old = i18n._lang
+    i18n.set_lang("it")
+    yield
+    i18n.set_lang(old)
 
 
 def response_db(off_az_sky, off_el, hpbw, y_db, moon_az=0.0, moon_el=0.0):
@@ -202,3 +210,34 @@ def test_raster_skips_points_beyond_the_limit(monkeypatch):
     assert ra.state == "fatta", ra.error
     assert all(abs(0.6 + c["az"]) <= 2.0 + 1e-9 for c in ra.cells) and len(ra.cells) == 7 * 9
     assert fd.off == pytest.approx([0.6, 0.0], abs=1e-6)
+
+
+def test_dropwatch_every_5_min():
+    w = rc.DropWatch(every_s=300)
+    w.set_ref(5.0, now=0)
+    assert w.due(299) is None and "minuti" in w.due(301)
+
+
+@pytest.mark.parametrize("hpbw,y", [(0.875, 2.4), (0.365, 2.4), (0.186, 1.0)])
+def test_tight_mesh_centres_and_stays_within_half_degree(monkeypatch, hpbw, y):
+    random.seed(5)
+    monkeypatch.setattr(rotor, "enabled", lambda: True)
+    monkeypatch.setattr(rotor, "_log", lambda e: None)
+    rotor._state["last_t"] = 0.0
+    fd = FakeDish(el=30.0, hpbw=hpbw, y=y, moon_az_axis=0.04, moon_el=-0.03, off_az=0.1)
+    fd.moon = (0.14, -0.03)
+    me = rc.Mesh(hpbw_deg=hpbw, get_status=fd.status, y_db=y, measure=fd.measure, send=fd.send, sleep=fd.sleep,
+                 settle_s=0.0)
+    me.run()
+    assert me.state == "fatta", me.error
+    assert len(me.cells) == 25 and fd.off == pytest.approx([0.1, 0.0], abs=1e-6)
+    assert me.limit == rotor.OFFSET_LIMIT_DEG
+    assert me.result["az"] == pytest.approx(0.04, abs=0.015)
+    assert me.result["el"] == pytest.approx(-0.03, abs=0.015)
+    v = rc.Verify(me)
+    v.run()
+    assert v.verdict["ok"], v.verdict
+
+
+def test_durations():
+    assert rc.duration_s("cross", 0.365, 2.4) < rc.duration_s("mesh", 0.365, 2.4) < rc.duration_s("raster", 0.365, 2.4)

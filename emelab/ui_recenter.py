@@ -39,6 +39,15 @@ def _dd():
     return host, port, (lambda: mon.last if mon and mon.connected else None)
 
 
+def _is_moving_fn(host, port):
+    """Direct «moving» question to DriverDish (read-only command), so a step ends as soon as the dish stops."""
+    from emelab import ea3hmj
+
+    def f():
+        return ea3hmj.parse_yes_no(ea3hmj.driverdish_query(["moving"], host, port, timeout=2.0).get("moving", ""))
+    return f
+
+
 def _transmitting() -> bool:
     try:
         from emelab import ui
@@ -93,10 +102,23 @@ def box(D):
                               help="Y misurato con la parabola sulla sorgente: serve a leggere la croce. Si aggiorna "
                                    "da solo dopo una misura qui sopra.")
         d = rc.step_deg(hp)
-        c[2].metric(i18n.tr("Passo della croce"), f"±{d:.3f}°")
+        cc = c[2].columns(2)
+        cc[0].metric(i18n.tr("Passo della croce"), f"±{d:.3f}°")
+        every = int(openems_local.load_settings().get("rc_every_min", 10))
+        new = cc[1].selectbox("Controllo ogni", [5, 10], index=[5, 10].index(every) if every in (5, 10) else 1,
+                              format_func=lambda m: f"{m} min", key="rc_every")
+        if new != every:
+            openems_local.save_settings(rc_every_min=int(new))
+        _jobs()["watch"].every_s = 60.0 * int(new)
         c[3].caption(i18n.tr("Avvicinati alla sorgente in DriverDish (TRACKING ON). 🗺️ fa una mappa ±2° AZ/EL degli "
                              "offset, ✚ una croce fine; ogni pulsante approva solo i movimenti che fa, e torna sempre "
                              "al punto di partenza. La correzione parte solo con «Applica»."))
+        sets = openems_local.load_settings()
+        dur = {k: rc.duration_s(k, hp, float(y), sets.get("rc_move_s_" + k)) / 60 for k in ("raster", "mesh", "cross")}
+        timed = all(sets.get("rc_move_s_" + k) for k in ("raster", "mesh", "cross"))
+        st.caption(f"⏱️ {i18n.tr('Durata stimata')}: 🗺️ ~{dur['raster']:.0f} min · ▦ ~{dur['mesh']:.0f} min · "
+                   f"✚ ~{dur['cross']:.1f} min"
+                   + ("" if timed else f" · {i18n.tr('rotore a 0,4°/s stimato: dopo il primo giro uso i tempi misurati')}"))
         _live(D, hp, kind, float(y))
 
 
@@ -113,27 +135,40 @@ def _live(D, hp, kind, y):
     # the ±2° map is for the first centring only; once on the source (map applied and checked, or a good cross)
     # the small cross is the normal tool (Ivan, 10/12)
     centred = watch.ref_db is not None or bool(J.get("centred"))
-    b = st.columns([1.2, 1.2, 1.0, 3.6])
+    b = st.columns([1.1, 1.1, 1.0, 0.8, 3.2])
     if b[0].button("🗺️ " + i18n.tr("Mappa ±2°"), key="rc_raster", disabled=bool(busy or why), width="stretch",
                    type="secondary" if centred else "primary",
                    help=i18n.tr("9 × 9 punti a 0,5° con gli offset di DriverDish (fino a ±2° solo durante la mappa)")):
         J["job"], J["verify"] = rc.Raster(hpbw_deg=hp, get_status=get_status, y_db=y, measure=rad.between,
+                                         is_moving=_is_moving_fn(host, port),
                                           transmitting=_transmitting, host=host, port=port), None
         J["job"].start()
-    if b[1].button("✚ " + i18n.tr("Croce"), key="rc_cross", disabled=bool(busy or why), width="stretch",
-                   type="primary" if centred else "secondary"):
+    if b[1].button("▦ " + i18n.tr("Mesh stretta"), key="rc_mesh", disabled=bool(busy or why), width="stretch",
+                   type="primary" if centred else "secondary",
+                   help=i18n.tr("5 × 5 punti attorno al centro, entro ±0,5° di offset: per i controlli ogni 5–10 minuti")):
+        J["job"], J["verify"] = rc.Mesh(hpbw_deg=hp, get_status=get_status, y_db=y, measure=rad.between,
+                                         is_moving=_is_moving_fn(host, port),
+                                        transmitting=_transmitting, host=host, port=port), None
+        J["job"].start()
+    if b[2].button("✚ " + i18n.tr("Croce"), key="rc_cross", disabled=bool(busy or why), width="stretch"):
         J["job"], J["verify"] = rc.Cross(hpbw_deg=hp, get_status=get_status, y_db=y, measure=rad.between,
+                                         is_moving=_is_moving_fn(host, port),
                                          transmitting=_transmitting, host=host, port=port), None
         J["job"].start()
-    if b[2].button("⏹️ " + i18n.tr("Ferma"), key="rc_stop", disabled=not busy, width="stretch"):
+    if b[3].button("⏹️ " + i18n.tr("Ferma"), key="rc_stop", disabled=not busy, width="stretch"):
         if job:
             job.stop()
     if why and not busy:
-        b[3].warning(why)
+        b[4].warning(why)
     elif job:
-        b[3].markdown(_state_line(job))
+        b[4].markdown(_state_line(job))
     if not job:
         return
+    if job.state != "in corso" and len(job.move_times) >= 3 and not getattr(job, "_timed", False):
+        mt = sorted(job.move_times)[len(job.move_times) // 2]
+        kind = "mesh" if isinstance(job, rc.Mesh) else "raster" if isinstance(job, rc.Raster) else "cross"
+        openems_local.save_settings(**{"rc_move_s_" + kind: round(mt, 2)})   # measured: next durations use it
+        job._timed = True
     left, right = st.columns([1.0, 1.6])
     with left:
         if isinstance(job, rc.Raster):
@@ -146,7 +181,8 @@ def _live(D, hp, kind, y):
 
 
 def _state_line(job) -> str:
-    name = i18n.tr("Mappa") if isinstance(job, rc.Raster) else i18n.tr("Croce")
+    name = i18n.tr("Mesh stretta") if isinstance(job, rc.Mesh) else \
+        i18n.tr("Mappa") if isinstance(job, rc.Raster) else i18n.tr("Croce")
     if job.state == "in corso":
         tx = " · " + i18n.tr("in pausa: stai trasmettendo") if _transmitting() else ""
         return f"⏳ **{name}** · {job.step}{tx}"
@@ -159,7 +195,7 @@ def _state_line(job) -> str:
 
 def _heatmap(job):
     import plotly.graph_objects as go
-    vals = sorted({a for a, _ in rc.raster_grid()})
+    vals = sorted({a for a, _ in job.grid_points()})
     z = [[None] * len(vals) for _ in vals]
     for cell in job.cells:
         z[vals.index(cell["el"])][vals.index(cell["az"])] = cell["db"]
@@ -178,9 +214,14 @@ def _heatmap(job):
         fig.add_trace(go.Scatter(x=[r["az"]], y=[r["el"]], mode="markers",
                                  marker=dict(symbol="x-thin", size=18, line=dict(width=3, color="#40c057")),
                                  name=i18n.tr("massimo"), hoverinfo="skip"))
+    m = max(vals) * 1.15
+    tick = 0.5 if max(vals) > 1 else round(max(vals) / 2, 3)
+    mesh = isinstance(job, rc.Mesh)
     fig.update_layout(height=360, margin=dict(l=50, r=10, t=10, b=40), showlegend=False,
-                      xaxis=dict(title=i18n.tr("Offset AZ (°)"), dtick=0.5, range=[-2.3, 2.3]),
-                      yaxis=dict(title=i18n.tr("Offset EL (°)"), dtick=0.5, range=[-2.3, 2.3]))
+                      xaxis=dict(title=i18n.tr("Offset AZ dal centro (°)" if mesh else "Offset AZ (°)"), dtick=tick,
+                                 range=[-m, m]),
+                      yaxis=dict(title=i18n.tr("Offset EL dal centro (°)" if mesh else "Offset EL (°)"), dtick=tick,
+                                 range=[-m, m]))
     st.plotly_chart(fig, width="stretch", key="rc_heat", theme=None)
 
 
@@ -220,8 +261,10 @@ def _proposal(job, ver, get_status, watch):
     raster = isinstance(job, rc.Raster)
     c = [st.container(), st.container(), st.container()]
     txt = f"{i18n.tr('Correzione proposta')}: **AZ {r['az']:+.3f}°**, **EL {r['el']:+.3f}°**"
-    if raster:
+    if raster and not isinstance(job, rc.Mesh):
         txt += f" · {i18n.tr('la mappa sale di')} {r['rise_db']:.2f} dB"
+    elif raster:
+        pass
     else:
         txt += f" · {i18n.tr('deriva')} {r['drift_db']:+.3f} dB"
     txt += " · " + i18n.tr("la correzione parte solo se premi qui sotto")
@@ -244,7 +287,8 @@ def _proposal(job, ver, get_status, watch):
         (c[2].success if ver.verdict["ok"] else c[2].warning)(ver.verdict["msg"])
         if ver.verdict["ok"] and raster:
             J["centred"] = True
-        if ver.verdict["ok"] and not raster and watch.ref_t != getattr(ver, "_ref_set", None):
+        fine = not raster or isinstance(job, rc.Mesh)
+        if ver.verdict["ok"] and fine and watch.ref_t != getattr(ver, "_ref_set", None):
             watch.set_ref(ver.after["db"])
             ver._ref_set = watch.ref_t
 
@@ -261,9 +305,9 @@ def _watch(watch, rad, hp, y, busy):
                 S["rc_last_feed"] = now
     why = watch.due(now)
     if why and watch.ref_db is not None:
-        st.warning("🎯 " + i18n.tr("È ora di una croce") + f": {why}")
+        st.warning("🎯 " + i18n.tr("È ora di un controllo") + f" (▦ / ✚): {why}")
     elif watch.ref_db is not None:
         mins = (now - watch.ref_t) / 60
         st.caption(f"🎯 {i18n.tr('Centrato')} {mins:.0f} min fa · {i18n.tr('livello')} "
-                   f"{(watch.last_db or watch.ref_db) - watch.ref_db:+.2f} dB · {i18n.tr('nuova croce sotto')} "
-                   f"−{watch.drop_db:.2f} dB {i18n.tr('o dopo 10 min')}")
+                   f"{(watch.last_db or watch.ref_db) - watch.ref_db:+.2f} dB · {i18n.tr('nuovo controllo sotto')} "
+                   f"−{watch.drop_db:.2f} dB {i18n.tr('o dopo')} {watch.every_s / 60:.0f} min")
