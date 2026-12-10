@@ -110,13 +110,18 @@ def _live(D, hp, kind, y):
     why = _why_not(get_status, rad)
     _watch(watch, rad, hp, y, busy)
 
+    # the ±2° map is for the first centring only; once on the source (map applied and checked, or a good cross)
+    # the small cross is the normal tool (Ivan, 10/12)
+    centred = watch.ref_db is not None or bool(J.get("centred"))
     b = st.columns([1.2, 1.2, 1.0, 3.6])
     if b[0].button("🗺️ " + i18n.tr("Mappa ±2°"), key="rc_raster", disabled=bool(busy or why), width="stretch",
+                   type="secondary" if centred else "primary",
                    help=i18n.tr("9 × 9 punti a 0,5° con gli offset di DriverDish (fino a ±2° solo durante la mappa)")):
         J["job"], J["verify"] = rc.Raster(hpbw_deg=hp, get_status=get_status, y_db=y, measure=rad.between,
                                           transmitting=_transmitting, host=host, port=port), None
         J["job"].start()
-    if b[1].button("✚ " + i18n.tr("Croce"), key="rc_cross", disabled=bool(busy or why), width="stretch"):
+    if b[1].button("✚ " + i18n.tr("Croce"), key="rc_cross", disabled=bool(busy or why), width="stretch",
+                   type="primary" if centred else "secondary"):
         J["job"], J["verify"] = rc.Cross(hpbw_deg=hp, get_status=get_status, y_db=y, measure=rad.between,
                                          transmitting=_transmitting, host=host, port=port), None
         J["job"].start()
@@ -237,6 +242,8 @@ def _proposal(job, ver, get_status, watch):
         c[2].error(ver.error)
     elif ver.verdict:
         (c[2].success if ver.verdict["ok"] else c[2].warning)(ver.verdict["msg"])
+        if ver.verdict["ok"] and raster:
+            J["centred"] = True
         if ver.verdict["ok"] and not raster and watch.ref_t != getattr(ver, "_ref_set", None):
             watch.set_ref(ver.after["db"])
             ver._ref_set = watch.ref_t
