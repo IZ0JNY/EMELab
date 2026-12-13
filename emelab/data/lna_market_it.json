@@ -234,5 +234,22 @@
  "NF 4 dB; 4 V, 173 mA": "NF 4 dB; 4 V, 173 mA",
  "2 W wideband (DC-12 GHz); 12 V, 380 mA": "2 W a larga banda (DC-12 GHz); 12 V, 380 mA",
  "active (Recommended for New Design)": "attivo (consigliato per nuovi progetti)",
- "die (QFN option)": "die (disponibile anche in QFN)"
+ "die (QFN option)": "die (disponibile anche in QFN)",
+ "20 W; Pout 43.5 dBm at Pin 22 dBm (9.6-11 GHz); PULSED ONLY (100 us, 10%), no CW": "20 W; Pout 43,5 dBm con Pin 22 dBm (9,6-11 GHz); SOLO IMPULSATO (100 us, 10%), niente CW",
+ "4.5 W; Rth 10 C/W CW (8.2 C/W pulsed); specified pulsed, CW allowed": "4,5 W; Rth 10 C/W in CW (8,2 C/W impulsato); specificato impulsato, CW ammesso",
+ "2 W over 20-40 GHz; covers 24 GHz; die 3.5x2.2 mm": "2 W su 20-40 GHz; copre 24 GHz; die 3,5x2,2 mm",
+ "18 W pulsed (100 us, 10%); die 2.9x1.65 mm (IMS 2026 news)": "18 W impulsato (100 us, 10%); die 2,9x1,65 mm (notizia IMS 2026)",
+ ">40 W, PAE >45%; die 2.9x3.1 mm (IMS 2026 news)": ">40 W, PAE >45%; die 2,9x3,1 mm (notizia IMS 2026)",
+ "P1dB 5 dBm; 60 mA": "P1dB 5 dBm; 60 mA",
+ "P1dB 9.9 dBm; 4 V, 52 mA; covers 10 and 24 GHz": "P1dB 9,9 dBm; 4 V, 52 mA; copre 10 e 24 GHz",
+ "GaN LNA, robust input; Psat ~19 dBm; 6 V": "LNA in GaN, ingresso robusto; Psat ~19 dBm; 6 V",
+ "package (7x7 mm LCC)": "package (LCC 7x7 mm)",
+ "package (5x5 mm LFCSP)": "package (LFCSP 5x5 mm)",
+ "package (3x4 mm QFN)": "package (QFN 3x4 mm)",
+ "GaN-on-SiC 0.1 um": "GaN su SiC 0,1 um",
+ "GaAs pHEMT 0.07 um": "GaAs pHEMT 0,07 um",
+ "new (UMS 2026)": "nuovo (UMS 2026)",
+ "engineering sample": "campione di ingegneria",
+ "new (IMS 2026)": "nuovo (IMS 2026)",
+ "listed": "a catalogo"
 }
