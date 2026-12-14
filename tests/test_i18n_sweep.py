@@ -221,7 +221,7 @@ def test_rendered_english_has_no_italian(tmp_path, monkeypatch, restore_lang, it
 
 # English names kept in the Italian interface on purpose: WSJT-X/SDR Console/DriverDish menu and option names,
 # book and article titles, company names, Icom front-panel keys
-ENGLISH_OK = re.compile(r"«[^»]*»|\*\*\*[^*]*\*\*\*|Analog Devices|Down East Microwave|Ettus Research|Indium Corporation|"
+ENGLISH_OK = re.compile(r"«[^»]*»|\*\*\*[^*]*\*\*\*|Analog Devices|Cosmic Microwave Technology|Down East Microwave|Ettus Research|Indium Corporation|"
                         r"Thermal Grizzly|432 and Above|Wide Graph|Single decode|Constant Frequency On Moon|"
                         r"Full Doppler to DX Grid|Split Operation|GPS signal|PLL lock|Out[12]|DUAL|Meter|"
                         r"Fujitsu / Eudyna \(now Sumitomo Electric Device Innovations\)|EME mm-wave|Save all|"
