@@ -78,6 +78,17 @@ def test_ini_audio_and_device_choice(tmp_path):
     assert q65lab.pick_device(devs[:1], None) is None
 
 
+def test_never_exclusive_audio():
+    """WDM-KS/ASIO take the IC-9700 card away from WSJT-X («Error in Sound Input»): EMELab never picks them."""
+    devs = [{"index": 5, "name": "Microphone (USB Audio CODEC)", "api": "Windows WDM-KS", "rate": 48000},
+            {"index": 6, "name": "Microfono (USB Audio CODEC)", "api": "MME", "rate": 44100}]
+    assert q65lab.pick_device(devs, "Microphone (USB Audio CODEC)")["index"] == 6
+    assert q65lab.pick_device(devs[:1], "Microphone (USB Audio CODEC)") is None
+    assert not q65lab.shared_api("Windows WDM-KS") and not q65lab.shared_api("ASIO")
+    assert q65lab.shared_api("MME") and q65lab.shared_api("Windows WASAPI") and q65lab.shared_api("Windows DirectSound")
+    assert all(q65lab.shared_api(d["api"]) for d in q65lab.input_devices())
+
+
 def test_waterfall_image():
     wf = q65lab.Waterfall(rows=50)
     t = np.arange(8192) / 12000

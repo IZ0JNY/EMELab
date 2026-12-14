@@ -39,7 +39,8 @@ LOST_S = 6.0           # nothing from the radio for this long → session lost
 RETRY_S = 10.0         # wait before logging in again after a failure
 SCOPE_ROW_S = 0.5      # one waterfall row every 0.5 s
 SCOPE_ROWS = 90
-SCOPE_AMP_MAX = 160    # waveform amplitude 0…160 (IC-9700 CI-V reference)
+SCOPE_AMP_MAX = 160
+SCOPE_WAIT_S = 6.0     # no sweep for this long after switching on → say why instead of waiting forever    # waveform amplitude 0…160 (IC-9700 CI-V reference)
 
 _TABLE = bytes([0x47, 0x5d, 0x4c, 0x42, 0x66, 0x20, 0x23, 0x46, 0x4e, 0x57, 0x45, 0x3d, 0x67, 0x76, 0x60, 0x41,
                 0x62, 0x39, 0x59, 0x2d, 0x68, 0x7e, 0x7c, 0x65, 0x7d, 0x49, 0x29, 0x72, 0x73, 0x78, 0x21, 0x6e,
@@ -217,8 +218,9 @@ def conninfo_packet(my_id, radio_id, inner, token: bytes, guid: bytes, radio_nam
 
 
 def civ_packet(my_id, radio_id, civ_seq: int, data: bytes) -> bytes:
-    n = len(data)
-    return header(0x15 + n, 0, 0, my_id, radio_id) + bytes([0xC1, n, 0, civ_seq >> 8 & 0xFF, civ_seq & 0xFF]) + data
+    n = len(data)                      # data length: 2 bytes, little endian (as wfview's data_packet.datalen)
+    return header(0x15 + n, 0, 0, my_id, radio_id) + bytes([0xC1, n & 0xFF, n >> 8 & 0xFF, civ_seq >> 8 & 0xFF,
+                                                            civ_seq & 0xFF]) + data
 
 
 def civ_open_packet(my_id, radio_id, civ_seq: int, open_: bool = True) -> bytes:
@@ -227,8 +229,12 @@ def civ_open_packet(my_id, radio_id, civ_seq: int, open_: bool = True) -> bytes:
 
 
 def civ_payload(r: bytes) -> bytes | None:
-    """CI-V bytes carried by a packet of the CI-V stream, None for other packets."""
-    if len(r) > 21 and r[4:6] == b"\0\0" and r[16] == 0xC1 and r[17] == len(r) - 21:
+    """CI-V bytes carried by a packet of the CI-V stream, None for other packets.
+
+    The data length is a 2-byte little-endian number at 0x11: reading only its first byte (as before) threw away
+    every packet longer than 255 bytes, and on the LAN the IC-9700 sends each scope sweep in one ~490-byte frame,
+    so the RF scope never got any data."""
+    if len(r) > 21 and r[4:6] == b"\0\0" and r[16] == 0xC1 and r[17] | r[18] << 8 == len(r) - 21:
         return r[21:]
     return None
 
@@ -260,9 +266,13 @@ class Scope:
         self.rows: list[np.ndarray] = []
         self.last_row = 0.0
         self.sweeps = 0
+        self.t_on = time.monotonic()     # when the data output was switched on
+        self.frames_27 = 0               # 27 00 frames received (even incomplete or of the SUB receiver)
 
     def feed(self, body: bytes, now: float | None = None) -> bool:
         """body = CI-V body from 27 00 on. True when a sweep is complete."""
+        if len(body) >= 2 and body[:2] == b"\x27\x00":
+            self.frames_27 += 1
         if len(body) < 5 or body[0] != 0x27 or body[1] != 0x00 or body[2] != 0x00:   # MAIN only
             return False
         seq, seq_max = icom.bcd_to_int(body[3:4]), icom.bcd_to_int(body[4:5])
@@ -290,7 +300,17 @@ class Scope:
                  else f"{i.get('mode', '')} {i.get('span_hz', 0) / 1000:g}k") if i else "RF"
         return {"spec": self.spec, "rows": list(self.rows), "f_lo_hz": i.get("f_lo_hz"), "f_hi_hz": i.get("f_hi_hz"),
                 "label": label, "range": (0.0, float(SCOPE_AMP_MAX)), "rf": True,
-                "out_of_range": i.get("out_of_range"), "error": None if self.rows else "in attesa dei dati dello scope"}
+                "out_of_range": i.get("out_of_range"), "error": None if self.rows else self.waiting()}
+
+    def waiting(self) -> str:
+        """Why there is no picture yet: a short wait, then (after SCOPE_WAIT_S) a clear message instead."""
+        t = time.monotonic() - self.t_on
+        if t < SCOPE_WAIT_S:
+            return "in attesa dei dati dello scope"
+        if self.frames_27:
+            return ("dati dello scope arrivati ma non leggibili: forse lo scope della radio è sul ricevitore SUB")
+        return ("nessun dato dello scope dalla radio: sulla radio apri lo schermo dello scope (tasto M.SCOPE) e "
+                "controlla che nessun altro programma (wfview, RS-BA1) sia collegato in rete")
 
 
 # ------------------------------------------------------------------ the session
@@ -473,11 +493,20 @@ class IcomLan:
         return self.query(cmd, sub, data) == b""
 
     def set_scope(self, on: bool) -> bool:
-        """Scope waveform data output (27 11) on or off. Only from the tab's switch."""
+        """Scope waveform data output (27 11) on or off. Only from the tab's switch.
+
+        The IC-9700 sends waveform data only while its scope is on (27 10, as wfview does): if it was off, EMELab
+        switches it on and back off when the switch is taken away."""
+        if on:
+            st = self.query(0x27, 0x10)
+            if st is not None and st[:1] == b"\x00":
+                self._scope_was_off = self.send(0x27, 0x10, b"\x01")
         ok = self.send(0x27, 0x11, bytes([1 if on else 0]))
+        if not on and getattr(self, "_scope_was_off", False):
+            self.send(0x27, 0x10, b"\x00")
+            self._scope_was_off = False
         self.scope_on = bool(on and ok)
-        if not on:
-            self.scope = Scope()
+        self.scope = Scope()
         return ok
 
     # --- closing

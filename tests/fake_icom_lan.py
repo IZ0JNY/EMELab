@@ -28,6 +28,7 @@ class FakeRadio:
         self.received: list[bytes] = []      # CI-V frames from the client
         self.ping_answers = 0
         self.scope_out = False
+        self.scope_display = False       # the radio's own scope screen (27 10)
         self.token_magics: list[int] = []
         self.closed = []
         self._stop = threading.Event()
@@ -58,6 +59,11 @@ class FakeRadio:
         for k, v in table.items():
             if body == k:
                 return icom.frame(v[0], None, v[1:], to=icom.CTRL_ADDR, frm=a)
+        if body == b"\x27\x10":
+            return icom.frame(0x27, 0x10, bytes([int(self.scope_display)]), to=icom.CTRL_ADDR, frm=a)
+        if body[:2] == b"\x27\x10" and len(body) == 3:
+            self.scope_display = bool(body[2])
+            return icom.frame(icom.OK, None, b"", to=icom.CTRL_ADDR, frm=a)
         if body[:2] == b"\x27\x11":
             self.scope_out = bool(body[2])
             return icom.frame(icom.OK, None, b"", to=icom.CTRL_ADDR, frm=a)
@@ -65,9 +71,19 @@ class FakeRadio:
 
     def _civ_out(self, data: bytes):
         n = len(data)
-        self._send(self.civ, self._hdr(self.civ, 0x15 + n) + bytes([0xC1, n, 0, 0, 1]) + data)
+        self._send(self.civ, self._hdr(self.civ, 0x15 + n) + bytes([0xC1, n & 0xFF, n >> 8, 0, 1]) + data)
 
     def scope_sweep(self, centre=144_050_000, half_span=25_000):
+        """As the real IC-9700 on the LAN: the whole sweep in one CI-V frame (seq 1 of 1, ~490 bytes)."""
+        a = icom.DEFAULT_ADDR
+        if not self.scope_display:
+            return                       # the radio sends nothing while its scope is off
+        wave = bytes((20 + (i * 7) % 30 + (120 if 270 <= i < 274 else 0)) for i in range(475))
+        body = (b"\x27\x00\x00\x01\x01" + b"\x00" + icom.int_to_bcd(centre, 5) + icom.int_to_bcd(half_span, 5)
+                + b"\x00" + wave)
+        self._civ_out(icom.frame(body[0], None, body[1:], to=icom.CTRL_ADDR, frm=a))
+
+    def scope_sweep_usb(self, centre=144_050_000, half_span=25_000):
         a = icom.DEFAULT_ADDR
         head = b"\x27\x00\x00\x01\x11" + b"\x00" + icom.int_to_bcd(centre, 5) + icom.int_to_bcd(half_span, 5) + b"\x00"
         self._civ_out(icom.frame(head[0], None, head[1:], to=icom.CTRL_ADDR, frm=a))

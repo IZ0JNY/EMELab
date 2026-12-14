@@ -388,15 +388,28 @@ def ini_audio(ini_path: Path | str | None = None) -> dict:
                               ("channel", (conf.get("AudioInputChannel") or "").strip())) if v}
 
 
+# Audio systems that take the sound card for themselves: while EMELab reads the IC-9700 through one of them, WSJT-X
+# cannot open its input («Error in Sound Input»). EMELab never uses them, only the shared ones (MME, WASAPI shared,
+# DirectSound on Windows), so WSJT-X and EMELab hear the same card at the same time.
+EXCLUSIVE_APIS = ("Windows WDM-KS", "ASIO")
+
+
+def shared_api(api: str) -> bool:
+    """True for an audio system that lets WSJT-X open the same card at the same time (not WDM-KS or ASIO)."""
+    return not any(x.lower() in (api or "").lower() for x in EXCLUSIVE_APIS)
+
+
 def input_devices() -> list[dict]:
-    """[{"index", "name", "api", "rate"}] of the capture devices (empty without sounddevice/PortAudio)."""
+    """[{"index", "name", "api", "rate"}] of the capture devices EMELab may open (empty without sounddevice/PortAudio):
+    only shared audio systems, never WDM-KS or ASIO, which would lock WSJT-X out of the IC-9700 audio."""
     try:
         import sounddevice as sd
         apis = sd.query_hostapis()
-        return [{"index": i, "name": d["name"], "api": apis[d["hostapi"]]["name"], "rate": int(d["default_samplerate"])}
+        devs = [{"index": i, "name": d["name"], "api": apis[d["hostapi"]]["name"], "rate": int(d["default_samplerate"])}
                 for i, d in enumerate(sd.query_devices()) if d.get("max_input_channels", 0) > 0]
     except Exception:
         return []
+    return [d for d in devs if shared_api(d["api"])]
 
 
 def pick_device(devs: list[dict], wanted: str | None = None) -> dict | None:
@@ -413,6 +426,7 @@ def pick_device(devs: list[dict], wanted: str | None = None) -> dict | None:
             s += 40
         s += {"MME": 3, "Windows WASAPI": 2, "Windows DirectSound": 1}.get(d["api"], 0)
         return s
+    devs = [d for d in devs or [] if shared_api(d.get("api", ""))]
     if not devs:
         return None
     best = max(devs, key=score)
@@ -448,6 +462,15 @@ class Capture:
     def start(self):
         import sounddevice as sd
         ch = 2 if self.channel in ("Left", "Right", "Both") else 1
+        extra = None
+        if self.device is not None:
+            api = sd.query_hostapis()[sd.query_devices(self.device)["hostapi"]]["name"]
+            if not shared_api(api):          # an old saved choice: refuse rather than take the card from WSJT-X
+                from emelab import i18n
+                self.error = i18n.tr("audio esclusivo, toglierebbe la scheda a WSJT-X") + f" ({api})"
+                raise RuntimeError(self.error)
+            if "WASAPI" in api:
+                extra = sd.WasapiSettings(exclusive=False)
 
         def cb(indata, frames, tinfo, status):
             x = indata[:, 1] if self.channel == "Right" else (indata.mean(axis=1) if self.channel == "Both" else indata[:, 0])
@@ -465,7 +488,7 @@ class Capture:
                 self.level_db = 20 * np.log10(max(rms, 1e-6))
         try:
             self.stream = sd.InputStream(device=self.device, channels=ch, samplerate=self.rate, dtype="float32",
-                                         blocksize=int(self.rate * 0.1), callback=cb)
+                                         blocksize=int(self.rate * 0.1), callback=cb, extra_settings=extra)
             self.stream.start()
         except Exception as e:
             self.error = str(e)

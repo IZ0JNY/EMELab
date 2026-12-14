@@ -77,9 +77,31 @@ def test_scope_from_the_radio(radio):
             time.sleep(0.05)
         f = s.scope.frame()
         assert f["f_lo_hz"] == 144_025_000 and f["f_hi_hz"] == 144_075_000
-        assert len(f["spec"]) == 500 and f["rows"]
+        assert len(f["spec"]) == 475 and f["rows"]          # one long frame, as the real radio on the LAN
         assert f["label"] == "CENTER ±25k"
+        assert radio.scope_display                          # EMELab switched the radio's scope on (27 10 01)…
         assert s.set_scope(False) and not radio.scope_out
+        assert not radio.scope_display                      # …and off again
+    finally:
+        s.close()
+
+
+def test_long_civ_packets():
+    """CI-V data length is 2 bytes: a 490-byte frame (a scope sweep) must not be thrown away."""
+    data = b"\xfe\xfe\xe0\xa2" + b"\x27\x00" + bytes(482) + b"\xfd"
+    pkt = icom_lan.civ_packet(1, 2, 7, data)
+    assert pkt[17] | pkt[18] << 8 == len(data) and icom_lan.civ_payload(pkt) == data
+
+
+def test_scope_says_why_when_nothing_comes(radio, monkeypatch):
+    s = _session(radio)
+    try:
+        monkeypatch.setattr(radio, "scope_sweep", lambda *a, **k: None)     # a radio that sends nothing
+        monkeypatch.setattr(icom_lan, "SCOPE_WAIT_S", 0.3)
+        assert s.set_scope(True)
+        assert "attesa" in s.scope.frame()["error"]
+        time.sleep(0.5)
+        assert "M.SCOPE" in s.scope.frame()["error"]
     finally:
         s.close()
 
