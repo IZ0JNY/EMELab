@@ -5,6 +5,7 @@ Run with  streamlit run emelab_main.py.  Same look as FeedLab: sidebar with titl
 from __future__ import annotations
 
 import os
+import sys
 
 import streamlit as _st
 
@@ -304,6 +305,8 @@ with _st.container(key="main_menu"):          # one row after the other, each as
 if _active != "new" and S.get("em_af_was_open"):
     S["em_af_was_open"] = False                     # ➕ Nuova misura reads the instruments again when it is reopened
 _all = os.environ.get("EMELAB_RENDER") == "all"     # tests: every tab drawn one under the other, as the old tab bar did
+if _active != "radio" and not _all and "emelab.radio_scope" in sys.modules:
+    sys.modules["emelab.radio_scope"].stop()        # the Radio scope lets go of the IC-9700 audio once you leave the tab
 for k, _, fn in shown:
     if k != _active and not _all:
         continue
