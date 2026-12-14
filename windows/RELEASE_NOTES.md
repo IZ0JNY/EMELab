@@ -1,3 +1,19 @@
+## EMELab 0.2.1 BETA TEST per Windows / for Windows
+
+**Installazione / Installation:** `EMELab-Setup-0.2.1.exe` (senza diritti di amministratore / no admin rights) oppure / or `EMELab-0.2.1-portable.zip` → `EMELab.bat`. Controllo del file scaricato / check the download: `SHA256SUMS.txt`.
+
+### 🇮🇹 Novità
+- **📟 Radio, l'audio dell'IC-9700 resta libero per WSJT-X:** lo scope audio (e anche CW e Q65 Lab) usa solo l'audio condiviso di Windows (MME, WASAPI, DirectSound), mai WDM-KS che prendeva la scheda e faceva dire a WSJT-X «Error in Sound Input». Lo scope lascia la scheda audio appena si cambia scheda.
+- **📟 Radio, scope RF dalla radio in rete:** ora arriva davvero. EMELab scartava i pacchetti di rete più lunghi di 255 byte, e la radio manda lo scope proprio così. Se lo scope della radio è spento EMELab lo accende (e lo rispegne quando togli l'interruttore); se dopo 6 secondi non arriva niente dice perché invece di restare in attesa.
+- **☀️ Sun/Moon Noise, 🎯 centra Sole e Luna col rumore:** mappa ±2°, mesh stretta, croce e verifica dopo la correzione, senza telecamera. La parabola si muove solo quando premi il pulsante.
+- **🛒 Mercato componenti, ricerca del 13 dicembre:** 8 prodotti nuovi, tra cui ADPA1120 (driver/finale GaN 10GHz, 4,5 W in CW), CHA6224-98F (finale GaN 24GHz, 2 W), MAAL-FR1270 (LNA 24GHz, NF 1,7 dB) e PMA4-6263LN+ (LNA 6–26,5 GHz).
+
+### 🇬🇧 What's new
+- **📟 Radio, the IC-9700 audio stays free for WSJT-X:** the audio scope (and CW and Q65 Lab too) only uses Windows shared audio (MME, WASAPI, DirectSound), never WDM-KS, which took the sound card and made WSJT-X report «Error in Sound Input». The scope lets go of the sound card as soon as you change tab.
+- **📟 Radio, RF scope from the radio over the network:** it now really arrives. EMELab threw away network packets longer than 255 bytes, and that is how the radio sends the scope. If the radio's scope is off EMELab switches it on (and off again when you untick the switch); if nothing arrives within 6 seconds it says why instead of waiting.
+- **☀️ Sun/Moon Noise, 🎯 centre the Sun and Moon on their noise:** ±2° map, fine mesh, cross scan and a check after the correction, no camera needed. The dish only moves when you press the button.
+- **🛒 Market Survey, research of 13 December:** 8 new products, including ADPA1120 (10GHz GaN driver/final, 4.5 W CW), CHA6224-98F (24GHz GaN final, 2 W), MAAL-FR1270 (24GHz LNA, NF 1.7 dB) and PMA4-6263LN+ (6–26.5 GHz LNA).
+
 ## EMELab 0.2 BETA TEST per Windows / for Windows
 
 **Installazione / Installation:** `EMELab-Setup-0.2.exe` (senza diritti di amministratore / no admin rights) oppure / or `EMELab-0.2-portable.zip` → `EMELab.bat`. Controllo del file scaricato / check the download: `SHA256SUMS.txt`.
