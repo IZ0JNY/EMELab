@@ -6,7 +6,8 @@ window, integral/median method, spur filter, notches, integration, smoothing).
 
 Y = level on the source − level on cold sky (both averaged in linear power over a window of seconds), compared with
 the Y expected for the setup in use; the readings go to ➕ Nuova misura like the other Y methods. A linearity check
-with a step attenuator is included. EMELab never moves the dish and never changes the SDR gain."""
+with a step attenuator is included. EMELab never changes the SDR gain; the dish moves only from the 🎯 box
+(emelab/ui_recenter.py), through DriverDish offsets and only when Ivan presses its buttons."""
 from __future__ import annotations
 
 import html
@@ -91,6 +92,8 @@ def tab(D):
         _others(cfg)
     _fast_chart(D, rad)
     _live_measure(D, cfg)
+    from emelab import ui_recenter
+    ui_recenter.box(D)
     qe_box(D)
     st.divider()
     st.caption("RSP1A in SDRconnect sull'uscita IF del transverter (con splitter e protezione TX). AGC spento e "
