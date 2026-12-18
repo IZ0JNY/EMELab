@@ -445,10 +445,12 @@ def _body(D, live_built: bool):
              + f"{t_sel.astimezone(_local_tz()):%d/%m %H:%M}"
              + (" · 🟢 " + i18n.tr("in tempo reale") if follow else " · " + i18n.tr("previsione") if t_sel > now else ""))
     fig = _map(w, mode, my_pol, me, loc_txt, dxs if show_st else [], dx_now if show_st else [], title)
+    from emelab import charts
+    charts.buttons(st, fig, "dpol_map")
     st.plotly_chart(fig, width="stretch", key="dpol_map", theme=None,
-                    config={"displaylogo": False, "scrollZoom": True, "doubleClick": "reset", "displayModeBar": True,
+                    config={"displaylogo": False, "scrollZoom": False, "doubleClick": "reset", "displayModeBar": True,
                             "modeBarButtonsToRemove": ["select2d", "lasso2d", "autoScale2d"]})
-    st.caption("Zoom: rotella del mouse (o i tasti + e − in alto a destra), trascina per spostarti, doppio clic per "
+    st.caption("Zoom: pulsanti 🔍 − / 🔍 + e ◀ ▶ sopra la mappa, trascina per spostarti, doppio clic per "
                "tornare a tutto il mondo. Grigio: da lì la Luna è sotto l'orizzonte. Linea chiara: la Luna sull'orizzonte. Linee tratteggiate: "
                "|Dpol| 15°, 30°, 45°, 60°, 75°. Perdita con due antenne lineari girate di Dpol: 30° → 1,2 dB, 45° → 3 dB, "
                "60° → 6 dB. Vicino al punto con la Luna allo zenit Dpol cambia in fretta da un posto all'altro.")
