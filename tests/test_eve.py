@@ -58,3 +58,32 @@ def test_picture_turns_with_the_date():
     b, ib = venus_map.render(datetime(2028, 6, 16, 7), lat, lon, size=96)
     assert a.shape == (96, 96, 3) and a.dtype == np.uint8
     assert abs(ia["sub_obs"][1] - ib["sub_obs"][1]) > 1 and not np.array_equal(a, b)
+
+
+def test_rehearsal_sources_are_about_as_weak_as_venus():
+    """Ivan 18/12: a similar measurement now. Tau A > Cas A > Cyg A ≈ Venus at 10GHz with a 2.4 m dish."""
+    from emelab import radio_sources as rs, sky
+    t = datetime(2026, 12, 18, 23, tzinfo=timezone.utc)
+    hp = sky.hpbw_deg(10.368, 2.4)
+    dt = {k: rs.delta_ta(s, 10.368, 2.4, 0.6, hp, t) for k, s in rs.SOURCES.items()}
+    assert 0.35 < dt["taua"] < 0.6 and 0.2 < dt["casa"] < 0.4 and 0.1 < dt["cyga"] < 0.2
+    assert "jupiter" not in rs.SOURCES                     # Ivan: «lascia perdere Giove»
+
+
+def test_tau_a_transits_high_at_midnight_in_december():
+    from emelab import astro, radio_sources as rs
+    lat, lon = astro.locator_to_latlon("JN61PM")
+    t, el = rs.transit(rs.SOURCES["taua"], datetime(2026, 12, 18, 12, tzinfo=timezone.utc), lat, lon)
+    assert 69 < el < 72 and t.hour in (22, 23)
+    assert abs(el - (90 - abs(lat - 22.01))) < 0.5
+
+
+def test_drift_plan_works_for_a_fixed_source():
+    from emelab import astro, radio_sources as rs, venus_scan
+    lat, lon = astro.locator_to_latlon("JN61PM")
+    src = rs.SOURCES["taua"]
+    p = venus_scan.plan(datetime(2026, 12, 18, 22, tzinfo=timezone.utc), lat, lon, 0.0,
+                        venus_scan.effective_fwhm_deg(0.82, 0.1),
+                        pos=lambda dt: (lambda a: (a[0], a[2]))(rs.altaz(src, dt, lat, lon)))
+    # Tau A (dec +22°) crosses at ~15″/s·cos δ
+    assert abs(p.rate_deg_s - 15.04 / 3600 * math.cos(math.radians(22))) < 0.0008

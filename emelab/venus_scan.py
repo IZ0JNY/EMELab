@@ -21,14 +21,28 @@ LEAD_BEAMS = 2.0          # the scan starts and ends 2 beam crossings from the p
 SETUP_S = 90.0            # time to park the dish before the scan starts
 
 
-def sky_rate_deg_s(dt: datetime, lat: float, lon: float, h_m: float = 0.0, step_s: float = 60.0) -> float:
-    """Angular speed of Venus across a fixed (az/el) beam, deg/s."""
-    a = venus.now(dt, lat, lon, h_m)
-    b = venus.now(dt + timedelta(seconds=step_s), lat, lon, h_m)
-    u = [np.array([math.cos(math.radians(x.el_radio)) * math.sin(math.radians(x.az)),
-                   math.cos(math.radians(x.el_radio)) * math.cos(math.radians(x.az)),
-                   math.sin(math.radians(x.el_radio))]) for x in (a, b)]
+def venus_pos(lat: float, lon: float, h_m: float = 0.0):
+    """Position function (UTC → az, radio elevation) of Venus for plan()."""
+    def pos(dt):
+        v = venus.now(dt, lat, lon, h_m)
+        return v.az, v.el_radio
+    return pos
+
+
+def sky_rate_deg_s(dt: datetime, pos, step_s: float = 60.0) -> float:
+    """Angular speed of a target across a fixed (az/el) beam, deg/s; pos(dt) → (az, el)."""
+    u = []
+    for t in (dt, dt + timedelta(seconds=step_s)):
+        az, el = pos(t)
+        u.append(np.array([math.cos(math.radians(el)) * math.sin(math.radians(az)),
+                           math.cos(math.radians(el)) * math.cos(math.radians(az)), math.sin(math.radians(el))]))
     return math.degrees(math.acos(float(np.clip(u[0] @ u[1], -1, 1)))) / step_s
+
+
+def effective_fwhm_deg(hpbw_deg: float, size_deg: float = 0.0, disk: bool = False) -> float:
+    """Width of the drift-scan bump: the beam widened by the source (a uniform disk counts as a Gaussian of 0.589 d)."""
+    s = size_deg * (0.589 if disk else 1.0)
+    return math.hypot(hpbw_deg, s)
 
 
 @dataclass
@@ -43,13 +57,17 @@ class Plan:
 
 
 def plan(now: datetime, lat: float, lon: float, h_m: float, hpbw_deg: float,
-         setup_s: float = SETUP_S, lead_beams: float = LEAD_BEAMS) -> Plan:
-    rate = sky_rate_deg_s(now, lat, lon, h_m)
+         setup_s: float = SETUP_S, lead_beams: float = LEAD_BEAMS, pos=None) -> Plan:
+    """hpbw_deg: the width of the bump (beam, widened for an extended source); pos: position function, Venus
+    when None."""
+    pos = pos or venus_pos(lat, lon, h_m)
+    now = astro.utc(now)
+    rate = sky_rate_deg_s(now, pos)
     fwhm = hpbw_deg / max(rate, 1e-6)
-    t0 = astro.utc(now) + timedelta(seconds=setup_s)
+    t0 = now + timedelta(seconds=setup_s)
     tc = t0 + timedelta(seconds=lead_beams * fwhm)
-    v = venus.now(tc, lat, lon, h_m)
-    return Plan(tc, t0, tc + timedelta(seconds=lead_beams * fwhm), v.az, v.el_radio, fwhm, rate)
+    az, el = pos(tc)
+    return Plan(tc, t0, tc + timedelta(seconds=lead_beams * fwhm), az, el, fwhm, rate)
 
 
 def fit(t_s: np.ndarray, db: np.ndarray, tc_s: float, fwhm_s: float) -> dict | None:
