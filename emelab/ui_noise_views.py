@@ -10,7 +10,6 @@
 Every view has the button controls of emelab/viewctl.py (zoom, back/forward), never the mouse wheel."""
 from __future__ import annotations
 
-import html
 import io
 import math
 from datetime import datetime, timezone
@@ -26,11 +25,13 @@ S = _st.session_state
 ASSUMED_COLOR = "#e8590c"
 
 # NASA SDO «The Sun now» (public domain), refreshed every few minutes by NASA
-SDO = [("HMIIC", "☀️ Luce visibile (macchie)", "HMI continuum: le macchie solari come le vedi in un telescopio"),
-       ("HMIBC", "🧲 Campo magnetico", "HMI magnetogramma colorato: le regioni attive, da dove vengono i brillamenti"),
-       ("0171", "🟡 Corona 171 Å", "AIA 171 Å: gli archi della corona sopra le regioni attive"),
+# first the extreme UV, where active regions and flares stand out (Ivan 18/12: the visible-light Sun looked «piatto»)
+SDO = [("0193", "🟤 Corona 193 Å", "AIA 193 Å: buchi coronali (scuri) e regioni attive (chiare)"),
+       ("0131", "💥 Brillamenti 131 Å", "AIA 131 Å: il plasma più caldo, dove si accendono i brillamenti (flare)"),
        ("0304", "🔴 Cromosfera 304 Å", "AIA 304 Å: protuberanze e filamenti"),
-       ("0193", "🟤 Corona 193 Å", "AIA 193 Å: buchi coronali (scuri) e regioni attive (chiare)")]
+       ("0171", "🟡 Corona 171 Å", "AIA 171 Å: gli archi della corona sopra le regioni attive"),
+       ("HMIBC", "🧲 Campo magnetico", "HMI magnetogramma colorato: le regioni attive, da dove vengono i brillamenti"),
+       ("HMIIC", "☀️ Luce visibile (macchie)", "HMI continuum: le macchie solari come le vedi in un telescopio")]
 SDO_URL = "https://sdo.gsfc.nasa.gov/assets/img/latest/latest_1024_{}.jpg"
 
 
@@ -44,22 +45,15 @@ def _fetch(url: str) -> bytes | None:
         return None
 
 
-def _step(key, n, d):
-    S[key] = (int(S.get(key, 0)) + d) % n
-
-
 def sun_images():
     from PIL import Image
     with st.container(border=True):
         st.markdown("#### ☀️ " + i18n.tr("Il Sole adesso (NASA SDO)"))
-        i = int(S.get("sv_sun_i", 0)) % len(SDO)
+        c = st.columns([4.4, 1.6])
+        i = c[0].radio("Vista", range(len(SDO)), horizontal=True, key="sv_sun_view", label_visibility="collapsed",
+                       format_func=lambda k: SDO[k][1])
         code, name, why = SDO[i]
-        c = st.columns([0.7, 2.2, 0.7, 2.6])
-        c[0].button("◀", key="sv_sun_prev", on_click=_step, args=("sv_sun_i", len(SDO), -1), width="stretch")
-        c[1].markdown(f"<div style='text-align:center;padding-top:6px'><b>{html.escape(i18n.tr(name))}</b> "
-                      f"({i + 1}/{len(SDO)})</div>", unsafe_allow_html=True)
-        c[2].button("▶", key="sv_sun_next", on_click=_step, args=("sv_sun_i", len(SDO), 1), width="stretch")
-        z = viewctl.zoom_bar("sv_sun", c[3])
+        z = viewctl.zoom_bar("sv_sun", c[1])
         raw = _fetch(SDO_URL.format(code))
         if not raw:
             st.info(i18n.tr("Immagine del Sole non disponibile: serve internet (sdo.gsfc.nasa.gov)."))
