@@ -4116,4 +4116,6 @@ ENTRIES = [
     ('Il massimo del rumore lunare non è il centro della Luna quando un lato è più caldo: dopo la correzione e la verifica sul rumore, EMELab sposta ancora di questo valore per puntare il centro del disco (mappa termica qui sotto).', 'The Moon-noise maximum is not the centre of the Moon when one side is warmer: after the correction and the check on the noise, EMELab moves by this further amount to point at the centre of the disc (heat map below).'),
     ('Poi spostata della correzione termica', 'Then moved by the thermal correction'),
     ('(centro del disco)', '(centre of the disc)'),
+    ('Eco persa', 'Echo lost'),
+    ("Eco persa presunta: quanto perdi sull'eco (andata e ritorno) puntando il massimo del rumore invece del centro, con la Luna che riflette soprattutto dal centro del disco.", 'Assumed echo loss: how much echo you lose (both ways) pointing at the noise maximum instead of the centre, with the Moon reflecting mostly from the centre of the disc.'),
 ]

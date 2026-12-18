@@ -88,3 +88,11 @@ def test_thermal_correction_sent_after_a_good_check(monkeypatch):
     assert v.verdict["ok"] and v.extra_done
     assert fd.off == pytest.approx([cr.result["az"] - 0.03, cr.result["el"] - 0.012], abs=2e-3)
     assert "peak_db" in v.after
+
+
+def test_echo_loss_small_at_24_and_counts_at_47():
+    """Pointing at the noise peak instead of the centre: ~0.06 dB at 24 GHz, ~0.5 dB at 47 GHz (2.4 m); zero at 0."""
+    r = 0.262
+    assert mt.echo_loss_db(0.0, sky.hpbw_deg(47.088, 2.4), r) == 0.0
+    assert mt.echo_loss_db(0.03, sky.hpbw_deg(24.048, 2.4), r) < 0.15
+    assert 0.3 < mt.echo_loss_db(0.09, sky.hpbw_deg(47.088, 2.4), r) < 0.8

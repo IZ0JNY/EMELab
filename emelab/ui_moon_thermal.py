@@ -48,7 +48,9 @@ def offset(t_iso: str, lat: float, lon: float, h: float, f_ghz: float, hp: float
     r = mt.beam_offset(t, lat, lon, h, f_ghz, hp, n=181, cross_step_deg=rc.step_deg(hp))
     el = astro.sky(t, lat, lon, h).moon.el_radio
     c = math.cos(math.radians(min(abs(el), 80.0)))
+    loss = mt.echo_loss_db(round(r["r_deg"], 4), round(hp, 4), round(r["radius_deg"], 4))
     return {"x": r["x_deg"], "y": r["y_deg"], "r": r["r_deg"], "az_axis": -r["x_deg"] / c, "el_axis": -r["y_deg"],
+            "loss_db": loss,
             "mean": r["disc"]["mean"], "hot": float(np.nanmax(r["disc"]["map"])), "el": el}
 
 
@@ -227,12 +229,16 @@ def _table(t_iso: str, key: tuple, sets: dict, cur: str):
                (" · " + html.escape(i18n.tr("in uso")) if k == cur else "")
         rows.append(f"<tr><td>{name}</td><td style='color:{col}'>{hp:.2f}°</td><td>{o['mean']:.0f} K</td>"
                     f"<td>{o['hot']:.0f} K</td><td>{o['r']:.3f}°</td>"
+                    f"<td style='color:{ASSUMED_COLOR}'>{o['loss_db']:.2f} dB</td>"
                     f"<td><b>{o['az_axis']:+.3f}°</b></td><td><b>{o['el_axis']:+.3f}°</b></td></tr>")
     hdr = "".join(f"<th>{html.escape(i18n.tr(x))}</th>" for x in
-                  ("Banda", "Fascio", "Tb media", "Tb max", "Rumore fuori centro", "Correz. AZ", "Correz. EL"))
+                  ("Banda", "Fascio", "Tb media", "Tb max", "Rumore fuori centro", "Eco persa", "Correz. AZ", "Correz. EL"))
     st.markdown("<table style='width:100%;font-size:0.9em'><tr>" + hdr + "</tr>" + "".join(rows) + "</table>",
                 unsafe_allow_html=True)
     note = i18n.tr("Correzione = da aggiungere agli offset di DriverDish dopo aver centrato col rumore (gradi d'asse).")
+    note += f" <span style='color:{ASSUMED_COLOR}'>" + html.escape(
+        i18n.tr("Eco persa presunta: quanto perdi sull'eco (andata e ritorno) puntando il massimo del rumore invece del "
+                "centro, con la Luna che riflette soprattutto dal centro del disco.")) + "</span>"
     if assumed_any:
         note += f" <span style='color:{ASSUMED_COLOR}'>" + html.escape(
             i18n.tr("In arancio il fascio presunto (parabola da 2,4 m): nessuna configurazione per quella banda.")) + "</span>"

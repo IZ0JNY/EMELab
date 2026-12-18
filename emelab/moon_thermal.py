@@ -373,3 +373,25 @@ def beam_offset(dt: datetime, lat: float, lon: float, h_m: float, f_ghz: float, 
     return {"x_deg": float(x_deg), "y_deg": float(y_deg), "r_deg": math.hypot(x_deg, y_deg),
             "centroid": (float(c_x), float(c_y)), "radius_deg": radius, "pix_deg": pix, "disc": d,
             "hpbw_deg": hpbw_deg}
+
+
+ECHO_MU_EXP = 1.5      # echo per unit of projected disc ∝ μ^1.5 (limb-darkened, centre-weighted): ASSUMED law
+
+
+@functools.lru_cache(maxsize=64)
+def echo_loss_db(offset_deg: float, hpbw_deg: float, radius_deg: float, n: int = 161) -> float:
+    """Own-echo loss (dB, ≥ 0) when the dish points offset_deg away from the centre of the Moon instead of at it:
+    the echo is the Moon's reflection weighted twice by the beam (TX and RX, Gaussian main lobe), integrated over the
+    disc, with the reflectivity per projected area ∝ μ^ECHO_MU_EXP (μ = cosine of the incidence): an assumed law that
+    keeps most of the echo near the centre as measured at cm waves. Not the point-source formula: with the beam
+    smaller than the Moon part of the disc stays in the beam."""
+    c = (np.arange(n) + 0.5) / n * 2 - 1
+    x, y = np.meshgrid(c * radius_deg, c * radius_deg)
+    r2 = (x ** 2 + y ** 2) / radius_deg ** 2
+    inside = r2 < 1
+    w = np.where(inside, np.sqrt(np.clip(1 - r2, 0, 1)) ** ECHO_MU_EXP, 0.0)
+    k = 4 * math.log(2) / hpbw_deg ** 2
+
+    def p(dx):
+        return float((w * np.exp(-2 * k * ((x - dx) ** 2 + y ** 2))).sum())      # beam² = two ways
+    return max(0.0, 10 * math.log10(p(0.0) / p(float(offset_deg))))
