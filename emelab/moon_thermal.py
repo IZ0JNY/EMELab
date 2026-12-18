@@ -223,8 +223,13 @@ def disc(dt: datetime, lat: float, lon: float, h_m: float = 0.0, f_ghz: float | 
         vals = vals * scale_factor(f_ghz)
     m = np.full((n, n), np.nan)
     m[inside] = vals
+    alb = moon_map._albedo()
+    H, W = alb.shape
+    a = np.full((n, n), np.nan)
+    a[inside] = alb[np.clip(((90 - la[inside]) / 180 * H).astype(int), 0, H - 1),
+                    np.clip(((lo[inside] + 180) / 360 * W).astype(int), 0, W - 1)]
     hot = np.unravel_index(np.nanargmax(m), m.shape)
-    return {"map": m, "geometry": g, "n": n, "hot_px": (hot[1], hot[0]), "mean": float(np.nanmean(m)),
+    return {"map": m, "albedo": a, "geometry": g, "n": n, "hot_px": (hot[1], hot[0]), "mean": float(np.nanmean(m)),
             "f_ghz": f_ghz}
 
 

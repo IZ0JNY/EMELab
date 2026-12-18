@@ -21,8 +21,11 @@ from emelab.stations import band_label
 st = i18n.wrap(_st)
 ASSUMED_COLOR = "#e8590c"
 ASSUMED_DISH_M = 2.4
-SCALE = [[0.0, "#07051a"], [0.11, "#1b0c41"], [0.22, "#4a0c6b"], [0.33, "#781c6d"], [0.44, "#a52c60"],
-         [0.55, "#cf4446"], [0.66, "#ed6925"], [0.77, "#fb9b06"], [0.88, "#f7d13d"], [1.0, "#fcffa4"]]   # inferno
+# cold blue → cyan → green → yellow → orange → red: every temperature stays readable on black, the night side too
+# (Ivan, 18/12: «scegli una combinazione di colori che permetta di vedere tutto»)
+SCALE = [[0.0, "#3b4cc0"], [0.15, "#2f7fd8"], [0.32, "#22b8c9"], [0.48, "#4fcf6b"], [0.64, "#d9d63f"],
+         [0.8, "#f59a2e"], [1.0, "#d7301f"]]
+TEXTURE = 0.38                   # how much the maria and craters darken the colours (0 = flat colours)
 SURFACE = "ir"
 
 
@@ -63,12 +66,12 @@ def _disc(t_iso: str, lat: float, lon: float, h: float, layer: str, n: int = 321
 
 @functools.lru_cache(maxsize=16)
 def _globe(t_iso: str, layer: str):
-    """Whole Moon, simple cylindrical (2° cells), seen from straight above each point."""
+    """Whole Moon, simple cylindrical (1° cells), seen from straight above each point."""
     from emelab import moon_map
     t = datetime.fromisoformat(t_iso)
     g = moon_map.geometry(t, 0.0, 0.0, 0.0)
-    lats = np.arange(-89.0, 90.0, 2.0)
-    lons = np.arange(-179.0, 180.0, 2.0)
+    lats = np.arange(-89.5, 90.0, 1.0)
+    lons = np.arange(-179.5, 180.0, 1.0)
     LO, LA = np.meshgrid(lons, lats)
     lt = (LO - g["sub_sun"][1] + 180) % 360 - 180
     prof = mt._lookup(LA - g["sub_sun"][0], lt)
@@ -84,17 +87,46 @@ def _layer_name(k: str) -> str:
     return i18n.tr("🌡️ Superficie (infrarosso)") if k == SURFACE else "📡 " + band_label(k)
 
 
-def _range(layer: str) -> tuple[float, float]:
-    return (80.0, 400.0) if layer == SURFACE else (150.0, 320.0)
+def _range(z) -> tuple[float, float]:
+    """Colour range from the map itself (10 K steps, at least 40 K wide): the whole scale is used every time."""
+    v = np.asarray(z)[np.isfinite(z)]
+    lo, hi = (float(x) for x in np.percentile(v, [1.0, 99.8]))    # not the grazing limb, where Tb falls to 0
+    lo, hi = math.floor(lo / 10) * 10, math.ceil(hi / 10) * 10
+    if hi - lo < 40:
+        mid = (hi + lo) / 2
+        lo, hi = mid - 20, mid + 20
+    return lo, hi
 
 
-def _disc_fig(d: dict, layer: str, beam: dict | None, radius_px: float) -> go.Figure:
+def _rgb(z, albedo, zmin: float, zmax: float) -> np.ndarray:
+    """Colours of SCALE for z, shaded by the albedo map (maria darker) so the Moon is recognisable everywhere."""
+    pos = np.array([p for p, _ in SCALE])
+    cols = np.array([[int(c[1:3], 16), int(c[3:5], 16), int(c[5:7], 16)] for _, c in SCALE], dtype=float)
+    t = np.clip((np.nan_to_num(z, nan=zmin) - zmin) / (zmax - zmin), 0, 1)
+    rgb = np.stack([np.interp(t, pos, cols[:, k]) for k in range(3)], axis=-1)
+    if albedo is not None:
+        a = np.nan_to_num(albedo, nan=0.0)
+        ok = np.isfinite(albedo)
+        if ok.any():
+            lo, hi = np.percentile(albedo[ok], [2, 98])
+            a = np.clip((a - lo) / max(hi - lo, 1e-6), 0, 1)
+        rgb *= (1 - TEXTURE + TEXTURE * a)[..., None]
+    rgb[~np.isfinite(z)] = 0
+    return rgb.astype(np.uint8)
+
+
+def _disc_fig(d: dict, layer: str, beam: dict | None, zoom: int = 0) -> go.Figure:
     n = d["n"]
-    zmin, zmax = _range(layer)
-    fig = go.Figure(go.Heatmap(z=d["map"], colorscale=SCALE, zmin=zmin, zmax=zmax, zsmooth=False,
-                               colorbar=dict(title="K", thickness=12, len=0.85),
-                               hovertemplate="%{z:.0f} K<extra></extra>"))
+    zmin, zmax = _range(d["map"])
+    fig = go.Figure(go.Image(z=_rgb(d["map"], d.get("albedo"), zmin, zmax), hoverinfo="skip"))
+    fig.add_trace(go.Heatmap(z=d["map"], colorscale=SCALE, zmin=zmin, zmax=zmax, opacity=0, showlegend=False,
+                             colorbar=dict(title="K", thickness=12, len=0.85),
+                             hovertemplate="%{z:.0f} K<extra></extra>"))
     c = (n - 1) / 2
+    rl = n / 2 / 1.04                                         # limb of the disc, faint, so the dark side has an edge
+    a = np.linspace(0, 2 * math.pi, 181)
+    fig.add_trace(go.Scatter(x=c + rl * np.cos(a), y=c + rl * np.sin(a), mode="lines", hoverinfo="skip",
+                             line=dict(color="rgba(170,170,200,0.45)", width=1), showlegend=False))
     fig.add_trace(go.Scatter(x=[c], y=[c], mode="markers", marker=dict(symbol="cross-thin", size=18,
                              line=dict(color="#22b8cf", width=2)), name=i18n.tr("Centro della Luna"),
                              hovertemplate=i18n.tr("Centro della Luna") + "<extra></extra>"))
@@ -114,17 +146,27 @@ def _disc_fig(d: dict, layer: str, beam: dict | None, radius_px: float) -> go.Fi
                                  line=dict(color="#40c057", width=3)), name=i18n.tr("Massimo del rumore lunare"),
                                  hovertemplate=i18n.tr("Massimo del rumore lunare") + "<extra></extra>"))
     m = n * 0.02
-    fig.update_xaxes(visible=False, range=[-m, n + m])
-    fig.update_yaxes(visible=False, range=[n + m, -m], scaleanchor="x")
+    from emelab import viewctl
+    fig.update_xaxes(visible=False, range=viewctl.zoom_range(-m, n + m, zoom))
+    fig.update_yaxes(visible=False, range=viewctl.zoom_range(-m, n + m, zoom)[::-1], scaleanchor="x")
+    fig.update_layout(uirevision=f"mt_disc{zoom}")
     fig.update_layout(height=470, margin=dict(l=0, r=0, t=4, b=0), plot_bgcolor="#000", paper_bgcolor="#000",
                       font=dict(color="#ddd"), legend=dict(orientation="h", y=-0.01, font=dict(size=11)))
     return fig
 
 
-def _globe_fig(lons, lats, z, sub_sun, sub_obs, layer) -> go.Figure:
-    zmin, zmax = _range(layer)
-    fig = go.Figure(go.Heatmap(x=lons, y=lats, z=z, colorscale=SCALE, zmin=zmin, zmax=zmax, zsmooth="best",
-                               showscale=False, hovertemplate="lat %{y:.0f}° · lon %{x:.0f}° · %{z:.0f} K<extra></extra>"))
+def _globe_fig(lons, lats, z, sub_sun, sub_obs, layer, zoom: int = 0) -> go.Figure:
+    from emelab import moon_map, viewctl
+    zmin, zmax = _range(z)
+    alb = moon_map._albedo()
+    H, W = alb.shape
+    LO, LA = np.meshgrid(lons, lats)
+    a = alb[np.clip(((90 - LA) / 180 * H).astype(int), 0, H - 1), np.clip(((LO + 180) / 360 * W).astype(int), 0, W - 1)]
+    img = _rgb(z, a, zmin, zmax)[::-1]                            # image rows go from the north pole down
+    fig = go.Figure(go.Image(z=img, x0=float(lons[0]), dx=float(lons[1] - lons[0]), y0=float(lats[-1]),
+                             dy=-float(lats[1] - lats[0]), hoverinfo="skip"))
+    fig.add_trace(go.Heatmap(x=lons, y=lats, z=z, colorscale=SCALE, zmin=zmin, zmax=zmax, opacity=0, showscale=False,
+                             hovertemplate="lat %{y:.0f}° · lon %{x:.0f}° · %{z:.0f} K<extra></extra>"))
     # the face turned towards the Earth (within 90° of the sub-observer point)
     a = np.linspace(0, 2 * math.pi, 361)
     la0, lo0 = math.radians(sub_obs[0]), math.radians(sub_obs[1])
@@ -147,8 +189,9 @@ def _globe_fig(lons, lats, z, sub_sun, sub_obs, layer) -> go.Figure:
                              hovertemplate=i18n.tr("Sole allo zenit") + "<extra></extra>"))
     fig.update_layout(height=300, margin=dict(l=40, r=10, t=4, b=30), plot_bgcolor="#000",
                       legend=dict(orientation="h", y=-0.18, font=dict(size=11)),
-                      xaxis=dict(title=None, range=[-180, 180], dtick=60, ticksuffix="°"),
-                      yaxis=dict(title=None, range=[-90, 90], dtick=30, ticksuffix="°"))
+                      xaxis=dict(title=None, range=viewctl.zoom_range(-180, 180, zoom, sub_sun[1]), ticksuffix="°"),
+                      yaxis=dict(title=None, range=viewctl.zoom_range(-90, 90, zoom), ticksuffix="°", scaleanchor=False),
+                      uirevision=f"mt_globe{zoom}")
     return fig
 
 
@@ -169,21 +212,11 @@ def _curve_fig(t: datetime, phase_signed: float, cur: str) -> go.Figure:
 
 def box(D, lat: float, lon: float, h: float, sets: dict, cur: str):
     st.markdown("#### " + i18n.tr("🌡️ Mappa termica della Luna"))
-    tz = datetime.now().astimezone().tzinfo
-    c = st.columns([1.3, 1.1, 0.9, 2.4])
-    when = c[0].radio("Quando", ["now", "pick"], horizontal=True, key="mt_when",
-                      format_func=lambda k: {"now": "Adesso", "pick": "Scegli data e ora"}[k])
-    now = datetime.now(timezone.utc).replace(second=0, microsecond=0)
-    if when == "pick":
-        loc = now.astimezone(tz)
-        dd = c[1].date_input("Giorno", loc.date(), key="mt_day")
-        tt = c[2].time_input("Ora locale", loc.time().replace(second=0, microsecond=0), step=timedelta(minutes=15),
-                             key="mt_time")
-        t = datetime.combine(dd, tt).replace(tzinfo=tz).astimezone(timezone.utc)
-    else:
-        t = now
+    from emelab import viewctl
+    c = st.columns([2.6, 2.4])
+    t = viewctl.time_bar("mt", c[0], steps=(-1440, -360, -60, 60, 360, 1440))
     layers = [SURFACE] + [k for k, _ in moon.BANDS]
-    layer = c[3].radio("Mostra", layers, index=layers.index(cur) if cur in layers else 1, horizontal=True,
+    layer = c[1].radio("Mostra", layers, index=layers.index(cur) if cur in layers else 1, horizontal=True,
                        key="mt_layer", format_func=_layer_name)
     t_iso = t.isoformat()
     key = (round(lat, 4), round(lon, 4), round(h, 0))
@@ -197,7 +230,9 @@ def box(D, lat: float, lon: float, h: float, sets: dict, cur: str):
         beam = {"x": o["x"], "y": o["y"], "hpbw": hp, "pix": 2 * 1.04 * radius / d["n"]}
     cols = st.columns([1.05, 1.25])
     with cols[0]:
-        st.plotly_chart(_disc_fig(d, layer, beam, 0), width="stretch", key="mt_disc", theme=None)
+        zd = viewctl.zoom_bar("mt_disc")
+        st.plotly_chart(_disc_fig(d, layer, beam, zd), width="stretch", key="mt_disc", theme=None,
+                        config=viewctl.CONFIG_NO_WHEEL)
         st.caption(i18n.tr("Come la vedi dalla stazione, zenit in alto: a destra = azimut maggiore.") + " " +
                    (i18n.tr("Temperatura della superficie (quella che vede una termocamera).") if layer == SURFACE else
                     i18n.tr("Temperatura di brillanza alla frequenza della banda: viene da qualche centimetro sotto la "
@@ -206,10 +241,13 @@ def box(D, lat: float, lon: float, h: float, sets: dict, cur: str):
     lons, lats, z, sub_sun, sub_obs = _globe(t_iso, layer)
     with cols[1]:
         st.markdown("**" + i18n.tr("Tutta la Luna, srotolata") + "** · " + html.escape(_layer_name(layer)))
-        st.plotly_chart(_globe_fig(lons, lats, z, sub_sun, sub_obs, layer), width="stretch", key="mt_globe", theme=None)
+        zg = viewctl.zoom_bar("mt_globe")
+        st.plotly_chart(_globe_fig(lons, lats, z, sub_sun, sub_obs, layer, zg), width="stretch", key="mt_globe", theme=None,
+                        config=viewctl.CONFIG_NO_WHEEL)
         _table(t_iso, key, sets, cur)
     st.markdown("**" + i18n.tr("Durante il mese lunare") + "**")
-    st.plotly_chart(_curve_fig(t, phase_signed, cur), width="stretch", key="mt_curve", theme=None)
+    st.plotly_chart(_curve_fig(t, phase_signed, cur), width="stretch", key="mt_curve", theme=None,
+                    config=viewctl.CONFIG_NO_WHEEL)
     st.caption(i18n.tr("Modello termico della regolite tarato sulle misure Diviner di LRO (Hayne et al. 2017): a "
                        "mezzogiorno lunare 385 K, prima dell'alba 95 K, a un metro 255 K. A microonde la profondità di "
                        "emissione per banda è tarata sulle misure del disco (Krotikov e Troitskii; Linsky).") + " " +
