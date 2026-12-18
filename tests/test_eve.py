@@ -87,3 +87,36 @@ def test_drift_plan_works_for_a_fixed_source():
                         pos=lambda dt: (lambda a: (a[0], a[2]))(rs.altaz(src, dt, lat, lon)))
     # Tau A (dec +22°) crosses at ~15″/s·cos δ
     assert abs(p.rate_deg_s - 15.04 / 3600 * math.cos(math.radians(22))) < 0.0008
+
+
+def test_gain_stability_white_noise_gives_radiometer_floor():
+    import math
+    import numpy as np
+    from emelab import gain_stability as gs
+    rng = np.random.default_rng(3)
+    t = np.arange(0, 3600, 1.0)
+    db = rng.normal(0, gs.ideal_mdb(2e6, 1.0) / 1000, t.size)
+    al = gs.allan(t, db)
+    assert abs(al[0][1] / gs.ideal_mdb(2e6, 1.0) - 1) < 0.15
+    f = gs.scan_floor(t, db, 240, 60)
+    assert f["drift_factor"] < 1.6 and f["sigma_mdb"] < 1.0
+    # a slow 20 mdB wander makes one scan several times worse and needs more scans for Venus
+    drift = 0.02 * np.sin(2 * math.pi * t / 900)
+    g = gs.scan_floor(t, db + drift, 240, 60)
+    assert g["drift_factor"] > 2.5
+    assert gs.verdict(4.5, g["sigma_mdb"], 240)["scans"] > gs.verdict(4.5, f["sigma_mdb"], 240)["scans"]
+
+
+def test_stability_analysis_per_target():
+    from datetime import datetime, timedelta, timezone
+    import numpy as np
+    from emelab import ui_eve
+    rng = np.random.default_rng(5)
+    t0 = datetime(2026, 12, 18, 20, 0, tzinfo=timezone.utc)
+    r = [(t0 + timedelta(seconds=i), float(-60 + rng.normal(0, 0.003))) for i in range(3600)]
+    setup = {"D_m": 2.4, "eta_ap": 0.6, "nf_db": 0.8, "band_ghz": 10.368}
+    res = ui_eve.stability_analysis(r, t0, None, "10G", setup, 2e6, 41.9, 12.5, 100, 200)
+    assert set(res["targets"]) == {"venus", "taua", "casa", "cyga"}
+    tv, ta = res["targets"]["venus"], res["targets"]["taua"]
+    assert tv["scans"] >= ta["scans"] and ta["level"] in ("ok", "hard", "no")
+    assert 30 < tv["scan_s"] < 900
