@@ -180,6 +180,7 @@ def tab(D):
         _calendar_box(D, setups, lat, lon, h, sfu, bw, t)
         _scale_box(setups, v, t, lat, lon, h)
     _measure_box(D, setups, lat, lon, h, sfu, bw)
+    _stability_box(D, setups, lat, lon, h, sfu, bw)
     _windows_box(D, setups, lat, lon, h, sfu, bw)
     _method_box()
 
@@ -733,3 +734,208 @@ def _results(key, exp, tk):
         allsc = _scans()
         last = max(i for i, x in enumerate(allsc) if x.get("band") == key and x.get("target", "venus") == tk)
         st.button("🗑 " + i18n.tr("Togli l'ultima scansione"), key="eve_del_last", on_click=_forget, args=(last,))
+
+
+# ---------------------------------------------------------------- gain-stability test (cold sky, long record)
+STAB_TARGETS = ("venus", "taua", "casa", "cyga")
+SIDEREAL_DEG_S = 360 / 86164.0905
+LEVEL_TXT = {"ok": ("🟢", "alla portata"), "hard": ("🟠", "possibile ma lunga"), "no": ("🔴", "fuori portata")}
+
+
+def _stab_run() -> dict | None:
+    from emelab import settings
+    return settings.load_settings().get("eve_stab_run") or None
+
+
+def _stab_results() -> list[dict]:
+    from emelab import settings
+    return list(settings.load_settings().get("eve_stab_results") or [])
+
+
+def _stab_start(dur_min: int, key: str):
+    from emelab import settings
+    settings.save_settings(eve_stab_run={"t0": datetime.now(timezone.utc).isoformat(), "dur_min": int(dur_min),
+                                         "band": key})
+
+
+def _stab_cancel():
+    from emelab import settings
+    settings.save_settings(eve_stab_run=None)
+
+
+def _stab_stop():
+    S["eve_stab_stop"] = True
+
+
+def _scan_geometry(tk: str, fwhm_deg: float, t: datetime) -> tuple[float, float]:
+    """Bump width (s) and scan length (s) of a drift scan on the target: the sky drifts at 15.04″/s · cos δ."""
+    from emelab import venus_scan
+    rate = SIDEREAL_DEG_S * max(0.05, math.cos(math.radians(_dec_of(tk, t))))
+    fwhm_s = fwhm_deg / rate
+    return fwhm_s, 2 * venus_scan.LEAD_BEAMS * fwhm_s
+
+
+def stability_analysis(readings, t0, t1, key: str, s: dict | None, bw: float, lat, lon, h, sfu: float) -> dict | None:
+    """Everything the test shows: Allan deviation, drift, and per target the error of one empty scan and the
+    scans/hours needed for 5σ."""
+    from emelab import gain_stability as gs
+    t, db = gs.to_series(readings, t0, t1)
+    if t.size < 60:
+        return None
+    now = datetime.now(timezone.utc)
+    targets = {}
+    for tk in STAB_TARGETS:
+        e = target_expected(tk, key, s, now, lat, lon, h, sfu, bw)
+        fwhm_s, scan_s = _scan_geometry(tk, e["fwhm_deg"], now)
+        f = gs.scan_floor(t, db, scan_s, fwhm_s)
+        if not f:
+            targets[tk] = {"y_mdb": e["y_mdb"], "scan_s": scan_s, "short": True}
+            continue
+        v = gs.verdict(e["y_mdb"], f["sigma_mdb"], scan_s)
+        targets[tk] = {"y_mdb": e["y_mdb"], "scan_s": scan_s, "sigma_mdb": f["sigma_mdb"],
+                       "formal_mdb": f["formal_mdb"], "drift_factor": f["drift_factor"],
+                       "windows": f["independent"], **v}
+    dt = float(np.median(np.diff(t))) if t.size > 1 else 1.0
+    return {"t0": t0.isoformat(), "t1": (t1 or now).isoformat(), "band": key, "bw_hz": bw, "n": int(t.size),
+            "dur_s": float(t[-1] - t[0]), "dt_s": dt, "allan": [list(a) for a in gs.allan(t, db)],
+            "drift_mdb_min": gs.drift_mdb_per_min(t, db), "rms_mdb": float(np.std(db) * 1000),
+            "white_mdb": gs.ideal_mdb(bw, dt), "targets": targets}
+
+
+def _stability_box(D, setups, lat, lon, h, sfu, bw):
+    key = active.band(D) if active.band(D) in (setups or {}) else (next(iter(setups)) if setups else "10G")
+    st.markdown(f"#### 🧪 {i18n.tr('Test di stabilità del guadagno')} · {band_label(key)}")
+    st.caption(i18n.tr(
+        "Per sentire millesimi di dB il guadagno deve restare fermo per la durata di una scansione. Parcheggia la "
+        "parabola sul cielo freddo (la vista ❄️ Cold Sky in Sun/Moon Noise ti dà il punto), inseguimento OFF, catena "
+        "accesa da almeno mezz'ora, guadagno dell'RSP1A fisso. EMELab registra, taglia la registrazione in pezzi "
+        "lunghi come una scansione e li tratta come scansioni vere: quello che misura dove non c'è niente è l'errore "
+        "di una scansione, deriva compresa. EMELab non muove mai la parabola."))
+    _stab_live(key, dict(setups.get(key) or {}), bw, lat, lon, h, sfu)
+
+
+@_frag(5)
+def _stab_live(key, s, bw, lat, lon, h, sfu):
+    from emelab import settings
+    rad = _radiometer()
+    run = _stab_run()
+    now = datetime.now(timezone.utc)
+    if not run:
+        c = st.columns([1, 1, 2.2])
+        dur = c[0].selectbox("Durata", [30, 60, 120], index=1, key="eve_stab_dur",
+                             format_func=lambda m: f"{m} min")
+        ok = bool(rad and rad.window(2))
+        c[1].markdown("<div style='height:1.75rem'></div>", unsafe_allow_html=True)
+        c[1].button("▶ " + i18n.tr("Avvia il test"), key="eve_stab_go", type="primary", width="stretch",
+                    on_click=_stab_start, args=(dur, key), disabled=not ok)
+        if not ok:
+            c[2].markdown("🔴 " + i18n.tr("RSP1A non collegato: apri SDRconnect come per ☀️ Sun/Moon Noise."))
+        res = [r for r in _stab_results() if r.get("band") == key]
+        if res:
+            _stab_show(res[-1])
+        return
+    t0 = datetime.fromisoformat(run["t0"])
+    t1 = t0 + timedelta(minutes=run["dur_min"])
+    el = (now - t0).total_seconds()
+    stop = S.pop("eve_stab_stop", False)
+    if now >= t1 or stop:
+        res = None
+        if rad is not None:
+            with rad._lock:
+                r = list(rad.readings)
+            res = stability_analysis(r, t0, min(now, t1), run.get("band", key), s, bw, lat, lon, h, sfu)
+        settings.save_settings(eve_stab_run=None)
+        if res:
+            settings.save_settings(eve_stab_results=(_stab_results() + [res])[-20:])
+            S["eve_stab_msg"] = i18n.tr("Test finito") + f": {res['dur_s'] / 60:.0f} min, {res['n']} " + \
+                i18n.tr("letture")
+        else:
+            S["eve_stab_msg"] = i18n.tr("Troppe poche letture per il test.")
+        st.rerun(scope="fragment")
+        return
+    c = st.columns([2.2, 1, 1])
+    c[0].progress(min(1.0, el / (run["dur_min"] * 60)),
+                  text="⏺ " + i18n.tr("Registrazione del cielo freddo") + f" · {el / 60:.0f}/{run['dur_min']} min")
+    c[1].button("⏹ " + i18n.tr("Ferma e analizza"), key="eve_stab_stop_b", on_click=_stab_stop, width="stretch",
+                disabled=el < 600)
+    c[2].button("✖ " + i18n.tr("Annulla"), key="eve_stab_cancel", on_click=_stab_cancel, width="stretch")
+    if rad is not None:
+        with rad._lock:
+            r = [x for x in rad.readings if x[0] >= t0]
+        if len(r) > 2:
+            step = max(1, len(r) // 1500)
+            y = np.array([x[1] for x in r[::step]])
+            fig = go.Figure(go.Scatter(x=[x[0] for x in r[::step]], y=1000 * (y - np.median(y)), mode="lines",
+                                       line=dict(color=BAND_COLORS.get(key), width=1)))
+            fig.update_layout(height=220, margin=dict(l=10, r=10, t=10, b=10), yaxis=dict(title="mdB"),
+                              dragmode=False, showlegend=False)
+            st.plotly_chart(fig, config=viewctl.CONFIG_NO_WHEEL, width="stretch", key="eve_stab_live")
+    st.caption(i18n.tr("Tieni EMELab aperta durante il test: le letture restano in memoria (fino a 4 ore)."))
+
+
+def _stab_show(res: dict):
+    from emelab import gain_stability as gs
+    if S.get("eve_stab_msg"):
+        st.success(S.pop("eve_stab_msg"))
+    key = res["band"]
+    t0 = datetime.fromisoformat(res["t0"]).astimezone()
+    st.caption(i18n.tr("Ultimo test") + f": {t0.strftime('%d/%m %H:%M')} · {res['dur_s'] / 60:.0f} min · "
+               f"{res['n']} " + i18n.tr("letture") + f" · {i18n.tr('banda')} {res['bw_hz'] / 1e6:.2f} MHz")
+    c = st.columns([1.25, 1.0], gap="large")
+    with c[0]:
+        fig = go.Figure()
+        al = res.get("allan") or []
+        if al:
+            tau = [a[0] for a in al]
+            fig.add_trace(go.Scatter(x=tau, y=[a[1] for a in al], mode="lines+markers", name=i18n.tr("misurato"),
+                                     line=dict(color=BAND_COLORS.get(key), width=2)))
+            fig.add_trace(go.Scatter(x=tau, y=[gs.ideal_mdb(res["bw_hz"], x) for x in tau], mode="lines",
+                                     name=i18n.tr("solo rumore (ideale)"), line=dict(color="#868e96", dash="dot")))
+        sv = res["targets"].get("venus", {}).get("scan_s")
+        if sv:
+            fig.add_vline(x=sv, line=dict(color="#e8590c", dash="dash", width=1))
+            fig.add_annotation(x=math.log10(sv), y=1, yref="paper", text=i18n.tr("una scansione"),
+                               showarrow=False, font=dict(size=11, color="#e8590c"), xanchor="right")
+        fig.update_layout(height=300, margin=dict(l=10, r=10, t=30, b=10), dragmode=False,
+                          title=dict(text=i18n.tr("Deviazione di Allan"), font=dict(size=13)),
+                          xaxis=dict(type="log", title=i18n.tr("tempo di media (s)")),
+                          yaxis=dict(type="log", title="mdB"), legend=dict(orientation="h", y=-0.3))
+        st.plotly_chart(fig, config=viewctl.CONFIG_NO_WHEEL, width="stretch", key="eve_stab_allan")
+    with c[1]:
+        m = st.columns(2)
+        m[0].metric(i18n.tr("Deriva"), f"{res['drift_mdb_min']:+.1f} mdB/min",
+                    help=i18n.tr("Pendenza della registrazione intera"))
+        tv = res["targets"].get("venus", {})
+        if tv.get("sigma_mdb"):
+            m[1].metric(i18n.tr("Errore di una scansione"), f"{tv['sigma_mdb']:.2f} mdB",
+                        help=i18n.tr("Scarto del Y su pezzi vuoti lunghi come una scansione su Venere; "
+                                     "solo rumore sarebbe") + f" {tv['formal_mdb']:.2f} mdB")
+            fx = tv["drift_factor"]
+            col = OK if fx < 1.5 else (WARN if fx < 3 else BAD)
+            st.markdown(f"<span style='color:{col};font-weight:600'>" + html.escape(
+                i18n.tr("La deriva moltiplica l'errore per")) + f" {fx:.1f}</span>", unsafe_allow_html=True)
+            if tv.get("windows", 0) < 6:
+                st.caption(f"⚠ {tv['windows']} " + i18n.tr("scansioni vuote indipendenti: stima grezza, allunga "
+                                                            "il test (a 10GHz una scansione dura più di 10 minuti)."))
+        th = "".join(f"<th style='text-align:left;padding:2px 8px'>{html.escape(i18n.tr(x))}</th>" for x in
+                     ["Bersaglio", "Y atteso", "Scansione", "Per 5σ", "Verdetto"])
+        tr = ""
+        for tk in STAB_TARGETS:
+            v = res["targets"].get(tk)
+            if not v:
+                continue
+            if v.get("short"):
+                cells = [f"{v['scan_s'] / 60:.1f} min", i18n.tr("registrazione troppo corta"), ""]
+            else:
+                ic, txt = LEVEL_TXT[v["level"]]
+                cells = [f"{v['scan_s'] / 60:.1f} min",
+                         f"{v['scans']} " + i18n.tr("scansioni") + f" · {v['hours']:.1f} h",
+                         f"{ic} {i18n.tr(txt)}"]
+            y_txt = _o(f"{v['y_mdb']:.1f} mdB", tk != "venus")
+            tr += (f"<tr><td style='padding:2px 8px'>{html.escape(i18n.tr(TARGETS[tk]))}</td>"
+                   f"<td style='padding:2px 8px'>{y_txt}</td>"
+                   + "".join(f"<td style='padding:2px 8px'>{html.escape(x)}</td>" for x in cells) + "</tr>")
+        st.markdown(f"<table style='width:100%;border-collapse:collapse;font-size:0.9rem'><tr>{th}</tr>{tr}</table>",
+                    unsafe_allow_html=True)
+        st.caption(i18n.tr("🟢 fino a 20 scansioni · 🟠 fino a 200 · 🔴 oltre. Venere con la distanza di adesso: "
+                           "vicino alla congiunzione il Y cresce e le scansioni calano col quadrato."))

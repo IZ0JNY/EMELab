@@ -1,3 +1,13 @@
+## EMELab 0.2.4 BETA TEST per Windows / for Windows
+
+**Installazione / Installation:** `EMELab-Setup-0.2.4.exe` (senza diritti di amministratore / no admin rights) oppure / or `EMELab-0.2.4-portable.zip` → `EMELab.bat`. Controllo del file scaricato / check the download: `SHA256SUMS.txt`.
+
+### 🇮🇹 Novità
+- **♀️ EVE, 🧪 test di stabilità del guadagno:** parabola ferma sul cielo freddo (inseguimento OFF) per 30, 60 o 120 minuti mentre l'RSP1A registra. EMELab taglia la registrazione in pezzi lunghi come una scansione in deriva e li analizza come scansioni vere: dove non c'è niente, quello che resta è l'errore di una scansione con la deriva del guadagno compresa. Mostra la deviazione di Allan confrontata col solo rumore, la deriva in mdB/min e quante scansioni (e ore) servono per 5σ su Venere, Tau A, Cas A e Cyg A. La parabola non si muove mai da sola.
+
+### 🇬🇧 What's new
+- **♀️ EVE, 🧪 gain-stability test:** dish parked on cold sky (tracking OFF) for 30, 60 or 120 minutes while the RSP1A records. EMELab cuts the record into pieces as long as one drift scan and analyses them as real scans: where there is nothing, what is left is the error of one scan with the gain drift included. It shows the Allan deviation against noise alone, the drift in mdB/min and how many scans (and hours) are needed for 5σ on Venus, Tau A, Cas A and Cyg A. The dish never moves by itself.
+
 ## EMELab 0.2.3 BETA TEST per Windows / for Windows
 
 **Installazione / Installation:** `EMELab-Setup-0.2.3.exe` (senza diritti di amministratore / no admin rights) oppure / or `EMELab-0.2.3-portable.zip` → `EMELab.bat`. Controllo del file scaricato / check the download: `SHA256SUMS.txt`.
