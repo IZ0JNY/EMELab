@@ -119,16 +119,16 @@ def _terrain_colors(hz):
 
 
 def _draw_track(fig, pts, t_now, group, name, color, mark_color, icon, now_color, now_name):
-    """A body over the horizon: its whole pass, dashed and paler where it has already been, solid from now to
-    the set; the local hours on it and where it is now."""
+    """A body over the horizon: its whole pass as one continuous line, paler where it has already been (Ivan 18/12:
+    no broken line), full colour from now to the set; the local hours on it and where it is now."""
     if not pts:
         return
     tz = _local_tz()
-    past = [p for p in pts if p[0] <= t_now]
     future = [p for p in pts if p[0] >= t_now]
+    past = [p for p in pts if p[0] <= t_now] + future[:1]          # joined to the line from now on, no gap
     parts = []
     if len(past) > 1:
-        parts.append((past, dict(color=color, width=1.5, dash="dot"), 0.55, name + " · " + i18n.tr("già percorsa")))
+        parts.append((past, dict(color=color, width=2), 0.45, name + " · " + i18n.tr("già percorsa")))
     if future:
         up_now = pts[0][0] <= t_now
         parts.append((future, dict(color=color, width=2), 1.0,

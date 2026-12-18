@@ -45,6 +45,73 @@ def _fetch(url: str) -> bytes | None:
         return None
 
 
+# solar radius in the 1024 px «latest» pictures, as a fraction of the width (AIA and HMI are framed differently)
+R_AIA, R_HMI = 0.403, 0.471
+HOT_N, HOT_K = 5, 1.8            # at most 5 marks, each at least 1.8 × the median brightness of the disc
+
+
+def hot_spots(raw: bytes, n: int = HOT_N, k: float = HOT_K) -> list[tuple[float, float, float]]:
+    """Brightest regions of an AIA picture (193 Å: hot corona over active regions, where flares start):
+    [(x, y, times the disc median)], x and y in solar radii from the centre (x to the right, y down),
+    the brightest first. The limb (outer 5 %) is left out: there the corona is bright everywhere."""
+    import numpy as np
+    from PIL import Image, ImageFilter
+    img = Image.open(io.BytesIO(raw))
+    W, H = img.size
+    a = np.asarray(img.convert("L").filter(ImageFilter.GaussianBlur(W / 170)), dtype=float)
+    R = R_AIA * W
+    y, x = np.indices(a.shape)
+    cx, cy = (W - 1) / 2, (H - 1) / 2
+    disc = np.hypot(x - cx, y - cy) < 0.95 * R
+    med = float(np.median(a[disc])) or 1.0
+    a = np.where(disc, a, 0.0)
+    out = []
+    for _ in range(n):
+        j = int(a.argmax())
+        yy, xx = divmod(j, W)
+        v = float(a[yy, xx])
+        if v < k * med:
+            break
+        out.append(((xx - cx) / R, (yy - cy) / R, v / med))
+        a[np.hypot(x - xx, y - yy) < 0.12 * W] = 0.0                   # one mark per region
+    return out
+
+
+@_st.cache_data(ttl=900, show_spinner=False)
+def _hot_cached(raw: bytes):
+    return hot_spots(raw)
+
+
+def mark_spots(img, spots, hmi: bool, colour: str):
+    """▼ with its number just above each spot, pointing at it."""
+    from PIL import ImageDraw, ImageFont
+    d = ImageDraw.Draw(img)
+    W, H = img.size
+    R = (R_HMI if hmi else R_AIA) * W
+    s = W * 0.022
+    try:
+        font = ImageFont.load_default(size=int(W * 0.03))
+    except TypeError:                                          # old Pillow
+        font = ImageFont.load_default()
+    for n, (dx, dy, _v) in enumerate(spots, 1):
+        x, y = (W - 1) / 2 + dx * R, (H - 1) / 2 + dy * R
+        tip = y - s * 0.6
+        tri = [(x, tip), (x - s * 0.75, tip - s * 1.3), (x + s * 0.75, tip - s * 1.3)]
+        d.polygon(tri, fill=colour, outline="#000000", width=max(1, int(W / 512)))
+        d.text((x, tip - s * 1.45), str(n), fill=colour, anchor="md", font=font,
+               stroke_width=max(1, int(W / 400)), stroke_fill="#000000")
+    return img
+
+
+def _where(dx: float, dy: float) -> str:
+    """Rough place on the disc as seen in the picture (north up, east left)."""
+    ns = i18n.tr("nord") if dy < -0.2 else i18n.tr("sud") if dy > 0.2 else ""
+    ew = i18n.tr("est") if dx < -0.2 else i18n.tr("ovest") if dx > 0.2 else ""
+    part = " ".join(p for p in (ns, ew) if p) or i18n.tr("centro")
+    edge = i18n.tr("vicino al bordo") if math.hypot(dx, dy) > 0.75 else ""
+    return part + (", " + edge if edge else "")
+
+
 def sun_images():
     from PIL import Image
     with st.container(border=True):
@@ -58,12 +125,28 @@ def sun_images():
         if not raw:
             st.info(i18n.tr("Immagine del Sole non disponibile: serve internet (sdo.gsfc.nasa.gov)."))
             return
-        img = viewctl.crop(Image.open(io.BytesIO(raw)).convert("RGB"), z)
+        img = Image.open(io.BytesIO(raw)).convert("RGB")
+        ref = raw if code == "0193" else _fetch(SDO_URL.format("0193"))   # the marks come from 193 Å on every view
+        spots = _hot_cached(ref) if ref else []
+        if spots:
+            img = mark_spots(img, spots, code.startswith("HMI"), "#ffd43b" if code == "0131" else "#22d3ee")
+        img = viewctl.crop(img, z)
         cc = st.columns([1, 1.4])
         cc[0].image(img, width="stretch")
         cc[1].caption(i18n.tr(why) + ". " + i18n.tr("Immagini NASA SDO (pubblico dominio), aggiornate ogni pochi minuti. "
                                                      "Le regioni attive grandi alzano il flusso a microonde e il rumore "
                                                      "solare che misuri."))
+        if spots:
+            cc[1].markdown("**▼ " + i18n.tr("I punti più caldi") + "**")
+            cc[1].markdown("\n".join(
+                f"- **{n}** · " + i18n.tr("{x} volte più brillante del disco").format(x=f"{v:.1f}".replace(".", ",")
+                                                                                     if i18n.get_lang() == "it" else f"{v:.1f}")
+                + " · " + _where(dx, dy) for n, (dx, dy, v) in enumerate(spots, 1)))
+            cc[1].caption(i18n.tr("Trovati sull'immagine a 193 Å (corona calda sopra le regioni attive, dove partono i "
+                                  "brillamenti) e segnati su tutte le viste. 1 = il più brillante. Solo un'indicazione: "
+                                  "il puntamento resta sul centro del Sole."))
+        else:
+            cc[1].caption(i18n.tr("Nessuna regione attiva molto brillante sul disco in questo momento."))
 
 
 # ---------------------------------------------------------------------------------------------------- terrain
