@@ -83,6 +83,9 @@ def _icon(b):
     return "🪐" if b["kind"] == "planet" else "📡"
 
 
+TRACK_BACK_H, TRACK_FWD_H = 12.0, 12.0          # Sun and Moon paths: where they were and where they will be
+
+
 def _split(pts):
     """Az/El polyline with breaks below the horizon and across north (0/360°)."""
     xs, ys = [], []
@@ -138,13 +141,19 @@ def _dome(bl, f, wx, tracks, hz, tgt, hp, mw, stars, ecl, point=None, degrees=Fa
                              name=i18n.tr("Eclittica"), hoverinfo="skip"))
     tz = _local_tz()
     for name, tr in tracks.items():
-        pts = [(a, e) for _, a, e in tr]
-        xs, ys = _split(pts)
+        # one continuous line through the body (Ivan 18/12: no broken Moon line): the last 12 h paler, the next 12 h full
+        t_now = tr[0][0] + timedelta(hours=TRACK_BACK_H)
         col = "rgba(220,225,240,{})" if name == "Luna" else "rgba(255,190,60,{})"
-        fig.add_trace(go.Scatter(x=xs, y=ys, mode="lines", line=dict(color=col.format(0.18), width=7), hoverinfo="skip",
-                                 showlegend=False))
-        fig.add_trace(go.Scatter(x=xs, y=ys, mode="lines", line=dict(color=col.format(0.85), width=1.6),
-                                 name=f"{ICON[name]} " + i18n.tr("prossime 24 ore"), hoverinfo="skip"))
+        fut = [(a, e) for t, a, e in tr if t >= t_now]
+        past = [(a, e) for t, a, e in tr if t < t_now] + fut[:1]
+        for pts, alpha, label in ((past, 0.38, "ultime 12 ore"), (fut, 0.85, "prossime 12 ore")):
+            xs, ys = _split(pts)
+            if not any(x is not None for x in xs):
+                continue
+            fig.add_trace(go.Scatter(x=xs, y=ys, mode="lines", line=dict(color=col.format(0.18 * alpha / 0.85), width=7),
+                                     hoverinfo="skip", showlegend=False))
+            fig.add_trace(go.Scatter(x=xs, y=ys, mode="lines", line=dict(color=col.format(alpha), width=1.6),
+                                     name=f"{ICON[name]} " + i18n.tr(label), hoverinfo="skip", legendgroup=name + label))
         marks = [(t, a, e) for t, a, e in tr if e > 0 and t.minute < 10 and t.hour % 3 == 0]
         fig.add_trace(go.Scatter(x=[a for _, a, _ in marks], y=[e for _, _, e in marks], mode="text", showlegend=False,
                                  text=[f"{t.astimezone(tz):%H}" for t, _, _ in marks], textposition="bottom center",
@@ -277,10 +286,10 @@ def _tracked_name(target: str, bl: list[dict]) -> str | None:
 
 @_st.cache_data(max_entries=4, show_spinner=False)
 def _background(t, lat, lon, h):
-    """Sun/Moon 24 h paths, Milky Way, stars and ecliptic: they move slowly, computed once a minute, so the live
+    """Sun/Moon paths (last and next 12 h), Milky Way, stars and ecliptic: they move slowly, computed once a minute, so the live
     refresh every 3 s only moves the dish and the bodies near it."""
     from emelab import astro
-    trk = astro.track(t, 24.0, 10.0, lat, lon, h)
+    trk = astro.track(t - timedelta(hours=TRACK_BACK_H), TRACK_BACK_H + TRACK_FWD_H, 10.0, lat, lon, h)
     tracks = {"Luna": [(s.t, s.moon.az, s.moon.el) for s in trk], "Sole": [(s.t, s.sun.az, s.sun.el) for s in trk]}
     mw_rd = skydome.milky_way()
     mw = [(a, e, w) for (a, e), (_, _, w) in zip(skydome.radec_to_azel([(r, d) for r, d, _ in mw_rd], t, lat, lon), mw_rd)]
