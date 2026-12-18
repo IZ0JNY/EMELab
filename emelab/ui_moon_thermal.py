@@ -21,11 +21,9 @@ from emelab.stations import band_label
 st = i18n.wrap(_st)
 ASSUMED_COLOR = "#e8590c"
 ASSUMED_DISH_M = 2.4
-# cold blue → cyan → green → yellow → orange → red: every temperature stays readable on black, the night side too
-# (Ivan, 18/12: «scegli una combinazione di colori che permetta di vedere tutto»)
-SCALE = [[0.0, "#3b4cc0"], [0.15, "#2f7fd8"], [0.32, "#22b8c9"], [0.48, "#4fcf6b"], [0.64, "#d9d63f"],
-         [0.8, "#f59a2e"], [1.0, "#d7301f"]]
-TEXTURE = 0.38                   # how much the maria and craters darken the colours (0 = flat colours)
+SCALE = [[0.0, "#07051a"], [0.11, "#1b0c41"], [0.22, "#4a0c6b"], [0.33, "#781c6d"], [0.44, "#a52c60"],
+         [0.55, "#cf4446"], [0.66, "#ed6925"], [0.77, "#fb9b06"], [0.88, "#f7d13d"], [1.0, "#fcffa4"]]   # inferno
+LIMB = "rgba(200,200,225,0.85)"   # outline of the disc, so the dark side has an edge (Ivan 18/12)
 SURFACE = "ir"
 
 
@@ -87,46 +85,21 @@ def _layer_name(k: str) -> str:
     return i18n.tr("🌡️ Superficie (infrarosso)") if k == SURFACE else "📡 " + band_label(k)
 
 
-def _range(z) -> tuple[float, float]:
-    """Colour range from the map itself (10 K steps, at least 40 K wide): the whole scale is used every time."""
-    v = np.asarray(z)[np.isfinite(z)]
-    lo, hi = (float(x) for x in np.percentile(v, [1.0, 99.8]))    # not the grazing limb, where Tb falls to 0
-    lo, hi = math.floor(lo / 10) * 10, math.ceil(hi / 10) * 10
-    if hi - lo < 40:
-        mid = (hi + lo) / 2
-        lo, hi = mid - 20, mid + 20
-    return lo, hi
-
-
-def _rgb(z, albedo, zmin: float, zmax: float) -> np.ndarray:
-    """Colours of SCALE for z, shaded by the albedo map (maria darker) so the Moon is recognisable everywhere."""
-    pos = np.array([p for p, _ in SCALE])
-    cols = np.array([[int(c[1:3], 16), int(c[3:5], 16), int(c[5:7], 16)] for _, c in SCALE], dtype=float)
-    t = np.clip((np.nan_to_num(z, nan=zmin) - zmin) / (zmax - zmin), 0, 1)
-    rgb = np.stack([np.interp(t, pos, cols[:, k]) for k in range(3)], axis=-1)
-    if albedo is not None:
-        a = np.nan_to_num(albedo, nan=0.0)
-        ok = np.isfinite(albedo)
-        if ok.any():
-            lo, hi = np.percentile(albedo[ok], [2, 98])
-            a = np.clip((a - lo) / max(hi - lo, 1e-6), 0, 1)
-        rgb *= (1 - TEXTURE + TEXTURE * a)[..., None]
-    rgb[~np.isfinite(z)] = 0
-    return rgb.astype(np.uint8)
+def _range(layer: str) -> tuple[float, float]:
+    return (80.0, 400.0) if layer == SURFACE else (150.0, 320.0)
 
 
 def _disc_fig(d: dict, layer: str, beam: dict | None, zoom: int = 0) -> go.Figure:
     n = d["n"]
-    zmin, zmax = _range(d["map"])
-    fig = go.Figure(go.Image(z=_rgb(d["map"], d.get("albedo"), zmin, zmax), hoverinfo="skip"))
-    fig.add_trace(go.Heatmap(z=d["map"], colorscale=SCALE, zmin=zmin, zmax=zmax, opacity=0, showlegend=False,
-                             colorbar=dict(title="K", thickness=12, len=0.85),
-                             hovertemplate="%{z:.0f} K<extra></extra>"))
+    zmin, zmax = _range(layer)
+    fig = go.Figure(go.Heatmap(z=d["map"], colorscale=SCALE, zmin=zmin, zmax=zmax, zsmooth=False,
+                               colorbar=dict(title="K", thickness=12, len=0.85),
+                               hovertemplate="%{z:.0f} K<extra></extra>"))
     c = (n - 1) / 2
-    rl = n / 2 / 1.04                                         # limb of the disc, faint, so the dark side has an edge
+    rl = n / 2 / 1.04                                         # limb of the disc, so the dark side has an edge
     a = np.linspace(0, 2 * math.pi, 181)
     fig.add_trace(go.Scatter(x=c + rl * np.cos(a), y=c + rl * np.sin(a), mode="lines", hoverinfo="skip",
-                             line=dict(color="rgba(170,170,200,0.45)", width=1), showlegend=False))
+                             line=dict(color=LIMB, width=1.5), showlegend=False))
     fig.add_trace(go.Scatter(x=[c], y=[c], mode="markers", marker=dict(symbol="cross-thin", size=18,
                              line=dict(color="#22b8cf", width=2)), name=i18n.tr("Centro della Luna"),
                              hovertemplate=i18n.tr("Centro della Luna") + "<extra></extra>"))
@@ -156,17 +129,10 @@ def _disc_fig(d: dict, layer: str, beam: dict | None, zoom: int = 0) -> go.Figur
 
 
 def _globe_fig(lons, lats, z, sub_sun, sub_obs, layer, zoom: int = 0) -> go.Figure:
-    from emelab import moon_map, viewctl
-    zmin, zmax = _range(z)
-    alb = moon_map._albedo()
-    H, W = alb.shape
-    LO, LA = np.meshgrid(lons, lats)
-    a = alb[np.clip(((90 - LA) / 180 * H).astype(int), 0, H - 1), np.clip(((LO + 180) / 360 * W).astype(int), 0, W - 1)]
-    img = _rgb(z, a, zmin, zmax)[::-1]                            # image rows go from the north pole down
-    fig = go.Figure(go.Image(z=img, x0=float(lons[0]), dx=float(lons[1] - lons[0]), y0=float(lats[-1]),
-                             dy=-float(lats[1] - lats[0]), hoverinfo="skip"))
-    fig.add_trace(go.Heatmap(x=lons, y=lats, z=z, colorscale=SCALE, zmin=zmin, zmax=zmax, opacity=0, showscale=False,
-                             hovertemplate="lat %{y:.0f}° · lon %{x:.0f}° · %{z:.0f} K<extra></extra>"))
+    from emelab import viewctl
+    zmin, zmax = _range(layer)
+    fig = go.Figure(go.Heatmap(x=lons, y=lats, z=z, colorscale=SCALE, zmin=zmin, zmax=zmax, zsmooth="best",
+                               showscale=False, hovertemplate="lat %{y:.0f}° · lon %{x:.0f}° · %{z:.0f} K<extra></extra>"))
     # the face turned towards the Earth (within 90° of the sub-observer point)
     a = np.linspace(0, 2 * math.pi, 361)
     la0, lo0 = math.radians(sub_obs[0]), math.radians(sub_obs[1])
