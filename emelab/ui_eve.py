@@ -349,7 +349,9 @@ def _method_box():
             "La deriva lenta e lineare la toglie il calcolo.\n"
             "4. **Quante**: ogni scansione dà Y con il suo errore; la media pesata di molte scansioni arriva a 5σ.\n"
             "5. **Precedente**: DL0SHF con 7 m a 10GHz (gennaio 2014) ha misurato 0,03 dB, in accordo con le "
-            "previsioni (portia.astrophysik.uni-kiel.de)."))
+            "previsioni (portia.astrophysik.uni-kiel.de). Eco: il 17/10/2026 Dwingeloo (25 m, 1299.5 MHz) ha "
+            "trasmesso e Effelsberg, Stockert, Westerbork e Lovell hanno ricevuto «VENUS ECHO» (Open Research "
+            "Institute, EVE2026): servono antenne da 20–100 m, per una 2,4 m resta il rumore."))
 
 
 # ---------------------------------------------------------------- measurement (drift scans)
