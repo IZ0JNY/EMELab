@@ -500,6 +500,7 @@ def _prepare(lat, lon, h, fwhm_deg, key, tk):
     from emelab import venus_scan
     p = venus_scan.plan(datetime.now(timezone.utc), lat, lon, h, fwhm_deg,
                         pos=lambda dt: (lambda q: (q["az"], q["el"]))(target_now(tk, dt, lat, lon, h)))
+    _arm_mask()                              # the spur mask is decided again before the recording starts
     S["eve_plan"] = {"tc": p.tc.isoformat(), "t0": p.t0.isoformat(), "t1": p.t1.isoformat(), "az": p.az, "el": p.el,
                      "fwhm_s": p.fwhm_s, "band": key, "hp": fwhm_deg, "target": tk}
 
@@ -542,6 +543,7 @@ def _measure_box(D, setups, lat, lon, h, sfu, bw):
     _targets_table(rows, key, lat, lon, h)
     exp = next(e for k, e, _ in rows if k == tk)
     pos = next(p for k, _, p in rows if k == tk)
+    _bw_box(tk, exp["fwhm_deg"])
     c = st.columns([1.05, 1.6, 1.15], gap="medium")
     with c[0]:
         _plan_box(key, exp["fwhm_deg"], lat, lon, h, pos, tk)
@@ -614,6 +616,8 @@ def _plan_box(key, hp, lat, lon, h, pos, tk):
         f = (now - t0).total_seconds() / (t1 - t0).total_seconds()
         st.progress(min(1.0, f), text="⏺ " + i18n.tr("Registrazione") +
                     f" · {(tc - now).total_seconds():+.0f} s " + i18n.tr("al centro"))
+        if rad:
+            _show_quality(rad.quality(t0))
     else:
         _finish_scan(pl, rad)
     st.button("✖ " + i18n.tr("Annulla la scansione"), key="eve_cancel", on_click=_cancel, width="stretch")
@@ -634,14 +638,16 @@ def _finish_scan(pl, rad):
     if not f:
         S["eve_msg"] = i18n.tr("Troppe poche letture per questa scansione.")
         return
+    qd = rad.quality(t0, t1)
     sc_list = _scans()
     step = max(1, len(t) // 400)
     sc_list.append({"band": pl["band"], "target": pl.get("target", "venus"), "tc": pl["tc"], "az": pl["az"], "el": pl["el"], "y_mdb": round(f["y_mdb"], 3),
-                    "err_mdb": round(f["err_mdb"], 3), "n": f["n"], "fwhm_s": pl["fwhm_s"],
+                    "err_mdb": round(f["err_mdb"], 3), "n": f["n"], "fwhm_s": pl["fwhm_s"], "q": qd,
                     "x": [round(float(a), 3) for a in (t / pl["fwhm_s"])[::step]],
                     "db": [round(float(a), 4) for a in db[::step]]})
     _save_scans(sc_list)
     S["eve_msg"] = i18n.tr("Scansione salvata") + f": Y {f['y_mdb']:.1f} ± {f['err_mdb']:.1f} mdB"
+    S["eve_msg_q"] = qd
 
 
 @_frag(4)
@@ -705,6 +711,7 @@ def _results(key, exp, tk):
     from emelab import venus_scan
     if S.get("eve_msg"):
         st.success(S.pop("eve_msg"))
+        _show_quality(S.pop("eve_msg_q", None))
     mine = [s for s in _scans() if s.get("band") == key and s.get("target", "venus") == tk]
     comb = venus_scan.combine(mine)
     m = st.columns(2)
@@ -754,6 +761,7 @@ def _stab_results() -> list[dict]:
 
 def _stab_start(dur_min: int, key: str):
     from emelab import settings
+    _arm_mask()
     settings.save_settings(eve_stab_run={"t0": datetime.now(timezone.utc).isoformat(), "dur_min": int(dur_min),
                                          "band": key})
 
@@ -844,6 +852,8 @@ def _stab_live(key, s, bw, lat, lon, h, sfu):
             with rad._lock:
                 r = list(rad.readings)
             res = stability_analysis(r, t0, min(now, t1), run.get("band", key), s, bw, lat, lon, h, sfu)
+            if res:
+                res["q"] = rad.quality(t0, min(now, t1))
         settings.save_settings(eve_stab_run=None)
         if res:
             settings.save_settings(eve_stab_results=(_stab_results() + [res])[-20:])
@@ -870,6 +880,7 @@ def _stab_live(key, s, bw, lat, lon, h, sfu):
             fig.update_layout(height=220, margin=dict(l=10, r=10, t=10, b=10), yaxis=dict(title="mdB"),
                               dragmode=False, showlegend=False)
             st.plotly_chart(fig, config=viewctl.CONFIG_NO_WHEEL, width="stretch", key="eve_stab_live")
+        _show_quality(rad.quality(t0))
     st.caption(i18n.tr("Tieni EMELab aperta durante il test: le letture restano in memoria (fino a 4 ore)."))
 
 
@@ -879,6 +890,7 @@ def _stab_show(res: dict):
         st.success(S.pop("eve_stab_msg"))
     key = res["band"]
     t0 = datetime.fromisoformat(res["t0"]).astimezone()
+    _show_quality(res.get("q"))
     st.caption(i18n.tr("Ultimo test") + f": {t0.strftime('%d/%m %H:%M')} · {res['dur_s'] / 60:.0f} min · "
                f"{res['n']} " + i18n.tr("letture") + f" · {i18n.tr('banda')} {res['bw_hz'] / 1e6:.2f} MHz")
     c = st.columns([1.25, 1.0], gap="large")
@@ -939,3 +951,100 @@ def _stab_show(res: dict):
                     unsafe_allow_html=True)
         st.caption(i18n.tr("🟢 fino a 20 scansioni · 🟠 fino a 200 · 🔴 oltre. Venere con la distanza di adesso: "
                            "vicino alla congiunzione il Y cresce e le scansioni calano col quadrato."))
+
+
+# ---------------------------------------------------------------- measurement bandwidth (shared with Sun/Moon Noise)
+def bw_options_khz(fs_hz: float, current_hz: float) -> list[float]:
+    """The same round widths as ☀️ Sun/Moon Noise, up to 90 % of the SDR sample rate."""
+    from emelab import sdrconnect as sc
+    return sc.bw_steps_khz(fs_hz * 0.9 / 1e3, current_hz / 1e3)
+
+
+def scan_noise_mdb(bw_hz: float, integ_s: float, scan_s: float) -> tuple[float, float]:
+    """White-noise 1σ of one reading and of a whole scan (all readings of the scan averaged), milli-dB."""
+    from emelab import gain_stability as gs
+    return gs.ideal_mdb(bw_hz, integ_s), gs.ideal_mdb(bw_hz, max(scan_s, integ_s))
+
+
+def _bw_box(tk: str, fwhm_deg: float):
+    from emelab import sdrconnect as sc, ui_noise
+    cfg = ui_noise.load_cfg()
+    p = sc.Params.from_dict(cfg["params"])
+    rad = sc.current()
+    fs = rad.fs if rad else p.sample_rate
+    busy = bool(S.get("eve_plan")) or bool(_stab_run())
+    opts = bw_options_khz(fs, p.bw_hz)
+    cur = sc.round_bw(p.bw_hz) / 1e3
+    c = st.columns([1, 3.2], gap="medium")
+    bw = c[0].selectbox("Larghezza di banda dell'RSP1A (kHz)", opts, index=opts.index(cur) if cur in opts else 0,
+                        format_func=lambda v: f"{v:g}", key="eve_bw", disabled=busy,
+                        help=i18n.tr("La stessa di ☀️ Sun/Moon Noise: cambiarla qui la cambia anche lì. Più larga = "
+                                     "meno rumore. Tienila lontana da portanti e spurie: la zona e i notch si scelgono "
+                                     "trascinando sullo spettro in Sun/Moon Noise."))
+    if not busy and abs(bw * 1e3 - p.bw_hz) > 1:
+        cfg["params"] = sc.Params.from_dict(dict(p.to_dict(), bw_hz=bw * 1e3)).to_dict()
+        ui_noise.save_cfg(cfg)
+        if rad:
+            rad.set_params(sc.Params.from_dict(cfg["params"]))
+        p = sc.Params.from_dict(cfg["params"])
+    from emelab import settings
+    fx0 = bool(settings.load_settings().get("eve_fixmask", True))
+    fx = c[0].toggle("Maschera fissa sulle spurie", value=fx0, key="eve_fixmask", disabled=busy,
+                     help=i18n.tr("Le righe fisse (e 4 bin per lato) sono tolte una volta all'inizio di ogni scansione "
+                                  "e poi la banda non cambia più: una spuria ferma non dà fastidio. Vale anche per "
+                                  "☀️ Sun/Moon Noise."))
+    if fx != fx0:
+        settings.save_settings(eve_fixmask=fx)
+    _, scan_s = _scan_geometry(tk, fwhm_deg, datetime.now(timezone.utc))
+    one, scan = scan_noise_mdb(p.bw_hz, p.integ_s, scan_s)
+    last = getattr(rad, "last", None) if rad else None
+    c[1].markdown("<div style='height:1.75rem'></div>", unsafe_allow_html=True)
+    if last and last.get("bins"):
+        c[1].caption(f"{i18n.tr('Bin usati')} {last['bins']} · {i18n.tr('bin tolti per spurie')} {last.get('spurs', 0)} · "
+                     f"{i18n.tr('riga più forte')} {last.get('spur_max_db', 0):.0f} dB " +
+                     i18n.tr("sopra il rumore della banda"))
+    c[1].caption(f"{i18n.tr('Rumore di una lettura')} ({p.integ_s:g} s) σ ≈ {one:.1f} mdB · "
+                 f"{i18n.tr('di una scansione intera')} ({scan_s / 60:.0f} min) ≈ {scan:.2f} mdB · " +
+                 i18n.tr("solo rumore bianco: la deriva del guadagno la misura il 🧪 test di stabilità.") +
+                 (" " + i18n.tr("Bloccata durante una scansione o un test.") if busy else ""))
+
+
+def quality_warnings(qd: dict | None) -> list[tuple[str, str]]:
+    """(level, text) of what can spoil a weak measurement: «bad» spoils it, «warn» is worth a look."""
+    from emelab import sdrconnect as sc
+    out = []
+    if not qd:
+        return out
+    if qd.get("overloads", 0) > 0 or qd.get("gain_changes", 0) > 0:
+        out.append(("bad", i18n.tr("Sovraccarico o guadagno dell'RSP1A cambiato durante la misura: non è valida.")))
+    if qd.get("new_spur_readings", 0) > 0:
+        f = qd["new_spur_readings"] / max(qd["n"], 1)
+        out.append(("bad" if f > 0.05 else "warn",
+                    i18n.tr("Una spuria è comparsa o ha cambiato ampiezza nella banda in") +
+                    f" {qd['new_spur_readings']}/{qd['n']} " + i18n.tr("letture: è l'unico caso che falsa la misura.")))
+    if qd.get("spur_max_db", 0) >= sc.STRONG_SPUR_DB:
+        out.append(("warn", i18n.tr("Riga forte") + f" {qd['spur_max_db']:.0f} dB " +
+                    i18n.tr("sopra il rumore: controlla che l'RSP1A non comprima (guadagno più basso o banda "
+                            "lontana dalla riga).")))
+    return out
+
+
+def _show_quality(qd: dict | None):
+    for lvl, txt in quality_warnings(qd):
+        (st.error if lvl == "bad" else st.warning)("⚠ " + txt)
+
+
+def _arm_mask():
+    """Before a scan or a test: the fixed spur mask (when ticked) and a fresh start of the mask."""
+    from emelab import sdrconnect as sc, settings, ui_noise
+    rad = sc.current()
+    if settings.load_settings().get("eve_fixmask", True):
+        cfg = ui_noise.load_cfg()
+        p = sc.Params.from_dict(cfg["params"])
+        if not (p.fixed_mask and p.spur_filter):
+            cfg["params"] = sc.Params.from_dict(dict(p.to_dict(), fixed_mask=True, spur_filter=True)).to_dict()
+            ui_noise.save_cfg(cfg)
+            if rad:
+                rad.set_params(sc.Params.from_dict(cfg["params"]))
+    if rad:
+        rad.reset_mask()

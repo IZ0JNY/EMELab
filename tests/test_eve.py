@@ -120,3 +120,49 @@ def test_stability_analysis_per_target():
     tv, ta = res["targets"]["venus"], res["targets"]["taua"]
     assert tv["scans"] >= ta["scans"] and ta["level"] in ("ok", "hard", "no")
     assert 30 < tv["scan_s"] < 900
+
+
+def test_bw_options_and_scan_noise():
+    from emelab import ui_eve
+    o = ui_eve.bw_options_khz(2e6, 100e3)
+    assert 100 in o and max(o) <= 1800
+    one, scan = ui_eve.scan_noise_mdb(1e6, 1.0, 800)
+    assert 4.0 < one < 4.6 and scan < one / 25
+
+
+def test_fixed_spur_mask_keeps_the_band_steady():
+    """A spur that hovers around the threshold makes steps with the moving filter, none with the frozen mask."""
+    import numpy as np
+    from emelab import sdrconnect as sc
+    fs, n = 2e6, 4096
+    rng = np.random.default_rng(2)
+    t = np.arange(int(fs)) / fs
+
+    def readings(fixed):
+        p = sc.Params(fft_n=n, bw_hz=1e6, integ_s=0.25, spur_filter=True, spur_db=3.0, fixed_mask=fixed)
+        it = sc.Integrator(p, fs)
+        out = []
+        for k in range(8):
+            noise = (rng.normal(0, 0.01, t.size) + 1j * rng.normal(0, 0.01, t.size)) / np.sqrt(2)
+            amp = 0.0016 if k % 2 else 0.0004          # spur crossing the 3 dB threshold every other block
+            out += it.push((noise + amp * np.exp(2j * np.pi * 123_000 * t)).astype(np.complex64))
+        return out
+    mov = readings(False)
+    fix = readings(True)
+    assert all(r["new_spurs"] == 0 for r in mov)
+    assert {r["bins"] for r in fix[1:]} == {fix[1]["bins"]}           # frozen: same bins every reading
+    assert sc.frozen_keep(np.array([1, 1, 1, 9, 1, 1, 1, 1, 1, 1.0]), 2.0, guard=2).tolist() == \
+        [True, False, False, False, False, False, True, True, True, True]
+
+
+def test_quality_warnings():
+    from emelab import sdrconnect as sc, ui_eve
+    from datetime import datetime, timedelta, timezone
+    t0 = datetime(2026, 12, 18, tzinfo=timezone.utc)
+    q = [(t0 + timedelta(seconds=i), 1 if i in (5, 6, 7, 8, 9, 10) else 0, 35.0 if i == 3 else 10.0, 0, 0)
+         for i in range(100)]
+    qd = sc.quality_of(q)
+    assert qd["new_spur_readings"] == 6 and qd["spur_max_db"] == 35.0 and qd["overloads"] == 0
+    lv = [l for l, _ in ui_eve.quality_warnings(qd)]
+    assert lv == ["bad", "warn"]
+    assert ui_eve.quality_warnings(sc.quality_of([(t0, 0, 5.0, 0, 0), (t0, 0, 5.0, 1, 0)]))[0][0] == "bad"

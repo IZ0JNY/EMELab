@@ -66,6 +66,8 @@ class Params:
     spur_filter: bool = True
     spur_db: float = 3.0
     notches: list = field(default_factory=list)   # [(offset_hz, width_hz), …] left out
+    fixed_mask: bool = False             # spur filter decided once (first reading) and then frozen: the band never
+                                         # changes bin by bin, so a spur near the threshold cannot make steps (EVE)
     target_db: float = 0.1               # precision wanted on Y: steadiness and uncertainty are judged against it
 
     @classmethod
@@ -146,6 +148,7 @@ class Integrator:
         self.dn = 0
         self.dneed = max(1, int(round(DISPLAY_S * self.fs / p.fft_n)))
         self.frames: list[dict] = []          # display frames completed by the last push()
+        self.frozen: np.ndarray | None = None  # fixed_mask: bins of the band kept for good (spurs ±SPUR_GUARD out)
 
     def push(self, iq: np.ndarray) -> list[dict]:
         """iq: complex samples (full scale 1.0). Returns the readings completed by these samples."""
@@ -190,9 +193,18 @@ class Integrator:
         if v.size == 0:
             return {"db": None, "bins": 0, "spurs": 0}
         spurs = 0
+        new_spurs = 0
+        med_all = float(np.median(v))
+        spur_max_db = 10 * math.log10(max(float(np.max(spec)), 1e-30) / max(med_all, 1e-30))
         if self.p.spur_filter and v.size > 8:
-            med = float(np.median(v))
-            keep = v <= med * 10 ** (self.p.spur_db / 10)
+            thr = med_all * 10 ** (self.p.spur_db / 10)
+            if self.p.fixed_mask:
+                if self.frozen is None or self.frozen.size != v.size:
+                    self.frozen = frozen_keep(v, thr)
+                keep = self.frozen
+                new_spurs = int(np.sum(v[keep] > thr))     # a spur that appeared or grew inside the kept band
+            else:
+                keep = v <= thr
             spurs = int((~keep).sum())
             v = v[keep]
         if self.p.method == "median":
@@ -204,7 +216,19 @@ class Integrator:
             pw = float(np.mean(v))
         bw = v.size * self.fs / self.p.fft_n
         return {"db": 10 * math.log10(pw * v.size) if pw > 0 else None, "bins": int(v.size), "spurs": spurs,
-                "bw_hz": bw}
+                "bw_hz": bw, "new_spurs": new_spurs, "spur_max_db": spur_max_db}
+
+
+SPUR_GUARD = 4                           # bins left out on each side of a spur (Blackman-Harris main lobe ±4 bins)
+
+
+def frozen_keep(v: np.ndarray, thr: float, guard: int = SPUR_GUARD) -> np.ndarray:
+    """Bins of the band to keep for good: every bin above thr is left out with `guard` bins on each side."""
+    bad = v > thr
+    if guard > 0 and bad.any():
+        k = np.ones(2 * guard + 1)
+        bad = np.convolve(bad.astype(float), k, mode="same") > 0
+    return ~bad
 
 
 
@@ -212,6 +236,19 @@ def _median_ratio(k: int) -> float:
     """Median / mean of a noise bin averaged over k FFTs (Gamma(k) distribution): ln 2 for k = 1, → 1 for many."""
     from scipy.stats import gamma
     return float(gamma.median(max(k, 1), scale=1.0 / max(k, 1)))
+
+
+STRONG_SPUR_DB = 30.0                    # a line this far above the band noise: watch for compression/intermodulation
+
+
+def quality_of(q: list[tuple]) -> dict | None:
+    """Readings with a new/grown spur inside the kept band, strongest line (dB over the band noise), overloads and
+    gain changes (LNA state) during the period."""
+    if not q:
+        return None
+    return {"n": len(q), "new_spur_readings": int(sum(1 for x in q if x[1] > 0)),
+            "spur_max_db": float(max(x[2] for x in q)), "overloads": int(q[-1][3] - q[0][3]),
+            "gain_changes": int(q[-1][4] - q[0][4])}
 
 
 def iq_from_bytes(b: bytes) -> np.ndarray:
@@ -437,6 +474,9 @@ class Radiometer:
         self.host, self.port, self.demo = host, int(port), demo
         self.params = params or Params()
         self.readings: deque = deque(maxlen=int(keep_s / max(self.params.integ_s, 0.1)) + 10)
+        # quality of each reading: (utc, new spurs in the kept band, strongest line over the band noise dB,
+        # overloads so far, gain changes so far)
+        self.qual: deque = deque(maxlen=self.readings.maxlen)
         self.props: dict = {}
         self.error = ""
         self.connected = False
@@ -503,6 +543,17 @@ class Radiometer:
             r = [x for x in self.readings if x[0] >= t0 and (t1 is None or x[0] <= t1)]
         return stats(r)
 
+    def reset_mask(self):
+        """Start again: the next reading decides the frozen spur mask (fixed_mask), e.g. before a drift scan."""
+        with self._lock:
+            self._integ = None
+
+    def quality(self, t0: datetime, t1: datetime | None = None) -> dict | None:
+        """What could spoil a weak measurement between t0 and t1: see quality_of()."""
+        with self._lock:
+            q = [x for x in self.qual if x[0] >= t0 and (t1 is None or x[0] <= t1)]
+        return quality_of(q)
+
     def avg_spectrum(self) -> np.ndarray | None:
         return None if self._spec is None else self._spec.copy()
 
@@ -538,6 +589,8 @@ class Radiometer:
             for r in self._integ.push(iq):
                 if r["db"] is not None:
                     self.readings.append((now, r["db"]))
+                    self.qual.append((now, r.get("new_spurs", 0), r.get("spur_max_db", 0.0), self.overloads,
+                                      self.gain_changes))
                     self.last = r
             frames, self._integ.frames = self._integ.frames, []
         if frames:
