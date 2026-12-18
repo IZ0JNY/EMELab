@@ -28,6 +28,7 @@ S = _st.session_state
 OK, WARN, BAD, OFF = "#2f9e44", "#f08c00", "#e03131", "#868e96"
 ASSUMED_COLOR = "#e8590c"
 SOURCES = {"sun": "☀️ Sole", "moon": "🌙 Luna", "ground": "⛰️ Terra"}
+MODES = {"sun": "☀️ Sun Noise", "moon": "🌙 Moon Noise", "ground": "⛰️ GND Noise"}
 METHOD_TXT = {"continuum": "Continuum (integrale della potenza)", "median": "Mediana dei bin (robusta)",
               "min": "25 % dei bin più bassi (molto robusta)"}
 WINDOW_TXT = {"blackmanharris": "Blackman-Harris", "hann": "Hann", "hamming": "Hamming", "flattop": "Flat-top",
@@ -87,14 +88,23 @@ def tab(D):
     # first what is measured (state, spectrum/waterfall, readings), then the setup at the bottom (Ivan, 1/12)
     rad = sc.radiometer(cfg["host"], int(cfg["port"]), sc.Params.from_dict(cfg["params"]), cfg["source"] == "demo")
     _limit_to_if(D, rad)
+    # what is measured now (Ivan, 18/12): Sun noise, Moon noise or ground noise; the tab shows what belongs to it
+    S.setdefault("nz_kind", "sun")
+    kind = st.radio("Cosa misuri", list(MODES), format_func=lambda k: i18n.tr(MODES[k]), key="nz_kind",
+                    horizontal=True, label_visibility="collapsed")
     _live(D, cfg)
     if cfg["source"] == "sdrconnect":
         _others(cfg)
     _fast_chart(D, rad)
     _live_measure(D, cfg)
     from emelab import ui_recenter
-    ui_recenter.box(D)
-    qe_box(D)
+    if kind in ("sun", "moon"):
+        ui_recenter.box(D, kind)
+    if kind == "moon":
+        _thermal_box(D)
+    if kind in ("sun", "ground"):
+        qe_box(D)
+    _log_box(D, kind)
     st.divider()
     st.caption("RSP1A in SDRconnect sull'uscita IF del transverter (con splitter e protezione TX). AGC spento e "
                "guadagno fisso si impostano in SDRconnect: EMELab legge solo i campioni IQ e non muove mai la parabola.")
@@ -565,14 +575,43 @@ def _to_new_cb(D, kind, res):
         S["nz_sent"] = rec["t"]
 
 
+def _thermal_box(D):
+    """🌡️ heat map of the Moon (moon_thermal) under 🌙 Moon Noise."""
+    from emelab import ui_moon, ui_moon_thermal
+    stn = D.station()
+    if not stn.get("lat"):
+        return
+    with st.container(border=True):
+        ui_moon_thermal.box(D, float(stn["lat"]), float(stn["lon"]), float(stn.get("height_m") or 0.0),
+                            ui_moon._setups_by_band(D), active.band(D))
+
+
+def _log_box(D, kind: str):
+    """The last measurements of this kind saved with «📝 Compila ➕ Nuova misura» (EMELab's measurement log)."""
+    from emelab import stations
+    rows = D.measurements(kind=kind)[-8:][::-1]
+    with st.expander("📒 " + i18n.tr("Registro") + f" · {i18n.tr(MODES[kind])} ({len(D.measurements(kind=kind))})",
+                     expanded=bool(rows)):
+        if not rows:
+            st.caption(i18n.tr("Nessuna misura salvata ancora: dopo una lettura premi «📝 Compila ➕ Nuova misura» e "
+                               "salvala, finisce qui e nel 📒 Diario misure."))
+            return
+        import pandas as pd
+        df = pd.DataFrame([{"UTC": (r.get("utc") or "")[:16].replace("T", " "),
+                            i18n.tr("Banda"): stations.band_label(r.get("band_ghz")) if r.get("band_ghz") else "—",
+                            "Y (dB)": r.get("y_db"), "EL": r.get("el_read"), i18n.tr("Note"): r.get("notes") or ""}
+                           for r in rows])
+        st.dataframe(df, hide_index=True, width="stretch")
+
+
 def _measure(D, cfg, rad, w):
     st.markdown("#### " + i18n.tr("Y: cielo freddo e sorgente"))
     st.caption("Sequenza consigliata: sorgente → cielo freddo → sorgente, alla stessa elevazione e ad almeno 5 fasci in AZ "
                "(sposti tu la parabola con DriverDish). Quando la parabola è ferma premi: la scheda integra i secondi "
                "successivi (finestra di lettura in «Collegamento»).")
     c = st.columns([1.2, 1, 1, 1.2])
-    kind = c[0].radio("Sorgente", list(SOURCES), format_func=lambda k: i18n.tr(SOURCES[k]), key="nz_kind",
-                      horizontal=True)
+    kind = S.get("nz_kind", "sun")
+    c[0].markdown(f"**{i18n.tr('Sorgente')}**<br>{i18n.tr(SOURCES[kind])}", unsafe_allow_html=True)
     busy = bool(S.get("nz_run"))
     c[1].button("❄️ Cielo freddo", key="nz_cold_btn", on_click=_capture, args=("nz_cold",), width="stretch", disabled=busy)
     c[2].button(i18n.tr(SOURCES[kind]), key="nz_hot_btn", on_click=_capture, args=("nz_hot",), width="stretch",
