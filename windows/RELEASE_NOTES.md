@@ -4,15 +4,6 @@
 
 ### 🇮🇹 Novità
 - **♀️ EVE, 🧪 test di stabilità del guadagno:** parabola ferma sul cielo freddo (inseguimento OFF) per 30, 60 o 120 minuti mentre l'RSP1A registra. EMELab taglia la registrazione in pezzi lunghi come una scansione in deriva e li analizza come scansioni vere: dove non c'è niente, quello che resta è l'errore di una scansione con la deriva del guadagno compresa. Mostra la deviazione di Allan confrontata col solo rumore, la deriva in mdB/min e quante scansioni (e ore) servono per 5σ su Venere, Tau A, Cas A e Cyg A. La parabola non si muove mai da sola.
-
-### 🇬🇧 What's new
-- **♀️ EVE, 🧪 gain-stability test:** dish parked on cold sky (tracking OFF) for 30, 60 or 120 minutes while the RSP1A records. EMELab cuts the record into pieces as long as one drift scan and analyses them as real scans: where there is nothing, what is left is the error of one scan with the gain drift included. It shows the Allan deviation against noise alone, the drift in mdB/min and how many scans (and hours) are needed for 5σ on Venus, Tau A, Cas A and Cyg A. The dish never moves by itself.
-
-## EMELab 0.2.3 BETA TEST per Windows / for Windows
-
-**Installazione / Installation:** `EMELab-Setup-0.2.3.exe` (senza diritti di amministratore / no admin rights) oppure / or `EMELab-0.2.3-portable.zip` → `EMELab.bat`. Controllo del file scaricato / check the download: `SHA256SUMS.txt`.
-
-### 🇮🇹 Novità
 - **♀️ Nuova scheda EVE · Venus Noise:** Venere adesso o nella data che scegli, con la mappa radar Magellan che ruota col pianeta, distanza, diametro, distanza dal Sole e rumore atteso per banda con la tua parabola. Calendario dei prossimi anni con le finestre migliori (la prossima: maggio e giugno 2028).
 - **♀️ EVE, Venere in scala nei fasci:** Venere disegnata in scala dentro i cerchi HPBW di ogni banda, con la Luna per confronto, zoom a pulsanti fino a ×16.
 - **♀️ EVE, misura con scansioni in deriva (RSP1A):** EMELab ti dice dove parcheggiare la parabola (tracking spento), registra il passaggio, stima il segnale e somma le scansioni. Prova generale sulla Luna, Tau A, Cas A e Cyg A con la stessa procedura. La parabola si muove solo quando premi tu.
@@ -21,6 +12,7 @@
 - **Pulsanti su tutti i grafici:** ◀ 🔍− 🔍+ ↺ ▶ sopra ogni grafico, la rotella del mouse non fa più zoom da nessuna parte. Volta celeste e Orizzonte: traccia di Sole e Luna continua (ultime 12 h più chiare).
 
 ### 🇬🇧 What's new
+- **♀️ EVE, 🧪 gain-stability test:** dish parked on cold sky (tracking OFF) for 30, 60 or 120 minutes while the RSP1A records. EMELab cuts the record into pieces as long as one drift scan and analyses them as real scans: where there is nothing, what is left is the error of one scan with the gain drift included. It shows the Allan deviation against noise alone, the drift in mdB/min and how many scans (and hours) are needed for 5σ on Venus, Tau A, Cas A and Cyg A. The dish never moves by itself.
 - **♀️ New EVE · Venus Noise tab:** Venus now or on the date you pick, with the Magellan radar map turning with the planet, distance, diameter, distance from the Sun and expected noise per band with your dish. Calendar of the coming years with the best windows (next one: May and June 2028).
 - **♀️ EVE, Venus to scale in the beams:** Venus drawn to scale inside the HPBW circles of each band, with the Moon for comparison, button zoom up to ×16.
 - **♀️ EVE, measurement with drift scans (RSP1A):** EMELab tells you where to park the dish (tracking off), records the pass, estimates the signal and adds up the scans. Rehearsal on the Moon, Tau A, Cas A and Cyg A with the same procedure. The dish only moves when you press.
