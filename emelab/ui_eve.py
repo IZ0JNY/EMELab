@@ -14,6 +14,7 @@ import html
 import math
 from datetime import datetime, timedelta, timezone
 
+import numpy as np
 import plotly.graph_objects as go
 import streamlit as _st
 
@@ -177,6 +178,7 @@ def tab(D):
         sfu = SUN_SFU_ASSUMED
         _band_table(setups, v, sfu, bw)
         _calendar_box(D, setups, lat, lon, h, sfu, bw, t)
+    _measure_box(D, setups, lat, lon, h, sfu, bw)
     _windows_box(D, setups, lat, lon, h, sfu, bw)
     _method_box()
 
@@ -339,11 +341,237 @@ def _method_box():
         st.markdown(i18n.tr(
             "1. **Banda**: il segnale più forte rispetto al rumore di sistema è a 24GHz; a 10GHz il sistema è più "
             "stabile e Venere è più calda (625 K).\n"
-            "2. **ON/OFF**: 30 s su Venere, 30 s fuori (1,5 fasci di lato, mai verso il Sole), poi di nuovo, per "
-            "decine di cicli: la differenza media è il rumore di Venere. La deriva lenta del guadagno si annulla.\n"
+            "2. **Scansione in deriva**: premi «Prepara una scansione», porta la parabola all'AZ/EL indicato con "
+            "l'inseguimento spento e lasciala ferma: Venere passa nel fascio da sola. Non serve che DriverDish "
+            "insegua Venere.\n"
             "3. **Stabilità**: Y atteso è di pochi millesimi di dB; il guadagno di LNA e transverter deve restare "
-            "stabile entro 0,001 dB per ciclo (LNA in temperatura, niente sole diretto sull'illuminatore).\n"
-            "4. **Puntamento**: Venere non si vede di giorno; serve il tracking di DriverDish su Venere, "
-            "controllato prima sul Sole.\n"
+            "stabile entro 0,001 dB durante la scansione (LNA in temperatura, niente sole diretto sull'illuminatore). "
+            "La deriva lenta e lineare la toglie il calcolo.\n"
+            "4. **Quante**: ogni scansione dà Y con il suo errore; la media pesata di molte scansioni arriva a 5σ.\n"
             "5. **Precedente**: DL0SHF con 7 m a 10GHz (gennaio 2014) ha misurato 0,03 dB, in accordo con le "
             "previsioni (portia.astrophysik.uni-kiel.de)."))
+
+
+# ---------------------------------------------------------------- measurement (drift scans)
+def _frag(run_every):
+    f = getattr(_st, "fragment", None)
+    return f(run_every=run_every) if f else (lambda fn: fn)
+
+
+def _radiometer():
+    """The same RSP1A radiometer as ☀️ Sun/Moon Noise (one reader for the whole app)."""
+    try:
+        from emelab import sdrconnect as sc, ui_noise
+        cfg = ui_noise.load_cfg()
+        return sc.radiometer(cfg["host"], int(cfg["port"]), sc.Params.from_dict(cfg["params"]), cfg["source"] == "demo")
+    except Exception:
+        return None
+
+
+def _scans() -> list[dict]:
+    from emelab import settings
+    return list(settings.load_settings().get("eve_scans") or [])
+
+
+def _save_scans(sc_list: list[dict]):
+    from emelab import settings
+    settings.save_settings(eve_scans=sc_list[-200:])
+
+
+def _prepare(lat, lon, h, hp, key):
+    from emelab import venus_scan
+    p = venus_scan.plan(datetime.now(timezone.utc), lat, lon, h, hp)
+    S["eve_plan"] = {"tc": p.tc.isoformat(), "t0": p.t0.isoformat(), "t1": p.t1.isoformat(), "az": p.az, "el": p.el,
+                     "fwhm_s": p.fwhm_s, "band": key, "hp": hp}
+
+
+def _cancel():
+    S.pop("eve_plan", None)
+
+
+def _forget(i):
+    s = _scans()
+    if 0 <= i < len(s):
+        s.pop(i)
+        _save_scans(s)
+
+
+def _band_hp(setups, key):
+    s = dict(DEFAULT_SETUP, **(setups.get(key) or {}))
+    s.setdefault("band_ghz", active.BAND_GHZ[key])
+    return analysis.hpbw_of(s)
+
+
+def _measure_box(D, setups, lat, lon, h, sfu, bw):
+    key = active.band(D) if active.band(D) in (setups or {}) else (next(iter(setups)) if setups else "10G")
+    st.markdown(f"#### 📡 {i18n.tr('Misura del rumore di Venere')} · {band_label(key)}")
+    st.caption("Scansione in deriva: parcheggi la parabola (inseguimento OFF) dove Venere passerà, la Terra gira e "
+               "Venere attraversa il fascio. EMELab legge l'RSP1A come in Sun/Moon Noise, toglie la deriva lenta e "
+               "misura la gobba. Ogni scansione dà un Y con il suo errore; sommandone tante l'errore scende. "
+               "EMELab non muove mai la parabola.")
+    v = venus.now(datetime.now(timezone.utc), lat, lon, h)
+    ss = dict(setups.get(key) or {})
+    vv = v
+    if v.el < 0:
+        import copy
+        vv = copy.copy(v)
+        vv.el = 90 - abs(lat - v.dec)
+    exp = band_row(key, ss, vv, sfu, bw)
+    c = st.columns([1.05, 1.6, 1.15], gap="medium")
+    with c[0]:
+        _plan_box(key, _band_hp(setups, key), lat, lon, h, v, exp)
+    with c[1]:
+        _scan_chart(key)
+    with c[2]:
+        _results(key, exp)
+
+
+@_frag(2)
+def _plan_box(key, hp, lat, lon, h, v, exp):
+    rad = _radiometer()
+    w = rad.window(2) if rad else None
+    if rad and w:
+        st.markdown(f"🟢 RSP1A · {w['db']:.3f} dBFS")
+    else:
+        st.markdown("🔴 " + i18n.tr("RSP1A non collegato: apri SDRconnect come per ☀️ Sun/Moon Noise."))
+    pl = S.get("eve_plan")
+    now = datetime.now(timezone.utc)
+    if not pl:
+        if v.el < 5:
+            st.info(i18n.tr("Venere è sotto l'orizzonte o troppo bassa adesso."))
+        elif v.elong_deg < ELONG_MIN:
+            st.warning(i18n.tr("Venere è troppo vicina al Sole adesso."))
+        st.button("🎯 " + i18n.tr("Prepara una scansione"), key="eve_prep", type="primary", width="stretch",
+                  on_click=_prepare, args=(lat, lon, h, hp, key), disabled=v.el < 5)
+        st.caption(i18n.tr("Ti dico dove parcheggiare la parabola e a che ora Venere passa al centro del fascio") +
+                   f" (HPBW {hp:.2f}°).")
+        return
+    tc, t0, t1 = (datetime.fromisoformat(pl[k]) for k in ("tc", "t0", "t1"))
+    st.markdown(f"<div style='font-size:1.35rem;font-weight:600'>AZ {pl['az']:.2f}° · EL {pl['el']:.2f}°</div>",
+                unsafe_allow_html=True)
+    st.caption(i18n.tr("Inseguimento OFF, parabola ferma qui. Venere al centro del fascio alle") +
+               f" {tc.astimezone().strftime('%H:%M:%S')} · " + i18n.tr("registrazione") +
+               f" {t0.astimezone().strftime('%H:%M:%S')}–{t1.astimezone().strftime('%H:%M:%S')}")
+    if now < t0:
+        st.progress(0.0, text=i18n.tr("Parcheggia la parabola: si parte tra") + f" {(t0 - now).total_seconds():.0f} s")
+    elif now < t1:
+        f = (now - t0).total_seconds() / (t1 - t0).total_seconds()
+        st.progress(min(1.0, f), text="⏺ " + i18n.tr("Registrazione") +
+                    f" · {(tc - now).total_seconds():+.0f} s " + i18n.tr("al centro"))
+    else:
+        _finish_scan(pl, rad)
+    st.button("✖ " + i18n.tr("Annulla la scansione"), key="eve_cancel", on_click=_cancel, width="stretch")
+
+
+def _finish_scan(pl, rad):
+    from emelab import venus_scan
+    tc, t0, t1 = (datetime.fromisoformat(pl[k]) for k in ("tc", "t0", "t1"))
+    S.pop("eve_plan", None)
+    if rad is None:
+        S["eve_msg"] = i18n.tr("Nessuna lettura dell'RSP1A durante la scansione.")
+        return
+    with rad._lock:
+        r = [x for x in rad.readings if t0 <= x[0] <= t1]
+    t = np.array([(x[0] - tc).total_seconds() for x in r])
+    db = np.array([x[1] for x in r])
+    f = venus_scan.fit(t, db, 0.0, pl["fwhm_s"])
+    if not f:
+        S["eve_msg"] = i18n.tr("Troppe poche letture per questa scansione.")
+        return
+    sc_list = _scans()
+    step = max(1, len(t) // 400)
+    sc_list.append({"band": pl["band"], "tc": pl["tc"], "az": pl["az"], "el": pl["el"], "y_mdb": round(f["y_mdb"], 3),
+                    "err_mdb": round(f["err_mdb"], 3), "n": f["n"], "fwhm_s": pl["fwhm_s"],
+                    "x": [round(float(a), 3) for a in (t / pl["fwhm_s"])[::step]],
+                    "db": [round(float(a), 4) for a in db[::step]]})
+    _save_scans(sc_list)
+    S["eve_msg"] = i18n.tr("Scansione salvata") + f": Y {f['y_mdb']:.1f} ± {f['err_mdb']:.1f} mdB"
+
+
+@_frag(4)
+def _scan_chart(key):
+    from emelab import venus_scan
+    fig = go.Figure()
+    pl = S.get("eve_plan")
+    rad = _radiometer()
+    title = ""
+    if pl and rad:
+        tc, t0 = datetime.fromisoformat(pl["tc"]), datetime.fromisoformat(pl["t0"])
+        with rad._lock:
+            r = [x for x in rad.readings if x[0] >= t0]
+        if r:
+            x = [(a[0] - tc).total_seconds() / pl["fwhm_s"] for a in r]
+            y = np.array([a[1] for a in r])
+            fig.add_trace(go.Scatter(x=x, y=1000 * (y - np.median(y)), mode="lines", name=i18n.tr("adesso"),
+                                     line=dict(color=BAND_COLORS.get(key), width=1)))
+        title = i18n.tr("Scansione in corso")
+    else:
+        mine = [s for s in _scans() if s.get("band") == key and s.get("x")]
+        if mine:
+            # every scan of the band, each without its own baseline, averaged in bins of 0.1 beam
+            bins = np.arange(-2.0, 2.05, 0.1)
+            acc = np.zeros(len(bins) - 1)
+            cnt = np.zeros(len(bins) - 1)
+            for s in mine:
+                x = np.array(s["x"])
+                d = np.array(s["db"])
+                f = venus_scan.fit(x * s["fwhm_s"], d, 0.0, s["fwhm_s"])
+                if not f:
+                    continue
+                gx = np.exp(-4 * math.log(2) * f["x"] ** 2)
+                base = f["curve"] - 10 * np.log10(1 + (10 ** (f["y_mdb"] / 10000) - 1) * gx)
+                rel = 1000 * (d - base)
+                k = np.digitize(x, bins) - 1
+                m = (k >= 0) & (k < len(acc))
+                np.add.at(acc, k[m], rel[m])
+                np.add.at(cnt, k[m], 1)
+            xc = (bins[:-1] + bins[1:]) / 2
+            yy = np.where(cnt > 0, acc / np.maximum(cnt, 1), np.nan)
+            fig.add_trace(go.Bar(x=xc, y=yy, name=i18n.tr("media delle scansioni"),
+                                 marker_color=BAND_COLORS.get(key), opacity=0.55))
+            comb = venus_scan.combine([s for s in mine])
+            if comb:
+                xs = np.linspace(-2, 2, 200)
+                fig.add_trace(go.Scatter(x=xs, y=comb["y_mdb"] * np.exp(-4 * math.log(2) * xs ** 2),
+                                         name=i18n.tr("Venere misurata"), line=dict(color="#212529", width=2)))
+            title = i18n.tr("Media di") + f" {len(mine)} " + i18n.tr("scansioni")
+    fig.add_vline(x=0, line=dict(color="#868e96", width=1, dash="dash"))
+    fig.update_layout(height=290, margin=dict(l=10, r=10, t=30, b=10), title=dict(text=title, font=dict(size=13)),
+                      xaxis=dict(title=i18n.tr("fasci dal centro"), range=[-2.1, 2.1]),
+                      yaxis=dict(title="mdB"), legend=dict(orientation="h", y=-0.3), dragmode=False)
+    if not fig.data:
+        fig.add_annotation(text=i18n.tr("Nessuna scansione ancora"), x=0, y=0.5, yref="paper", showarrow=False,
+                           font=dict(size=14, color="#868e96"))
+    st.plotly_chart(fig, config=viewctl.CONFIG_NO_WHEEL, width="stretch", key="eve_scan_chart")
+
+
+def _results(key, exp):
+    from emelab import venus_scan
+    if S.get("eve_msg"):
+        st.success(S.pop("eve_msg"))
+    mine = [s for s in _scans() if s.get("band") == key]
+    comb = venus_scan.combine(mine)
+    m = st.columns(2)
+    m[0].metric("Y atteso", f"{exp['y_mdb']:.1f} mdB", help=i18n.tr("Per la configurazione in uso, Venere adesso"))
+    if comb:
+        col = OK if comb["snr"] >= 5 else (WARN if comb["snr"] >= 3 else BAD)
+        m[1].metric("Y misurato", f"{comb['y_mdb']:.1f} ± {comb['err_mdb']:.1f} mdB",
+                    help=f"{comb['n']} " + i18n.tr("scansioni"))
+        st.markdown(f"<span style='color:{col};font-weight:600'>SNR {comb['snr']:.1f}σ</span> · " +
+                    html.escape(i18n.tr("scansioni")) + f": {comb['n']}", unsafe_allow_html=True)
+        if comb["snr"] < 5 and mine:
+            e1 = float(np.median([s["err_mdb"] for s in mine]))
+            n = venus_scan.scans_needed(exp["y_mdb"], e1)
+            st.caption(i18n.tr("Con scansioni come queste per 5σ ne servono circa") + f" {n}.")
+    else:
+        m[1].metric("Y misurato", "—")
+    if mine:
+        rows = "".join(
+            f"<tr><td style='padding:1px 8px'>{datetime.fromisoformat(x['tc']).astimezone().strftime('%d/%m %H:%M')}</td>"
+            f"<td style='padding:1px 8px;text-align:right'>{x['y_mdb']:.1f} ± {x['err_mdb']:.1f}</td>"
+            f"<td style='padding:1px 8px;text-align:right'>{x['el']:.0f}°</td></tr>" for x in reversed(mine[-8:]))
+        st.markdown("<table style='font-size:0.85rem;border-collapse:collapse'><tr><th style='padding:1px 8px'>" +
+                    html.escape(i18n.tr("Ora")) + "</th><th style='padding:1px 8px'>Y (mdB)</th><th style='padding:1px 8px'>EL"
+                    "</th></tr>" + rows + "</table>", unsafe_allow_html=True)
+        st.button("🗑 " + i18n.tr("Togli l'ultima scansione"), key="eve_del_last", on_click=_forget,
+                  args=(len(_scans()) - 1 - [x.get("band") for x in reversed(_scans())].index(key),))
