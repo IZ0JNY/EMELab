@@ -88,7 +88,8 @@ def _why_not(get_status, rad) -> str | None:
     return None
 
 
-def box(D):
+def box(D, kind: str | None = None):
+    """kind: "sun" or "moon" chosen by the ☀️/🌙/⛰️ selector of the tab (None: a radio here)."""
     hp = _hpbw(D)
     f_ghz = active.band_ghz(D)
     with st.container(border=True):
@@ -97,7 +98,10 @@ def box(D):
             st.info("Manca il diametro della parabola nella configurazione in uso: serve per il fascio.")
             return
         c = st.columns([1.3, 1.1, 1.0, 2.6])
-        kind = c[0].radio("Sorgente", list(SRC), format_func=lambda k: i18n.tr(SRC[k]), horizontal=True, key="rc_kind")
+        if kind not in SRC:
+            kind = c[0].radio("Sorgente", list(SRC), format_func=lambda k: i18n.tr(SRC[k]), horizontal=True, key="rc_kind")
+        else:
+            c[0].markdown(f"**{i18n.tr('Sorgente')}**<br>{i18n.tr(SRC[kind])}", unsafe_allow_html=True)
         y = c[1].number_input("Rumore della sorgente (dB)", 0.2, 30.0, _y_default(kind, f_ghz), 0.1, key=f"rc_y_{kind}",
                               help="Y misurato con la parabola sulla sorgente: serve a leggere la croce. Si aggiorna "
                                    "da solo dopo una misura qui sopra.")
@@ -177,7 +181,7 @@ def _live(D, hp, kind, y):
             _cross_table(job)
     if job.state == "fatta" and job.result:
         with right:
-            _proposal(job, ver, get_status, watch)
+            _proposal(job, ver, get_status, watch, D if kind == "moon" else None)
 
 
 def _state_line(job) -> str:
@@ -255,9 +259,35 @@ def _cross_table(job):
     st.plotly_chart(fig, width="stretch", key="rc_cross_fig", theme=None)
 
 
-def _proposal(job, ver, get_status, watch):
+def _thermal(D, job) -> tuple[float, float] | None:
+    """🌡️ AZ/EL axis correction to add after centring on the Moon noise (moon_thermal), for the band in use now."""
+    from datetime import datetime, timezone
+    from emelab import ui_moon_thermal as umt
+    stn = D.station()
+    if not stn.get("lat"):
+        return None
+    t = datetime.now(timezone.utc).replace(second=0, microsecond=0)
+    o = umt.offset(t.isoformat(), round(float(stn["lat"]), 4), round(float(stn["lon"]), 4),
+                   round(float(stn.get("height_m") or 0.0), 0), float(active.band_ghz(D)), round(job.hpbw_deg, 4))
+    return round(o["az_axis"], 3), round(o["el_axis"], 3)
+
+
+def _proposal(job, ver, get_status, watch, D=None):
     r = job.result
     J = _jobs()
+    extra = None
+    if D is not None and not (isinstance(job, rc.Raster) and not isinstance(job, rc.Mesh)):
+        try:
+            extra = _thermal(D, job)
+        except Exception:                                    # noqa: BLE001
+            extra = None
+    use = False
+    if extra:
+        use = st.checkbox(f"🌡️ {i18n.tr('Correggi per la mappa termica')}: AZ {extra[0]:+.3f}°, EL {extra[1]:+.3f}°",
+                          value=True, key="rc_thermal",
+                          help=i18n.tr("Il massimo del rumore lunare non è il centro della Luna quando un lato è più "
+                                       "caldo: dopo la correzione e la verifica sul rumore, EMELab sposta ancora di "
+                                       "questo valore per puntare il centro del disco (mappa termica qui sotto)."))
     raster = isinstance(job, rc.Raster)
     c = [st.container(), st.container(), st.container()]
     txt = f"{i18n.tr('Correzione proposta')}: **AZ {r['az']:+.3f}°**, **EL {r['el']:+.3f}°**"
@@ -274,7 +304,7 @@ def _proposal(job, ver, get_status, watch):
     busy = ver is not None and ver.state == "in corso"
     if c[1].button("✅ " + i18n.tr("Applica la correzione"), key="rc_apply", type="primary",
                    disabled=busy or (ver is not None and ver.state == "fatta"), help=i18n.tr("Manda la correzione a DriverDish, poi misura di nuovo il rumore")):
-        J["verify"] = rc.Verify(job)
+        J["verify"] = rc.Verify(job, extra if use else None)
         J["verify"].start()
     ver = J["verify"]
     if ver is None:
@@ -285,6 +315,9 @@ def _proposal(job, ver, get_status, watch):
         c[2].error(ver.error)
     elif ver.verdict:
         (c[2].success if ver.verdict["ok"] else c[2].warning)(ver.verdict["msg"])
+        if ver.extra_done:
+            c[2].info("🌡️ " + i18n.tr("Poi spostata della correzione termica") +
+                      f": AZ {ver.extra[0]:+.3f}°, EL {ver.extra[1]:+.3f}° " + i18n.tr("(centro del disco)"))
         if ver.verdict["ok"] and raster:
             J["centred"] = True
         fine = not raster or isinstance(job, rc.Mesh)

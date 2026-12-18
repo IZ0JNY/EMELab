@@ -493,8 +493,11 @@ def verdict(after: dict, res: dict, points: dict, hpbw_deg: float, y_db: float) 
 class Verify:
     """«Applica la correzione»: send it (Ivan's press is the approval), wait, measure the new centre, judge."""
 
-    def __init__(self, cross: "Cross"):
+    def __init__(self, cross: "Cross", extra: tuple[float, float] | None = None):
+        """extra: a further (AZ, EL) axis-degree change sent after a good check, the 🌡️ thermal correction of the
+        Moon (moon_thermal: the noise peak is not the centre of the disc when one limb is warmer)."""
         self.cross, self.state, self.error, self.after, self.verdict = cross, "pronta", None, None, None
+        self.extra, self.extra_done = extra, False
 
     def start(self):
         self.state = "in corso"
@@ -532,6 +535,10 @@ class Verify:
                                                       else "rifai il raster"))}
             else:
                 self.verdict = verdict(self.after, res, c.points, c.hpbw_deg, c.y_db)
+            if self.extra and self.verdict and self.verdict["ok"] and (abs(self.extra[0]) >= 0.001 or abs(self.extra[1]) >= 0.001):
+                c._move(self.extra[0], self.extra[1])
+                self.extra_done = True
+                self.after = dict(c._integrate(), peak_db=self.after["db"])   # the new reference of the watch
             self.state = "fatta"
         except Exception as e:                       # noqa: BLE001
             self.error, self.state = str(e), "errore"
