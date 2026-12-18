@@ -1,3 +1,23 @@
+## EMELab 0.2.3 BETA TEST per Windows / for Windows
+
+**Installazione / Installation:** `EMELab-Setup-0.2.3.exe` (senza diritti di amministratore / no admin rights) oppure / or `EMELab-0.2.3-portable.zip` → `EMELab.bat`. Controllo del file scaricato / check the download: `SHA256SUMS.txt`.
+
+### 🇮🇹 Novità
+- **♀️ Nuova scheda EVE · Venus Noise:** Venere adesso o nella data che scegli, con la mappa radar Magellan che ruota col pianeta, distanza, diametro, distanza dal Sole e rumore atteso per banda con la tua parabola. Calendario dei prossimi anni con le finestre migliori (la prossima: maggio e giugno 2028).
+- **♀️ EVE, Venere in scala nei fasci:** Venere disegnata in scala dentro i cerchi HPBW di ogni banda, con la Luna per confronto, zoom a pulsanti fino a ×16.
+- **♀️ EVE, misura con scansioni in deriva (RSP1A):** EMELab ti dice dove parcheggiare la parabola (tracking spento), registra il passaggio, stima il segnale e somma le scansioni. Prova generale sulla Luna, Tau A, Cas A e Cyg A con la stessa procedura. La parabola si muove solo quando premi tu.
+- **❄️ Sun/Moon Noise, Cold Sky:** quarta scelta con il punto di cielo freddo suggerito alla stessa elevazione della Luna, lontano da Sole, Luna e piano galattico, e avvisi se il punto scelto è caldo.
+- **☀️ Sole visto da SDO** (AIA 193 Å per primo, poi 131, 304, 171, magnetogramma, visibile) con i punti più caldi segnati con ▼; **⛰️ GND** con il profilo del terreno.
+- **Pulsanti su tutti i grafici:** ◀ 🔍− 🔍+ ↺ ▶ sopra ogni grafico, la rotella del mouse non fa più zoom da nessuna parte. Volta celeste e Orizzonte: traccia di Sole e Luna continua (ultime 12 h più chiare).
+
+### 🇬🇧 What's new
+- **♀️ New EVE · Venus Noise tab:** Venus now or on the date you pick, with the Magellan radar map turning with the planet, distance, diameter, distance from the Sun and expected noise per band with your dish. Calendar of the coming years with the best windows (next one: May and June 2028).
+- **♀️ EVE, Venus to scale in the beams:** Venus drawn to scale inside the HPBW circles of each band, with the Moon for comparison, button zoom up to ×16.
+- **♀️ EVE, measurement with drift scans (RSP1A):** EMELab tells you where to park the dish (tracking off), records the pass, estimates the signal and adds up the scans. Rehearsal on the Moon, Tau A, Cas A and Cyg A with the same procedure. The dish only moves when you press.
+- **❄️ Sun/Moon Noise, Cold Sky:** fourth choice with a suggested cold-sky point at the Moon's elevation, away from the Sun, Moon and galactic plane, and warnings when the chosen point is warm.
+- **☀️ The Sun as seen by SDO** (AIA 193 Å first, then 131, 304, 171, magnetogram, visible) with the hottest spots marked ▼; **⛰️ GND** with the terrain profile.
+- **Buttons on every chart:** ◀ 🔍− 🔍+ ↺ ▶ above each chart; the mouse wheel no longer zooms anywhere. Sky dome and Horizon: continuous Sun and Moon path (last 12 h paler).
+
 ## EMELab 0.2.2 BETA TEST per Windows / for Windows
 
 **Installazione / Installation:** `EMELab-Setup-0.2.2.exe` (senza diritti di amministratore / no admin rights) oppure / or `EMELab-0.2.2-portable.zip` → `EMELab.bat`. Controllo del file scaricato / check the download: `SHA256SUMS.txt`.
