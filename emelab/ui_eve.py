@@ -178,6 +178,7 @@ def tab(D):
         sfu = SUN_SFU_ASSUMED
         _band_table(setups, v, sfu, bw)
         _calendar_box(D, setups, lat, lon, h, sfu, bw, t)
+        _scale_box(setups, v, t, lat, lon, h)
     _measure_box(D, setups, lat, lon, h, sfu, bw)
     _windows_box(D, setups, lat, lon, h, sfu, bw)
     _method_box()
@@ -219,6 +220,60 @@ def _picture(t, lat, lon, h, up, v):
                i18n.tr("ruota al contrario in 243 giorni") + ". " +
                i18n.tr("Superficie: mappa radar Magellan (NASA/JPL, PIA00255–PIA00256): le nuvole la nascondono alla "
                        "luce ma non alle microonde."))
+
+
+def _venus_png(t, lat, lon, h) -> str:
+    import base64
+    import io
+    from PIL import Image
+    img, _ = venus_map.render(t, lat, lon, h, size=160, up="north")
+    a = np.dstack([img, np.where(img.sum(axis=2) > 12, 255, 0).astype(np.uint8)])
+    buf = io.BytesIO()
+    Image.fromarray(a, "RGBA").save(buf, format="PNG")
+    return "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode()
+
+
+def _scale_box(setups, v, t, lat, lon, h):
+    """Venus at its true apparent size inside the half-power beams of the station's dishes, with the Moon for
+    comparison (Ivan 18/12: «una foto con angolo apparente di Venere e nostri HPBW»). Zoom with buttons."""
+    keys = list(setups) or ["10G", "24G", "47G"]
+    beams = [(k, _band_hp(setups, k) * 60) for k in keys]                       # arc-minutes
+    try:
+        moon = astro.sky(t, lat, lon, h).moon.diam_deg * 60
+    except Exception:
+        moon = 31.0
+    st.markdown("<div style='font-weight:600;margin-top:4px'>🔭 " + html.escape(i18n.tr(
+        "Venere in scala con i fasci a metà potenza delle tue parabole")) + "</div>", unsafe_allow_html=True)
+    z = viewctl.zoom_bar("eve_scale")
+    big = max([b for _, b in beams] + [moon]) / 2 * 1.12
+    r = big / 2 ** z
+    fig = go.Figure()
+    th = np.linspace(0, 2 * np.pi, 361)
+
+    def ring(d, color, name, dash=None, width=2):
+        fig.add_trace(go.Scatter(x=d / 2 * np.cos(th), y=d / 2 * np.sin(th), mode="lines", name=name,
+                                 line=dict(color=color, width=width, dash=dash), hoverinfo="name"))
+
+    ring(moon, "#adb5bd", i18n.tr("Luna") + f" {moon:.0f}′", dash="dot")
+    for k, b in beams:
+        ring(b, BAND_COLORS.get(k, "#495057"), f"HPBW {band_label(k)} {b:.1f}′")
+    d = v.diam_arcsec / 60
+    fig.add_layout_image(dict(source=_venus_png(t, lat, lon, h), xref="x", yref="y", x=-d / 2 * 1.10,
+                              y=d / 2 * 1.10, sizex=d * 1.10, sizey=d * 1.10,
+                              sizing="stretch", layer="above"))
+    fig.add_trace(go.Scatter(x=[0], y=[0], mode="markers", name=i18n.tr("Venere") + f" {v.diam_arcsec:.0f}″",
+                             marker=dict(size=7, color="#f59f00", line=dict(color="#7f4f00", width=1)),
+                             visible=True if z < 3 else "legendonly"))
+    fig.update_layout(height=330, margin=dict(l=10, r=10, t=10, b=10), dragmode=False,
+                      xaxis=dict(range=[-r, r], title="′", zeroline=False, scaleanchor="y", scaleratio=1),
+                      yaxis=dict(range=[-r, r], zeroline=False), legend=dict(x=1.02, y=1),
+                      plot_bgcolor="#0b1020")
+    fig.update_xaxes(gridcolor="#1f2a44")
+    fig.update_yaxes(gridcolor="#1f2a44")
+    st.plotly_chart(fig, config=viewctl.CONFIG_NO_WHEEL, width="stretch", key="eve_scale_chart")
+    hp10 = beams[0][1]
+    st.caption(i18n.tr("Venere riempie") + f" {100 * (d / hp10) ** 2:.2f} % " + i18n.tr("del fascio a") +
+               f" {band_label(beams[0][0])}: " + i18n.tr("per questo il segnale è così piccolo. Usa 🔍 + per vedere il disco."))
 
 
 def _now_box(v: venus.VenusNow):
@@ -380,11 +435,72 @@ def _save_scans(sc_list: list[dict]):
     settings.save_settings(eve_scans=sc_list[-200:])
 
 
-def _prepare(lat, lon, h, hp, key):
+TARGETS = {"venus": "♀ Venere", "moon": "🌙 Luna", "taua": "Tau A", "casa": "Cas A", "cyga": "Cyg A"}
+TARGET_HELP = {"venus": "il bersaglio vero", "moon": "circa 2,4 dB: controlla che la catena funzioni",
+               "taua": "3–4 volte Venere: la prima prova", "casa": "poco più di Venere, sempre sopra l'orizzonte",
+               "cyga": "debole come Venere: la prova generale"}
+
+
+def _tsys(s: dict, f: float, el: float) -> tuple[float, float]:
+    """Cold-sky system temperature (K) at elevation el and the one-way atmospheric loss (dB)."""
+    a = atmos.slant_attenuation(atmos.zenith_attenuation(f, 15.0, 60.0)["total"], max(el, 5.0))
+    return analysis.tsys_cold(s, atmos.sky_temperature(a, 15.0))["sys"], a
+
+
+def target_now(tk: str, t: datetime, lat, lon, h) -> dict:
+    """Where the target is: az, radio elevation, size (deg) and whether it is a uniform disk."""
+    if tk == "venus":
+        v = venus.now(t, lat, lon, h)
+        return {"az": v.az, "el": v.el_radio, "size": v.diam_arcsec / 3600, "disk": True}
+    if tk == "moon":
+        m = astro.sky(t, lat, lon, h).moon
+        return {"az": m.az, "el": m.el_radio, "size": m.diam_deg, "disk": True}
+    from emelab import radio_sources as rs
+    src = rs.SOURCES[tk]
+    az, _, el = rs.altaz(src, t, lat, lon, h)
+    return {"az": az, "el": el, "size": src.size_arcmin / 60, "disk": False}
+
+
+def target_expected(tk: str, key: str, s: dict | None, t: datetime, lat, lon, h, sfu: float, bw: float) -> dict:
+    """Expected antenna temperature and Y of the target for the band (at its highest point today when it is low)."""
+    f = active.BAND_GHZ[key]
+    ss = dict(DEFAULT_SETUP, **(s or {}))
+    ss.setdefault("band_ghz", f)
+    hp = analysis.hpbw_of(ss)
+    pos = target_now(tk, t, lat, lon, h)
+    el = pos["el"]
+    if el < 10:
+        el = 90 - abs(lat - _dec_of(tk, t))
+    tsys, a = _tsys(ss, f, el)
+    D_m, eta = float(ss["D_m"]), float(ss["eta_ap"])
+    if tk == "venus":
+        dta = venus.delta_ta(f, D_m, eta, pos["size"] * 3600)
+    elif tk == "moon":
+        dta = sky.antenna_temp_disk(sky.MOON_TB[sky.band_key(f)][0], pos["size"], f, D_m, eta, hp)
+    else:
+        from emelab import radio_sources as rs
+        dta = rs.delta_ta(rs.SOURCES[tk], f, D_m, eta, hp, t)
+    dta *= 10 ** (-a / 10)
+    return {"dta": dta, "y_mdb": 1000 * 10 * math.log10(1 + dta / tsys), "tsys": tsys, "el": el,
+            "fwhm_deg": __import__("emelab.venus_scan", fromlist=["x"]).effective_fwhm_deg(hp, pos["size"], pos["disk"])}
+
+
+def _dec_of(tk, t) -> float:
+    if tk == "venus":
+        g = venus.geocentric(t)[0]
+        return math.degrees(math.asin(g[2] / np.linalg.norm(g)))
+    if tk == "moon":
+        return astro.sky(t, 0.0, 0.0).moon.dec
+    from emelab import radio_sources as rs
+    return rs.SOURCES[tk].dec_deg
+
+
+def _prepare(lat, lon, h, fwhm_deg, key, tk):
     from emelab import venus_scan
-    p = venus_scan.plan(datetime.now(timezone.utc), lat, lon, h, hp)
+    p = venus_scan.plan(datetime.now(timezone.utc), lat, lon, h, fwhm_deg,
+                        pos=lambda dt: (lambda q: (q["az"], q["el"]))(target_now(tk, dt, lat, lon, h)))
     S["eve_plan"] = {"tc": p.tc.isoformat(), "t0": p.t0.isoformat(), "t1": p.t1.isoformat(), "az": p.az, "el": p.el,
-                     "fwhm_s": p.fwhm_s, "band": key, "hp": hp}
+                     "fwhm_s": p.fwhm_s, "band": key, "hp": fwhm_deg, "target": tk}
 
 
 def _cancel():
@@ -411,25 +527,60 @@ def _measure_box(D, setups, lat, lon, h, sfu, bw):
                "Venere attraversa il fascio. EMELab legge l'RSP1A come in Sun/Moon Noise, toglie la deriva lenta e "
                "misura la gobba. Ogni scansione dà un Y con il suo errore; sommandone tante l'errore scende. "
                "EMELab non muove mai la parabola.")
-    v = venus.now(datetime.now(timezone.utc), lat, lon, h)
-    ss = dict(setups.get(key) or {})
-    vv = v
-    if v.el < 0:
-        import copy
-        vv = copy.copy(v)
-        vv.el = 90 - abs(lat - v.dec)
-    exp = band_row(key, ss, vv, sfu, bw)
+    if S.get("eve_plan"):                       # a scan in progress keeps its target
+        S["eve_target"] = S["eve_plan"].get("target", "venus")
+    S.setdefault("eve_target", "venus")
+    tk = st.radio("Bersaglio", list(TARGETS), key="eve_target", horizontal=True,
+                  format_func=lambda k: i18n.tr(TARGETS[k]), disabled=bool(S.get("eve_plan")))
+    now = datetime.now(timezone.utc)
+    rows = []
+    for k in TARGETS:
+        e = target_expected(k, key, setups.get(key), now, lat, lon, h, sfu, bw)
+        p = target_now(k, now, lat, lon, h)
+        rows.append((k, e, p))
+    _targets_table(rows, key, lat, lon, h)
+    exp = next(e for k, e, _ in rows if k == tk)
+    pos = next(p for k, _, p in rows if k == tk)
     c = st.columns([1.05, 1.6, 1.15], gap="medium")
     with c[0]:
-        _plan_box(key, _band_hp(setups, key), lat, lon, h, v, exp)
+        _plan_box(key, exp["fwhm_deg"], lat, lon, h, pos, tk)
     with c[1]:
-        _scan_chart(key)
+        _scan_chart(key, tk)
     with c[2]:
-        _results(key, exp)
+        _results(key, exp, tk)
+
+
+def _targets_table(rows, key, lat, lon, h):
+    from emelab import radio_sources as rs
+    day0 = datetime.now(timezone.utc).replace(minute=0, second=0, microsecond=0)
+    th = "".join(f"<th style='text-align:left;padding:2px 10px'>{html.escape(i18n.tr(x))}</th>" for x in
+                 ["Bersaglio", "Adesso", "Più alto (oggi)", "ΔT antenna", "Y atteso", "A cosa serve"])
+    tr = ""
+    for k, e, p in rows:
+        if k in rs.SOURCES:
+            tt, el = rs.transit(rs.SOURCES[k], day0, lat, lon, h)
+            hi = f"{tt.astimezone().strftime('%H:%M')} · {el:.0f}°"
+        else:
+            hi = "—"
+        now_txt = f"AZ {p['az']:.0f}° EL {p['el']:.0f}°" if p["el"] > 0 else i18n.tr("sotto l'orizzonte")
+        assumed = k != "venus"
+        bold = "font-weight:600;" if k == S.get("eve_target") else ""
+        dt_txt = f"{e['dta']:.3f} K" if e["dta"] < 10 else f"{e['dta']:.0f} K"
+        y_txt = f"{e['y_mdb']:.1f} mdB" if e["y_mdb"] < 100 else f"{e['y_mdb'] / 1000:.2f} dB"
+        tr += (f"<tr style='{bold}'><td style='padding:2px 10px'>{html.escape(i18n.tr(TARGETS[k]))}</td>"
+               f"<td style='padding:2px 10px'>{now_txt}</td><td style='padding:2px 10px'>{hi}</td>"
+               f"<td style='padding:2px 10px'>{_o(dt_txt, assumed)}</td>"
+               f"<td style='padding:2px 10px'>{_o(y_txt, assumed)}</td>"
+               f"<td style='padding:2px 10px;color:#868e96'>{html.escape(i18n.tr(TARGET_HELP[k]))}</td></tr>")
+    st.markdown(f"<table style='width:100%;border-collapse:collapse;font-size:0.9rem'><tr>{th}</tr>{tr}</table>",
+                unsafe_allow_html=True)
+    st.markdown(f"<span style='color:{ASSUMED_COLOR};font-size:0.8rem'>● " + html.escape(i18n.tr(
+        "presunto: flussi di Baars et al. 1977 con il calo secolare di Cas A e Tau A; Luna a temperatura media")) +
+        "</span>", unsafe_allow_html=True)
 
 
 @_frag(2)
-def _plan_box(key, hp, lat, lon, h, v, exp):
+def _plan_box(key, hp, lat, lon, h, pos, tk):
     rad = _radiometer()
     w = rad.window(2) if rad else None
     if rad and w:
@@ -439,19 +590,21 @@ def _plan_box(key, hp, lat, lon, h, v, exp):
     pl = S.get("eve_plan")
     now = datetime.now(timezone.utc)
     if not pl:
-        if v.el < 5:
-            st.info(i18n.tr("Venere è sotto l'orizzonte o troppo bassa adesso."))
-        elif v.elong_deg < ELONG_MIN:
+        low = pos["el"] < 5
+        if low:
+            st.info(i18n.tr("Il bersaglio è sotto l'orizzonte o troppo basso adesso."))
+        elif tk == "venus" and venus.now(now, lat, lon, h).elong_deg < ELONG_MIN:
             st.warning(i18n.tr("Venere è troppo vicina al Sole adesso."))
         st.button("🎯 " + i18n.tr("Prepara una scansione"), key="eve_prep", type="primary", width="stretch",
-                  on_click=_prepare, args=(lat, lon, h, hp, key), disabled=v.el < 5)
-        st.caption(i18n.tr("Ti dico dove parcheggiare la parabola e a che ora Venere passa al centro del fascio") +
-                   f" (HPBW {hp:.2f}°).")
+                  on_click=_prepare, args=(lat, lon, h, hp, key, tk), disabled=low)
+        st.caption(i18n.tr("Ti dico dove parcheggiare la parabola e a che ora il bersaglio passa al centro del fascio") +
+                   f" ({i18n.tr('larghezza della gobba')} {hp:.2f}°).")
         return
     tc, t0, t1 = (datetime.fromisoformat(pl[k]) for k in ("tc", "t0", "t1"))
     st.markdown(f"<div style='font-size:1.35rem;font-weight:600'>AZ {pl['az']:.2f}° · EL {pl['el']:.2f}°</div>",
                 unsafe_allow_html=True)
-    st.caption(i18n.tr("Inseguimento OFF, parabola ferma qui. Venere al centro del fascio alle") +
+    st.caption(i18n.tr(TARGETS[pl.get("target", "venus")]) + " · " +
+               i18n.tr("Inseguimento OFF, parabola ferma qui. Al centro del fascio alle") +
                f" {tc.astimezone().strftime('%H:%M:%S')} · " + i18n.tr("registrazione") +
                f" {t0.astimezone().strftime('%H:%M:%S')}–{t1.astimezone().strftime('%H:%M:%S')}")
     if now < t0:
@@ -482,7 +635,7 @@ def _finish_scan(pl, rad):
         return
     sc_list = _scans()
     step = max(1, len(t) // 400)
-    sc_list.append({"band": pl["band"], "tc": pl["tc"], "az": pl["az"], "el": pl["el"], "y_mdb": round(f["y_mdb"], 3),
+    sc_list.append({"band": pl["band"], "target": pl.get("target", "venus"), "tc": pl["tc"], "az": pl["az"], "el": pl["el"], "y_mdb": round(f["y_mdb"], 3),
                     "err_mdb": round(f["err_mdb"], 3), "n": f["n"], "fwhm_s": pl["fwhm_s"],
                     "x": [round(float(a), 3) for a in (t / pl["fwhm_s"])[::step]],
                     "db": [round(float(a), 4) for a in db[::step]]})
@@ -491,7 +644,7 @@ def _finish_scan(pl, rad):
 
 
 @_frag(4)
-def _scan_chart(key):
+def _scan_chart(key, tk):
     from emelab import venus_scan
     fig = go.Figure()
     pl = S.get("eve_plan")
@@ -508,7 +661,7 @@ def _scan_chart(key):
                                      line=dict(color=BAND_COLORS.get(key), width=1)))
         title = i18n.tr("Scansione in corso")
     else:
-        mine = [s for s in _scans() if s.get("band") == key and s.get("x")]
+        mine = [s for s in _scans() if s.get("band") == key and s.get("target", "venus") == tk and s.get("x")]
         if mine:
             # every scan of the band, each without its own baseline, averaged in bins of 0.1 beam
             bins = np.arange(-2.0, 2.05, 0.1)
@@ -535,7 +688,7 @@ def _scan_chart(key):
             if comb:
                 xs = np.linspace(-2, 2, 200)
                 fig.add_trace(go.Scatter(x=xs, y=comb["y_mdb"] * np.exp(-4 * math.log(2) * xs ** 2),
-                                         name=i18n.tr("Venere misurata"), line=dict(color="#212529", width=2)))
+                                         name=i18n.tr("misurato"), line=dict(color="#212529", width=2)))
             title = i18n.tr("Media di") + f" {len(mine)} " + i18n.tr("scansioni")
     fig.add_vline(x=0, line=dict(color="#868e96", width=1, dash="dash"))
     fig.update_layout(height=290, margin=dict(l=10, r=10, t=30, b=10), title=dict(text=title, font=dict(size=13)),
@@ -547,17 +700,19 @@ def _scan_chart(key):
     st.plotly_chart(fig, config=viewctl.CONFIG_NO_WHEEL, width="stretch", key="eve_scan_chart")
 
 
-def _results(key, exp):
+def _results(key, exp, tk):
     from emelab import venus_scan
     if S.get("eve_msg"):
         st.success(S.pop("eve_msg"))
-    mine = [s for s in _scans() if s.get("band") == key]
+    mine = [s for s in _scans() if s.get("band") == key and s.get("target", "venus") == tk]
     comb = venus_scan.combine(mine)
     m = st.columns(2)
-    m[0].metric("Y atteso", f"{exp['y_mdb']:.1f} mdB", help=i18n.tr("Per la configurazione in uso, Venere adesso"))
+    m[0].metric("Y atteso", f"{exp['y_mdb']:.1f} mdB" if exp["y_mdb"] < 100 else f"{exp['y_mdb'] / 1000:.2f} dB",
+                help=i18n.tr("Per la configurazione in uso e il bersaglio scelto"))
     if comb:
         col = OK if comb["snr"] >= 5 else (WARN if comb["snr"] >= 3 else BAD)
-        m[1].metric("Y misurato", f"{comb['y_mdb']:.1f} ± {comb['err_mdb']:.1f} mdB",
+        m[1].metric("Y misurato", f"{comb['y_mdb']:.1f} ± {comb['err_mdb']:.1f} mdB" if comb["y_mdb"] < 100 else
+                    f"{comb['y_mdb'] / 1000:.3f} ± {comb['err_mdb'] / 1000:.3f} dB",
                     help=f"{comb['n']} " + i18n.tr("scansioni"))
         st.markdown(f"<span style='color:{col};font-weight:600'>SNR {comb['snr']:.1f}σ</span> · " +
                     html.escape(i18n.tr("scansioni")) + f": {comb['n']}", unsafe_allow_html=True)
@@ -575,5 +730,6 @@ def _results(key, exp):
         st.markdown("<table style='font-size:0.85rem;border-collapse:collapse'><tr><th style='padding:1px 8px'>" +
                     html.escape(i18n.tr("Ora")) + "</th><th style='padding:1px 8px'>Y (mdB)</th><th style='padding:1px 8px'>EL"
                     "</th></tr>" + rows + "</table>", unsafe_allow_html=True)
-        st.button("🗑 " + i18n.tr("Togli l'ultima scansione"), key="eve_del_last", on_click=_forget,
-                  args=(len(_scans()) - 1 - [x.get("band") for x in reversed(_scans())].index(key),))
+        allsc = _scans()
+        last = max(i for i, x in enumerate(allsc) if x.get("band") == key and x.get("target", "venus") == tk)
+        st.button("🗑 " + i18n.tr("Togli l'ultima scansione"), key="eve_del_last", on_click=_forget, args=(last,))
