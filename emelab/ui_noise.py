@@ -28,7 +28,7 @@ S = _st.session_state
 OK, WARN, BAD, OFF = "#2f9e44", "#f08c00", "#e03131", "#868e96"
 ASSUMED_COLOR = "#e8590c"
 SOURCES = {"sun": "☀️ Sole", "moon": "🌙 Luna", "ground": "⛰️ Terra"}
-MODES = {"sun": "☀️ Sun Noise", "moon": "🌙 Moon Noise", "ground": "⛰️ GND Noise"}
+MODES = {"sun": "☀️ Sun Noise", "moon": "🌙 Moon Noise", "ground": "⛰️ GND Noise", "cold_sky": "❄️ Cold Sky"}
 METHOD_TXT = {"continuum": "Continuum (integrale della potenza)", "median": "Mediana dei bin (robusta)",
               "min": "25 % dei bin più bassi (molto robusta)"}
 WINDOW_TXT = {"blackmanharris": "Blackman-Harris", "hann": "Hann", "hamming": "Hamming", "flattop": "Flat-top",
@@ -98,10 +98,17 @@ def tab(D):
     _fast_chart(D, rad)
     _live_measure(D, cfg)
     from emelab import ui_recenter
+    from emelab import ui_noise_views as views
     if kind in ("sun", "moon"):
         ui_recenter.box(D, kind)
+    if kind == "sun":
+        views.sun_images()
     if kind == "moon":
         _thermal_box(D)
+    if kind == "ground":
+        views.ground(D)
+    if kind == "cold_sky":
+        views.cold_sky(D)
     if kind in ("sun", "ground"):
         qe_box(D)
     _log_box(D, kind)
@@ -599,12 +606,60 @@ def _log_box(D, kind: str):
         import pandas as pd
         df = pd.DataFrame([{"UTC": (r.get("utc") or "")[:16].replace("T", " "),
                             i18n.tr("Banda"): stations.band_label(r.get("band_ghz")) if r.get("band_ghz") else "—",
-                            "Y (dB)": r.get("y_db"), "EL": r.get("el_read"), i18n.tr("Note"): r.get("notes") or ""}
+                            **({i18n.tr("Livello"): f"{r['value']:.3f} {r.get('unit') or ''}" if r.get("value") is not None
+                                else "—"} if kind == "cold_sky" else {"Y (dB)": r.get("y_db")}),
+                            "EL": r.get("el_read"), i18n.tr("Note"): r.get("notes") or ""}
                            for r in rows])
         st.dataframe(df, hide_index=True, width="stretch")
 
 
+def _to_new_cold_cb(D, cold):
+    """❄️ Cold Sky: the reference level goes to ➕ Nuova misura (kind cold_sky, value in dBFS)."""
+    from emelab import autofill, nav
+    setup = active.setup(D)
+    tc = cold["to"]
+    S["em_y_cold"] = dict(autofill.capture(cold["db"], tc, source="Sun/Moon Noise"), sd=cold["sd"], n=cold["n"])
+    S["em_n_kind"] = "cold_sky"
+    S["em_n_val"], S["em_n_unit"] = round(float(cold["db"]), 3), "dBFS"
+    if setup and setup.get("id") is not None:
+        S["em_n_setup"] = setup["id"]
+    S["em_n_date"], S["em_n_time"] = tc.date(), tc.time().replace(second=0, microsecond=0)
+    if nav.label("new"):
+        nav.goto("new")
+    else:
+        S["nz_sent"] = tc.isoformat()
+
+
+def _measure_cold(D, rad):
+    """❄️ Cold Sky: the reference level alone (dish on cold sky, away from Sun, Moon and ground)."""
+    st.markdown("#### " + i18n.tr("❄️ Cielo freddo (riferimento)"))
+    st.caption("Parabola su cielo freddo, lontano da Sole, Luna, Via Lattea e orizzonte. Quando è ferma premi: la scheda "
+               "integra i secondi successivi. È il livello di riferimento di tutte le misure Y.")
+    c = st.columns([1, 3])
+    busy = bool(S.get("nz_run"))
+    c[0].button("❄️ Cielo freddo", key="nz_cold_btn", on_click=_capture, args=("nz_cold",), width="stretch", disabled=busy)
+    _run_box(rad)
+    if S.get("nz_msg"):
+        st.warning(S["nz_msg"])
+    cold = S.get("nz_cold")
+    m = st.columns(3)
+    m[0].metric("Cielo freddo", f"{cold['db']:.3f} dBFS" if cold else "—",
+                help=f"{cold['to']:%H:%M:%S} UTC · σ {cold['sd']:.4f} · n {cold['n']}" if cold else None)
+    m[1].metric("Incertezza", f"± {cold['sem']:.3f} dB" if cold else "—")
+    if cold and (cold["overload"] or cold["gain_changes"]):
+        st.error("Durante la misura c'è stato un sovraccarico o il guadagno è cambiato: ripeti.")
+    if cold:
+        st.button("📝 " + i18n.tr("Compila ➕ Nuova misura"), key="nz_cold_new", on_click=_to_new_cold_cb,
+                  args=(D, cold), type="primary")
+        if S.get("nz_sent"):
+            st.success(i18n.tr("Pronto: apri ➕ Nuova misura in EMELab, Y è già compilato."))
+    _linearity(load_cfg())
+
+
 def _measure(D, cfg, rad, w):
+    if S.get("nz_kind") == "cold_sky":
+        _measure_cold(D, rad)
+        return
     st.markdown("#### " + i18n.tr("Y: cielo freddo e sorgente"))
     st.caption("Sequenza consigliata: sorgente → cielo freddo → sorgente, alla stessa elevazione e ad almeno 5 fasci in AZ "
                "(sposti tu la parabola con DriverDish). Quando la parabola è ferma premi: la scheda integra i secondi "
