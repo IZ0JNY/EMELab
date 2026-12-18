@@ -80,7 +80,8 @@
   function init() {
     var el = document.getElementById("map");
     el.style.height = (args.height || 460) + "px";
-    map = L.map(el, { worldCopyJump: true, zoomControl: true, attributionControl: true, minZoom: 2, maxZoom: 19 });
+    map = L.map(el, { worldCopyJump: true, zoomControl: true, scrollWheelZoom: false,   // zoom with the + − buttons only (Ivan, 18/12)
+                      attributionControl: true, minZoom: 2, maxZoom: 19 });
     var lb = args.layer_labels || {};
     var bases = {};
     bases[lb.map || "Map"] = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",

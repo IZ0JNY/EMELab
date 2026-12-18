@@ -16,6 +16,7 @@ CSS = """<style>
  .st{font-size:13px;opacity:.75}.ov{color:#e03131;font-weight:700}
  canvas{width:100%;display:block;border:1px solid #e6e6ea;border-radius:6px;margin-bottom:6px}
  .btn{font-size:12px;border:1px solid #ccc;background:#fafafa;border-radius:5px;padding:1px 7px;cursor:pointer}
+ .zb{font-size:13px;border:1px solid #adb5bd;color:#343a40;background:#fff;border-radius:5px;height:24px;min-width:30px;cursor:pointer;padding:0 6px}
  .bwb{font-size:15px;font-weight:700;border:1px solid #b38f00;color:#8a6d00;background:#fff;border-radius:5px;width:26px;height:24px;cursor:pointer;padding:0;line-height:20px}
  .lgi{position:relative;cursor:help}.lgi .tipbox{display:none;position:absolute;right:0;top:18px;width:360px;white-space:normal;z-index:6;
    background:#fff;border:1px solid #aaa;border-radius:6px;padding:7px 9px;font-size:12px;line-height:1.4;color:#222;box-shadow:0 2px 8px rgba(0,0,0,.15)}
@@ -29,7 +30,7 @@ const T = CFG.txt;
 const host = document.getElementById('nz');
 host.innerHTML = `<div class="hd"><b>${T.power}</b><span class="big" id="pv">—</span><span class="st" id="st">${T.wait}</span>
  <span style="flex:1"></span>${[30,120,600].map(s=>`<button class="btn" data-s="${s}">${s<120?s+' s':(s/60)+' min'}</button>`).join('')}</div>
- <canvas id="cp" height="170"></canvas><div class="hd"><b style="white-space:nowrap">${T.spec}</b><span class="big" id="rfc" style="white-space:nowrap"></span><span style="white-space:nowrap;align-self:center"><span class="st">${T.width}</span> <button class="bwb" data-d="down" title="${T.narrow}">−</button> <b id="bwv" style="font-size:20px;font-variant-numeric:tabular-nums;display:inline-block;min-width:76px;text-align:center"></b> <button class="bwb" data-d="up" title="${T.widen}">+</button></span><div class="lg" style="display:flex;gap:18px;font-size:12px;color:#444;margin-left:auto;align-self:center;white-space:nowrap"><span><i style="display:inline-block;width:14px;height:10px;background:rgba(255,224,80,.6);border-left:2px solid #e0b000;margin-right:5px"></i>${T.tband}</span><span><i style="display:inline-block;width:14px;height:10px;background:rgba(120,120,120,.35);margin-right:5px"></i>${T.tdc} <span class="lgi">ⓘ<span class="tipbox">${T.dcnote}</span></span></span><span><i style="display:inline-block;width:14px;height:10px;background:rgba(190,75,219,.45);border-left:2px solid #862e9c;margin-right:5px"></i>${T.tnotch}</span></div></div>
+ <canvas id="cp" height="170"></canvas><div class="hd"><b style="white-space:nowrap">${T.spec}</b><span class="big" id="rfc" style="white-space:nowrap"></span><span style="white-space:nowrap;align-self:center"><span class="st">${T.width}</span> <button class="bwb" data-d="down" title="${T.narrow}">−</button> <b id="bwv" style="font-size:20px;font-variant-numeric:tabular-nums;display:inline-block;min-width:76px;text-align:center"></b> <button class="bwb" data-d="up" title="${T.widen}">+</button></span><span style="white-space:nowrap;align-self:center;margin-left:14px">${[['l','◀',T.back],['o','🔍 −',''],['i','🔍 +',''],['r','↺',T.whole],['f','▶',T.fwd]].map(([k,t,h])=>`<button class="zb" data-z="${k}" title="${h}">${t}</button>`).join(' ')}</span><div class="lg" style="display:flex;gap:18px;font-size:12px;color:#444;margin-left:auto;align-self:center;white-space:nowrap"><span><i style="display:inline-block;width:14px;height:10px;background:rgba(255,224,80,.6);border-left:2px solid #e0b000;margin-right:5px"></i>${T.tband}</span><span><i style="display:inline-block;width:14px;height:10px;background:rgba(120,120,120,.35);margin-right:5px"></i>${T.tdc} <span class="lgi">ⓘ<span class="tipbox">${T.dcnote}</span></span></span><span><i style="display:inline-block;width:14px;height:10px;background:rgba(190,75,219,.45);border-left:2px solid #862e9c;margin-right:5px"></i>${T.tnotch}</span></div></div>
  <canvas id="cs" height="130"></canvas><canvas id="cw" height="130"></canvas><div class="st" id="rf" style="margin:4px 0 0 58px;font-size:12px;color:#555"></div><div id="cur" style="position:fixed;display:none;pointer-events:none;z-index:5;white-space:nowrap;font-size:12px;background:rgba(255,255,255,.92);border:1px solid #aaa;border-radius:4px;padding:1px 6px;color:#222"></div>`;
 let span = 120; const btns = host.querySelectorAll('.btn');
 function setSpan(s){span=s;btns.forEach(b=>b.classList.toggle('on',+b.dataset.s===s));}
@@ -68,6 +69,12 @@ function setAllowed(d){ if(!d.allow||!d.fs) return; const a=0.5+d.allow[0]/d.fs,
   VMIN=a; VMAX=b; const span=Math.min(v1-v0,VMAX-VMIN); v0=Math.max(VMIN,Math.min(VMAX-span,v0)); v1=v0+span; }
 const cs=document.getElementById('cs'), cw=document.getElementById('cw');
 host.querySelectorAll('.bwb').forEach(b=>b.onclick=()=>fetch(`http://127.0.0.1:${CFG.port}/set?bwstep=${b.dataset.d}`));   // round 1-2-5 widths (Ivan, 1/12)
+// zoom and move with buttons, never with the mouse wheel (Ivan, 18/12)
+function zoomBy(k){ const f=(v0+v1)/2; let a=f-(f-v0)*k, b=f+(v1-f)*k; if(b-a>=VMAX-VMIN){a=VMIN;b=VMAX;}
+  if(a<VMIN){b+=VMIN-a;a=VMIN;} if(b>VMAX){a-=b-VMAX;b=VMAX;} v0=Math.max(VMIN,a); v1=Math.min(VMAX,b); }
+function panBy(d){ const sp=v1-v0; let a=v0+d*sp/2; a=Math.max(VMIN,Math.min(VMAX-sp,a)); v0=a; v1=a+sp; }
+host.querySelectorAll('.zb').forEach(b=>b.onclick=()=>{ const z=b.dataset.z;
+  if(z==='i') zoomBy(0.5); else if(z==='o') zoomBy(2); else if(z==='l') panBy(-1); else if(z==='f') panBy(1); else {v0=VMIN;v1=VMAX;} });
 function binAt(ev,c){ const r=c.getBoundingClientRect(), L=58, R=8; const fr=Math.min(1,Math.max(0,(ev.clientX-r.left-L)/(r.width-L-R)));
   return v0+(v1-v0)*fr; }                         // fraction 0..1 of the whole spectrum
 function zoom(ev){ ev.preventDefault(); const f=binAt(ev,ev.currentTarget), k=ev.deltaY<0?0.8:1.25;
@@ -83,7 +90,7 @@ function insideAt(ev){ if(!last) return null; const f=binAt(ev,cw), hz=(f-0.5)*l
 function grabAt(ev){ const ins=insideAt(ev);      // a notch narrower than 14 px is moved from anywhere inside; wider ones have edges
   if(ins&&ins.notch!==undefined){ const r=cw.getBoundingClientRect(); if(ins.w/last.fs/(v1-v0)*(r.width-66)<14) return {move:ins}; }
   const ed=edgeAt(ev); if(ed) return {edge:ed}; return ins? {move:ins} : null; }
-[cs,cw].forEach(c=>{ c.addEventListener('wheel',zoom,{passive:false});
+[cs,cw].forEach(c=>{
   c.addEventListener('dblclick',()=>{v0=VMIN;v1=VMAX;});
   c.addEventListener('mousedown',ev=>{ if(ev.button!==0) return;
     if(c===cw){ const gr=grabAt(ev), ed=gr&&gr.edge, ins=gr&&gr.move;      // band and notches live on the waterfall (Ivan, 1/12)
@@ -213,5 +220,6 @@ def html(port: int, lo_hz: float, trv_label: str) -> str:
                    "tnotch": i18n.tr("notch (clic destro per togliere)"), "tprop": i18n.tr("banda proposta"),
                    "dcnote": i18n.tr("Al centro dell'RSP1A c'è sempre un picco finto (DC spike): è un difetto di tutti gli SDR, non un segnale vero. I <b id='dcn'></b> kHz attorno al centro vengono tolti dal calcolo della potenza. Si regola in «Parametri di misura» → «Esclusione attorno a 0 Hz»."),
                    "width": i18n.tr("larghezza"), "narrow": i18n.tr("stringi la banda"), "widen": i18n.tr("allarga la banda"),
-                   "help": i18n.tr("rotella = zoom, doppio clic = tutto, trascina sullo spettro = banda di misura, trascina un bordo giallo o viola sul waterfall = stringi o allarga la banda o il notch, trascina dentro la banda o un notch = spostalo, clic = centra la banda lì, trascina sul waterfall = sposta la vista, clic destro = notch su una spuria (di nuovo per toglierlo)")}}
+                   "back": i18n.tr("indietro"), "fwd": i18n.tr("avanti"), "whole": i18n.tr("vista intera"),
+                   "help": i18n.tr("🔍 − / 🔍 + e ◀ ▶ = zoom e sposta, doppio clic = tutto, trascina sullo spettro = banda di misura, trascina un bordo giallo o viola sul waterfall = stringi o allarga la banda o il notch, trascina dentro la banda o un notch = spostalo, clic = centra la banda lì, trascina sul waterfall = sposta la vista, clic destro = notch su una spuria (di nuovo per toglierlo)")}}
     return CSS + "<div id='nz'></div>" + JS.replace("__CFG__", json.dumps(cfg))
