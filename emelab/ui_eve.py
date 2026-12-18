@@ -1,0 +1,349 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Ivan De Cesaris, IZ0JNY
+"""♀ EVE tab — Venus Noise (VN): hearing the thermal noise of Venus with the station's own dish.
+
+Ivan (18/12/2026): «a me interessa sentire il rumore di Venere … l'eco non ce la possiamo fare: solo rumore».
+The tab shows Venus at the chosen moment (Magellan radar picture turned as it faces us, phase, position, distance),
+the antenna temperature and Y expected band by band with the station's setups, the Sun in the sidelobes (Venus is
+loudest at inferior conjunction, when it is also next to the Sun), the integration needed, and the calendar of the
+best windows. Physics in emelab/venus.py, picture in emelab/venus_map.py. Assumed values in orange. No simulated data;
+the dish never moves from here; time and zoom with buttons, never the mouse wheel."""
+from __future__ import annotations
+
+import html
+import math
+from datetime import datetime, timedelta, timezone
+
+import plotly.graph_objects as go
+import streamlit as _st
+
+from emelab import active, analysis, astro, atmos, i18n, sky, venus, venus_map, viewctl
+from emelab.stations import band_label
+
+st = i18n.wrap(_st)
+S = _st.session_state
+ASSUMED_COLOR = "#e8590c"
+OK, WARN, BAD = "#2f9e44", "#f08c00", "#e03131"
+BAND_COLORS = {"10G": "#1c7ed6", "24G": "#f76707", "47G": "#e03131", "76G": "#f2c200", "134G": "#2f9e44"}
+SUN_SFU_ASSUMED = 200.0          # Sun at 15.4 GHz when no measured flux is at hand (SFU) — assumed
+SIDE_RATIO_OK = 0.3              # Sun in the sidelobes at most 30 % of the Venus signal — assumed
+ELONG_MIN = 5.0                  # and never closer than 5° to the Sun (first sidelobes, feed spillover) — assumed
+BW_HZ_DEFAULT = 2e6              # measurement bandwidth of the radiometer when not set (Hz)
+CAL_DAYS = 8 * 366
+DEFAULT_SETUP = {"D_m": 2.4, "eta_ap": 0.55, "nf_db": 1.0}       # when a band has no setup: assumed
+STEPS = (-30 * 1440, -1440, 1440, 30 * 1440)
+
+
+def _o(txt: str, assumed: bool = True) -> str:
+    return f"<span style='color:{ASSUMED_COLOR}'>{txt}</span>" if assumed else txt
+
+
+def _station(D):
+    stn = D.station() or {}
+    if stn.get("lat") is None or stn.get("lon") is None:
+        return None
+    return float(stn["lat"]), float(stn["lon"]), float(stn.get("height_m") or 0.0)
+
+
+def _setups(D) -> dict:
+    """One setup per band (the one in use first), only bands the station has."""
+    out, cur = {}, active.setup(D)
+    for s in D.setups():
+        k = active.band_key_of(s.get("band_ghz"))
+        if k and (k not in out or (cur and s.get("id") == cur.get("id"))):
+            out[k] = s
+    return dict(sorted(out.items(), key=lambda kv: active.BAND_GHZ[kv[0]]))
+
+
+def _bw_hz() -> float:
+    try:
+        from emelab import settings
+        p = (settings.load_settings().get("noise") or {}).get("params") or {}
+        return float(p.get("bw_hz") or BW_HZ_DEFAULT)
+    except Exception:
+        return BW_HZ_DEFAULT
+
+
+def band_row(key: str, s: dict | None, v: venus.VenusNow, sfu: float, bw_hz: float) -> dict:
+    """What a band hears from Venus at v: antenna temperature, Y, Sun in the sidelobes, seconds to 5σ."""
+    f = active.BAND_GHZ[key]
+    assumed = set()
+    s = dict(s or {})
+    for k, d in DEFAULT_SETUP.items():
+        if not s.get(k):
+            s[k] = d
+            assumed.add(k)
+    s.setdefault("band_ghz", f)
+    D_m, eta = float(s["D_m"]), float(s["eta_ap"])
+    hp = analysis.hpbw_of(s)
+    el = max(v.el, 5.0)
+    a = atmos.slant_attenuation(atmos.zenith_attenuation(f, 15.0, 60.0)["total"], el)
+    tsys = analysis.tsys_cold(s, atmos.sky_temperature(a, 15.0))["sys"]
+    tb = venus.tb(f)
+    dta = venus.delta_ta(f, D_m, eta, v.diam_arcsec, tb) * 10 ** (-a / 10)
+    g_dbi = 10 * math.log10(eta * (math.pi * D_m * f * 1e9 / 2.99792458e8) ** 2)
+    t_sun = sky.antenna_temp_disk(sky.sun_tb_from_flux(sfu, f), 0.533, f, D_m, eta, hp)
+    side = venus.sun_sidelobe_k(t_sun, g_dbi, v.elong_deg)
+    y_mdb = 1000 * 10 * math.log10(1 + dta / tsys)
+    t5 = venus.t_to_snr(dta, tsys, bw_hz)
+    # the Moon as a yardstick: the same dish on the Moon (mean temperature)
+    t_moon = sky.antenna_temp_disk(sky.MOON_TB[sky.band_key(f)][0], 0.52, f, D_m, eta, hp)
+    return {"key": key, "f": f, "D": D_m, "eta": eta, "hp": hp, "tsys": tsys, "tb": tb, "dta": dta, "y_mdb": y_mdb,
+            "side": side, "t5": t5, "vs_moon_db": 10 * math.log10(dta / t_moon) if dta > 0 else None,
+            "assumed": assumed, "tb_assumed": sky.band_key(f) in venus.VENUS_TB_ASSUMED or round(f) in venus.VENUS_TB_ASSUMED,
+            "sun_ok": side <= SIDE_RATIO_OK * dta and v.elong_deg >= ELONG_MIN, "atm_db": a}
+
+
+@_st.cache_data(ttl=6 * 3600, show_spinner=False)
+def _calendar(lat: float, lon: float, h: float, day0: str):
+    """Every 2 days at 12 UTC: (date, distance AU, diameter ″, elongation °, transit elevation °), and the inferior
+    conjunctions in the period."""
+    t0 = datetime.fromisoformat(day0)
+    rows = []
+    for i in range(0, CAL_DAYS, 2):
+        v = venus.now(t0 + timedelta(days=i, hours=12), lat, lon, h)
+        rows.append((t0 + timedelta(days=i), v.dist_au, v.diam_arcsec, v.elong_deg, 90 - abs(lat - v.dec)))
+    return rows, venus.inferior_conjunctions(t0, CAL_DAYS / 365.25)
+
+
+def windows(rows, conj, key: str, s: dict | None, lat, lon, h, sfu: float, bw_hz: float) -> list[dict]:
+    """Around each inferior conjunction: the days with the Sun quiet enough in the sidelobes and Y ≥ 50 % of its
+    best, split into the window before (evening Venus) and after (morning Venus) the conjunction."""
+    out = []
+    for c in conj:
+        near = [r for r in rows if abs((r[0] - c.replace(tzinfo=None)).days) <= 120]
+        if not near:
+            continue
+        ys = []
+        for r in near:
+            vv = venus.now(r[0] + timedelta(hours=12), lat, lon, h)
+            vv.el = r[4]                             # at transit
+            b = band_row(key, s, vv, sfu, bw_hz)
+            ys.append((r, b))
+        top = max(b["y_mdb"] for _, b in ys)
+        for side, sel in (("before", [x for x in ys if x[0][0] < c.replace(tzinfo=None)]),
+                          ("after", [x for x in ys if x[0][0] >= c.replace(tzinfo=None)])):
+            good = [x for x in sel if x[1]["sun_ok"] and x[1]["y_mdb"] >= 0.5 * top]
+            if not good:
+                continue
+            best = max(good, key=lambda x: x[1]["y_mdb"])
+            out.append({"conj": c, "side": side, "from": good[0][0][0], "to": good[-1][0][0], "best": best[0][0],
+                        "y_best": best[1]["y_mdb"], "dta": best[1]["dta"], "elong": best[0][3], "el": best[0][4],
+                        "diam": best[0][2], "t5": best[1]["t5"]})
+    return out
+
+
+@_st.cache_data(ttl=6 * 3600, show_spinner=False)
+def _windows(lat, lon, h, day0: str, key: str, setup: dict | None, sfu: float, bw_hz: float) -> list[dict]:
+    rows, conj = _calendar(lat, lon, h, day0)
+    return windows(rows, conj, key, setup, lat, lon, h, sfu, bw_hz)
+
+
+def _fmt_t(s: float) -> str:
+    if not math.isfinite(s):
+        return "∞"
+    if s < 120:
+        return f"{s:.0f} s"
+    if s < 7200:
+        return f"{s / 60:.0f} min"
+    return f"{s / 3600:.1f} h"
+
+
+# ---------------------------------------------------------------- page
+def tab(D):
+    pos = _station(D)
+    st.markdown("### ♀ EVE · Venus Noise (VN)")
+    if not pos:
+        st.info("Inserisci nominativo e locator nella scheda 🏠 Stazione: la scheda EVE parte dalla tua posizione.")
+        return
+    lat, lon, h = pos
+    st.caption("Il rumore termico di Venere: un disco di poco più di un primo d'arco a 600 K (10GHz) che con la "
+               "parabola della stazione dà qualche centesimo o decimo di kelvin. Più vicina è Venere più rumore "
+               "arriva, ma vicino alla congiunzione inferiore è anche accanto al Sole.")
+    left, right = st.columns([1.0, 1.6], gap="large")
+    with left:
+        t = viewctl.time_bar("eve", steps=STEPS)
+        v = venus.now(t, lat, lon, h)
+        v.el_transit = 90 - abs(lat - v.dec)
+        up = st.radio("Orientamento", ["zenith", "north"], horizontal=True, key="eve_up",
+                      format_func=lambda k: i18n.tr({"zenith": "Zenit in alto (come la vedi)",
+                                                     "north": "Nord celeste in alto"}[k]),
+                      label_visibility="collapsed")
+        _picture(t, lat, lon, h, up, v)
+    with right:
+        _now_box(v)
+        setups = _setups(D)
+        bw = _bw_hz()
+        sfu = SUN_SFU_ASSUMED
+        _band_table(setups, v, sfu, bw)
+        _calendar_box(D, setups, lat, lon, h, sfu, bw, t)
+    _windows_box(D, setups, lat, lon, h, sfu, bw)
+    _method_box()
+
+
+def _picture(t, lat, lon, h, up, v):
+    from PIL import Image, ImageDraw, ImageFont
+    img, info = venus_map.render(t, lat, lon, h, size=560, up=up)
+    im = Image.fromarray(img)
+    dr = ImageDraw.Draw(im)
+    try:
+        font = ImageFont.load_default(size=15)
+    except TypeError:
+        font = ImageFont.load_default()
+    for m in info["features"]:
+        x, y = m["x"], m["y"]
+        dr.ellipse((x - 2.5, y - 2.5, x + 2.5, y + 2.5), outline=(255, 240, 200))
+        tw = dr.textlength(m["name"], font=font)
+        tx = x + 6 if x + 6 + tw < info["size"] - 4 else x - 6 - tw
+        dr.text((tx, y - 9), m["name"], fill=(255, 240, 200) if m["lit"] else (215, 200, 170), font=font,
+                stroke_width=2, stroke_fill=(0, 0, 0))
+    xn, yn, vis = info["north"]
+    if vis:
+        dr.text((xn - 5, yn - 9), "N", fill=(120, 200, 255), font=font, stroke_width=2, stroke_fill=(0, 0, 0))
+    sx, sy = info["sun_dir"]
+    r = math.hypot(sx, sy)
+    if r > 1:
+        n = info["size"]
+        cx, cy = n / 2 + sx / r * n * 0.47, n / 2 + sy / r * n * 0.47
+        dr.ellipse((cx - 7, cy - 7, cx + 7, cy + 7), fill=(255, 200, 40), outline=(255, 240, 160))
+        tw = dr.textlength(i18n.tr("Sole"), font=font)
+        dr.text((min(max(cx - tw / 2, 4), n - tw - 4), cy + 9 if cy < n / 2 else cy - 26), i18n.tr("Sole"),
+                fill=(255, 210, 60), font=font, stroke_width=2, stroke_fill=(0, 0, 0))
+    _st.image(im, width="stretch")
+    lat0, lon0 = info["sub_obs"]
+    st.caption(f"{t.astimezone().strftime('%d/%m/%Y %H:%M')} · " +
+               i18n.tr("faccia verso la Terra") + f": {lon0 % 360:.0f}° E, {lat0:+.0f}° · " +
+               i18n.tr("illuminata") + f" {100 * v.illum:.0f} % · " +
+               i18n.tr("ruota al contrario in 243 giorni") + ". " +
+               i18n.tr("Superficie: mappa radar Magellan (NASA/JPL, PIA00255–PIA00256): le nuvole la nascondono alla "
+                       "luce ma non alle microonde."))
+
+
+def _now_box(v: venus.VenusNow):
+    m = st.columns(6)
+    m[0].metric("Distanza", f"{v.dist_au:.3f} AU", help=f"{v.dist_km / 1e6:,.1f} " + i18n.tr("milioni di km"))
+    m[1].metric("Diametro", f"{v.diam_arcsec:.1f}″")
+    m[2].metric("Dal Sole", f"{v.elong_deg:.1f}°", help=i18n.tr("Angolo Sole–Venere visto dalla stazione"))
+    m[3].metric("Azimut", f"{v.az:.0f}°")
+    m[4].metric("Elevazione", f"{v.el:.0f}°")
+    m[5].metric("Luce (andata)", f"{v.light_time_s / 60:.1f} min",
+                help=i18n.tr("Il rumore che senti adesso è partito da Venere questi minuti fa"))
+    if v.el < 0:
+        st.caption("🌑 " + i18n.tr("Venere è sotto l'orizzonte in questo momento: la tabella usa l'elevazione al "
+                                   "passaggio in meridiano di oggi") + f" ({v.el_transit:.0f}°).")
+
+
+def _band_table(setups, v, sfu, bw):
+    if v.el < 0:
+        import copy
+        v = copy.copy(v)
+        v.el = v.el_transit
+    keys = list(setups) or ["10G", "24G", "47G"]
+    rows = [band_row(k, setups.get(k), v, sfu, bw) for k in keys]
+    head = ["Banda", "Parabola", "T sistema", "T Venere", "ΔT antenna", "Y atteso", "rispetto alla Luna",
+            "Sole nei lobi", "5σ in (teorico)"]
+    th = "".join(f"<th style='text-align:right;padding:3px 10px'>{html.escape(i18n.tr(x))}</th>" for x in head)
+    tr = ""
+    for r in rows:
+        a = r["assumed"]
+        sun_col = OK if r["sun_ok"] else BAD
+        tr += ("<tr>"
+               f"<td style='padding:3px 10px;color:{BAND_COLORS.get(r['key'], '#000')};font-weight:600'>{band_label(r['key'])}</td>"
+               f"<td style='text-align:right;padding:3px 10px'>{_o(f'{r['D']:.1f} m', 'D_m' in a)} · "
+               f"{_o(f'η {100 * r['eta']:.0f} %', 'eta_ap' in a)}</td>"
+               f"<td style='text-align:right;padding:3px 10px'>{_o(f'{r['tsys']:.0f} K', bool(a & {'nf_db'}))}</td>"
+               f"<td style='text-align:right;padding:3px 10px'>{_o(f'{r['tb']:.0f} K', r['tb_assumed'])}</td>"
+               f"<td style='text-align:right;padding:3px 10px;font-weight:600'>{r['dta']:.3f} K</td>"
+               f"<td style='text-align:right;padding:3px 10px;font-weight:600'>{r['y_mdb']:.1f} mdB</td>"
+               f"<td style='text-align:right;padding:3px 10px'>{r['vs_moon_db']:.0f} dB</td>"
+               f"<td style='text-align:right;padding:3px 10px;color:{sun_col}'>{_o(f'{r['side']:.2f} K')}</td>"
+               f"<td style='text-align:right;padding:3px 10px'>{_fmt_t(r['t5'])}</td></tr>")
+    st.markdown(f"<table style='width:100%;border-collapse:collapse;font-size:0.92rem'><tr>{th}</tr>{tr}</table>",
+                unsafe_allow_html=True)
+    st.markdown(f"<span style='color:{ASSUMED_COLOR};font-size:0.82rem'>● " + html.escape(i18n.tr("presunto")) +
+                " · " + html.escape(i18n.tr("Sole a 15.4 GHz")) + f" {sfu:.0f} SFU, " +
+                html.escape(i18n.tr("lobi laterali dall'inviluppo ITU-R 29 − 25 log θ")) + " · " +
+                html.escape(i18n.tr("5σ con commutazione ON/OFF e banda di misura")) +
+                f" {bw / 1e6:g} MHz: " + html.escape(i18n.tr("il limite vero è la stabilità del guadagno")) +
+                "</span>", unsafe_allow_html=True)
+
+
+def _calendar_box(D, setups, lat, lon, h, sfu, bw, t):
+    key = active.band(D) if active.band(D) in (setups or {}) else (next(iter(setups)) if setups else "10G")
+    day0 = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0, tzinfo=None)
+    rows, conj = _calendar(lat, lon, h, day0.isoformat())
+    s = setups.get(key)
+    xs, ys, elong = [], [], []
+    for r in rows:
+        f = active.BAND_GHZ[key]
+        ss = dict(DEFAULT_SETUP, **(s or {}))
+        ss.setdefault("band_ghz", f)
+        dta = venus.delta_ta(f, float(ss["D_m"]), float(ss["eta_ap"]), r[2])
+        xs.append(r[0])
+        ys.append(dta)
+        elong.append(r[3])
+    z = viewctl.zoom_bar("eve_cal")
+    fig = go.Figure()
+    fig.add_trace(go.Scatter(x=xs, y=ys, name=i18n.tr("ΔT di Venere") + f" {band_label(key)} (K)",
+                             line=dict(color=BAND_COLORS.get(key), width=2.5)))
+    fig.add_trace(go.Scatter(x=[None], y=[None], mode="markers", name=i18n.tr("finestra buona"),
+                             marker=dict(symbol="square", size=12, color="rgba(64,192,87,0.35)")))
+    fig.add_trace(go.Scatter(x=xs, y=elong, name=i18n.tr("distanza dal Sole") + " (°)", yaxis="y2",
+                             line=dict(color="#fab005", width=1.5, dash="dot")))
+    for c in conj:
+        fig.add_vline(x=c.replace(tzinfo=None), line=dict(color="#868e96", width=1, dash="dash"))
+        fig.add_annotation(x=c.replace(tzinfo=None), y=1.02, yref="paper", text=c.strftime("%d/%m/%Y"),
+                           showarrow=False, font=dict(size=11, color="#495057"))
+    for x in _windows(lat, lon, h, day0.isoformat(), key, s, sfu, bw):
+        fig.add_vrect(x0=x["from"], x1=x["to"] + timedelta(days=1), fillcolor="#40c057", opacity=0.18, line_width=0)
+    fig.add_vline(x=t.replace(tzinfo=None), line=dict(color="#e03131", width=1.5))
+    x0, x1 = xs[0], xs[-1]
+    if z:
+        span = (x1 - x0) / 2 ** z
+        a = max(x0, min(x1 - span, t.replace(tzinfo=None) - span / 2))
+        fig.update_xaxes(range=[a, a + span])
+    fig.update_layout(height=330, margin=dict(l=10, r=10, t=30, b=10), legend=dict(orientation="h", y=-0.18),
+                      yaxis=dict(title="K", rangemode="tozero"),
+                      yaxis2=dict(title="°", overlaying="y", side="right", range=[0, 50], showgrid=False),
+                      dragmode=False)
+    st.plotly_chart(fig, config=viewctl.CONFIG_NO_WHEEL, width="stretch")
+
+
+def _windows_box(D, setups, lat, lon, h, sfu, bw):
+    key = active.band(D) if active.band(D) in (setups or {}) else (next(iter(setups)) if setups else "10G")
+    day0 = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0, tzinfo=None)
+    w = _windows(lat, lon, h, day0.isoformat(), key, setups.get(key), sfu, bw)
+    st.markdown("#### 🗓️ " + i18n.tr("Finestre migliori") + f" · {band_label(key)}")
+    if not w:
+        st.caption(i18n.tr("Nessuna finestra nei prossimi anni con questi valori."))
+        return
+    th = "".join(f"<th style='text-align:left;padding:3px 10px'>{html.escape(i18n.tr(x))}</th>" for x in
+                 ["Massima vicinanza", "Venere", "Dal", "Al", "Giorno migliore", "Y", "ΔT", "Dal Sole",
+                  "Elevazione al transito", "Diametro"])
+    tr = ""
+    for x in w:
+        tr += ("<tr>" + "".join(f"<td style='padding:3px 10px'>{c}</td>" for c in (
+            x["conj"].strftime("%d/%m/%Y"),
+            i18n.tr("della sera") if x["side"] == "before" else i18n.tr("del mattino"),
+            x["from"].strftime("%d/%m/%Y"), x["to"].strftime("%d/%m/%Y"), "<b>" + x["best"].strftime("%d/%m/%Y") + "</b>",
+            f"{x['y_best']:.1f} mdB", f"{x['dta']:.3f} K", f"{x['elong']:.0f}°", f"{x['el']:.0f}°", f"{x['diam']:.0f}″")) +
+            "</tr>")
+    st.markdown(f"<table style='width:100%;border-collapse:collapse;font-size:0.92rem'><tr>{th}</tr>{tr}</table>",
+                unsafe_allow_html=True)
+    st.caption(i18n.tr("Finestra: Venere ad almeno 5° dal Sole, Sole nei lobi laterali sotto il 30 % del segnale di Venere e Y "
+                       "almeno metà del massimo. Nei giorni di massima vicinanza Venere passa troppo vicina al Sole."))
+
+
+def _method_box():
+    with st.expander("📏 " + i18n.tr("Come si misura il rumore di Venere"), expanded=False):
+        st.markdown(i18n.tr(
+            "1. **Banda**: il segnale più forte rispetto al rumore di sistema è a 24GHz; a 10GHz il sistema è più "
+            "stabile e Venere è più calda (625 K).\n"
+            "2. **ON/OFF**: 30 s su Venere, 30 s fuori (1,5 fasci di lato, mai verso il Sole), poi di nuovo, per "
+            "decine di cicli: la differenza media è il rumore di Venere. La deriva lenta del guadagno si annulla.\n"
+            "3. **Stabilità**: Y atteso è di pochi millesimi di dB; il guadagno di LNA e transverter deve restare "
+            "stabile entro 0,001 dB per ciclo (LNA in temperatura, niente sole diretto sull'illuminatore).\n"
+            "4. **Puntamento**: Venere non si vede di giorno; serve il tracking di DriverDish su Venere, "
+            "controllato prima sul Sole.\n"
+            "5. **Precedente**: DL0SHF con 7 m a 10GHz (gennaio 2014) ha misurato 0,03 dB, in accordo con le "
+            "previsioni (portia.astrophysik.uni-kiel.de)."))
