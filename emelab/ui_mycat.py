@@ -64,6 +64,12 @@ def tab(D):
     ui._catalog_box(D, ("LNA", "SW", "PA", "TWT", "TRV"), "mcc")
 
 
+def _wide(notes: bool = False) -> dict:
+    """The columns that the automatic width cuts («0.105 dB/m @ 10.368 GHz»): wide enough for the whole text."""
+    w = {"Dato chiave": 175} | ({"Note": 285, "Guadagno (dB)": 95, "Psat (dBm)": 80, "NF (dB)": 65} if notes else {})
+    return {i18n.tr(k): _st.column_config.Column(width=v) for k, v in w.items()}
+
+
 def _key_value(r: dict, ex: dict) -> str:
     """the number that says most about a component that is not an amplifier"""
     if ex.get("loss_db_m") is not None:
@@ -106,7 +112,7 @@ def _starter_box(D):
                              "Già tuo": "✅" if parts._key(r["part"], r["maker"]) in have else ""} for r in rows])
         tab.columns = [i18n.tr(x) for x in tab.columns]
         ev = st.dataframe(tab, hide_index=True, width="stretch", key=f"mc_st_tab_{band:g}", on_select="rerun",
-                          selection_mode="multi-row")
+                          selection_mode="multi-row", column_config=_wide(True))
         picked = [rows[i] for i in (getattr(getattr(ev, "selection", None), "rows", None) or []) if 0 <= i < len(rows)]
         if st.button(f"➕ {i18n.tr('Aggiungi alla Libreria Componenti')} ({len(picked)})", key="mc_st_add", type="primary",
                      disabled=not picked):
@@ -149,7 +155,7 @@ def _library(D, rows):
                       "Verificato": "⚠️" if r.get("verified") == 0 else "✅"})
     tab = pd.DataFrame(table)
     tab.columns = [i18n.tr(x) for x in tab.columns]
-    st.dataframe(tab, hide_index=True, width="stretch")
+    st.dataframe(tab, hide_index=True, width="stretch", column_config=_wide())
     st.caption("📄 = datasheet salvato su questo PC. ✅ = valori controllati e salvati da te. ⚠️ = preso dai componenti "
                "comuni: controllalo sul tuo datasheet («✏️ Modifica», poi salva).")
     if not show:
@@ -253,7 +259,8 @@ def form(D, key: str, init: dict | None = None, kind: str | None = None):
                 cur = i18n.tr(v) if v else ""
                 opts = opts if cur in opts else opts + [cur]
                 texts[k] = col.selectbox(f":orange[{i18n.tr(lab)}]" if o else lab, opts, index=opts.index(cur),
-                                         key=f"{stamp}_{cat}_{k}", accept_new_options=True)
+                                         key=f"{stamp}_{cat}_{k}", accept_new_options=True,
+                                         placeholder="Scegli o aggiungi")      # the long one is cut in a narrow column
             else:
                 texts[k] = col.text_input(f":orange[{i18n.tr(lab)}]" if o else lab, v or "", key=f"{stamp}_{cat}_{k}",
                                           placeholder="WR-42" if k == "waveguide" else "100 × 80 × 40")

@@ -252,7 +252,8 @@ def tab(D):
                 xs = [i18n.tr("ingresso")] + [s["name"] for s in R["tx"]["stages"]]
                 ys = [cfg["p_in"]] + [s["p_out_dbm"] for s in R["tx"]["stages"]]
                 fig.add_scatter(name=nm, x=xs, y=ys, mode="lines+markers+text", line_color=col,
-                                text=[f"{y:.1f}" for y in ys], textposition="top center")
+                                text=[f"{y:.1f}" for y in ys], textposition="top center",
+                                cliponaxis=False)             # the highest value is on the edge: its number stays whole
             fig.update_layout(title=i18n.tr("Potenza lungo la catena (dBm)"), height=290,
                               margin=dict(l=10, r=10, t=40, b=10), legend=dict(orientation="h", y=1.12, x=1, xanchor="right"))
             st.plotly_chart(fig, width="stretch", key="cd_tx_chart")

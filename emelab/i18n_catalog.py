@@ -1476,6 +1476,7 @@ ENTRIES = [
     ('Uso un GPSDO (promemoria prima di operare)', 'I use a GPSDO (reminder before operating)'),
     ('✅ GPSDO acceso e agganciato', '✅ GPSDO on and locked'),
     ("Scegli un'opzione", 'Choose an option'),
+    ("Scegli o aggiungi", 'Choose or add'),
     ("Scegli o aggiungi un'opzione", 'Choose or add an option'),
     ('Scegli le opzioni', 'Choose options'),
     ('Scegli o aggiungi opzioni', 'Choose or add options'),

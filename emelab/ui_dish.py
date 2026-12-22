@@ -598,7 +598,7 @@ def _pass_chart(D):
     for a, b, _ in w:
         if a < ts[-1]:
             fig.add_vrect(x0=_local(a), x1=_local(min(b, ts[-1])), fillcolor=GREEN, opacity=.13, line_width=0)
-            fig.add_annotation(x=_local(a), y=8, text=f"{T('utile')} {_local(a):%H:%M}–{_local(b):%H:%M}", showarrow=False, xanchor="left", font_size=12)
+            fig.add_annotation(x=_local(a), y=8, text=f"{T('utile')} {_local(a):%H:%M}–{_local(b):%H:%M}", showarrow=False, xanchor="left", xshift=4, font_size=12)
     fig.add_vline(x=_local(now), line_color=BLUE)
     fig.update_layout(title=dict(text="Passaggio e limiti, ora locale", font_size=15), height=256, margin=dict(l=5, r=5, t=34, b=5),
                       yaxis=dict(range=[0, 90], ticksuffix="°"), xaxis=dict(range=[_local(ts[0]), _local(ts[-1])]), showlegend=False)
