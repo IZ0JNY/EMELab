@@ -12,7 +12,7 @@ import streamlit as _st
 import emelab
 from emelab import coach, i18n, nav, tab_order, ui, ui_backup, ui_camera, ui_chain, ui_cw, ui_freqerr, ui_gpsdo, ui_dish, ui_dpol, ui_eve, ui_live, ui_lna_market, ui_horizon, ui_meteo, ui_moon, ui_mycat, ui_nanoham, ui_noise, ui_q65lab, ui_radio, ui_skydome, ui_wsjtx_panel
 from emelab import settings as openems_local
-from emelab import charts, dismiss, session, stallwatch, wsqueue
+from emelab import charts, dismiss, session, stallwatch, windows, wsqueue
 
 charts.install()                             # wheel zoom on every Plotly chart, kept across refreshes
 wsqueue.lift()                               # Streamlit drops sessions whose send queue passes 500 messages
@@ -26,8 +26,11 @@ st = i18n.wrap(_st)
 S = st.session_state
 if "lang" not in S:
     S.lang = i18n.default_lang()
+windows.begin()
+_extra = bool(windows.number())              # an extra window on another monitor: no pop-ups, sidebar closed
 i18n.set_lang(S.lang)
-st.set_page_config(page_title="EMELab — Laboratorio di misure e pianificazione EME", page_icon="🌕", layout="wide")
+st.set_page_config(page_title="EMELab — Laboratorio di misure e pianificazione EME", page_icon="🌕", layout="wide",
+                   initial_sidebar_state="collapsed" if _extra else "auto")
 
 
 def _set_lang():
@@ -52,7 +55,9 @@ def _biblio_dialog():
 
 D = ui._db()
 ui._wsjtx_autostart()                # keeps listening to WSJT-X in the background if it was switched on
-if "update_info" not in S:                         # new version on GitHub: checked once per launch (as in FeedLab)
+if _extra:
+    pass                                           # said once, in the main window
+elif "update_info" not in S:                       # new version on GitHub: checked once per launch (as in FeedLab)
     from emelab import updates as _updates
     S["update_info"] = _updates.check(emelab.__version__, i18n.get_lang())
     if S["update_info"]:
@@ -98,7 +103,8 @@ def _show_counters():
 _show_counters()
 ui_dish.startup()
 with st.sidebar:
-    ui_dish.sidebar_stop()                                   # ⛔ at hand in every tab while the motors are enabled
+    if not _extra:
+        windows.follow()                                     # ⛔ at hand in every tab while the motors are enabled
     session.sidebar(st, ui._wsjtx_service())  # Ivan: pop-ups only during «▶ Inizia sessione EME»; else one quiet line
     ui_lna_market.sidebar_notice()                   # 🆕 new LNA/SSPA of the weekly market research (downloaded in background)
     st.divider()
@@ -266,14 +272,17 @@ if not openems_local.load_settings().get("cam_enabled"):
 if "nanoham" in S["tabs_on"]:
     ui_nanoham.ensure_running()               # the nanoHam boards are read (and logged) with any tab open
 _on_air = session.active()                  # Ivan: pop-ups and alarms only during «▶ Inizia sessione EME»
-with st.sidebar:
-    ui_live.watchdog_sidebar(D)               # watchdogs and camera alarm with any tab open
+if not _extra:
+    with st.sidebar:
+        ui_live.watchdog_sidebar(D)           # watchdogs and camera alarm with any tab open
 nav.register({k: l for k, l, _ in TABS})          # a click on an alert opens Live (or the alert's tab)
-if _on_air:
+if _on_air and not _extra:
     ui._wsjtx_banner()               # WSJT-X settings that do not fit the band
 with _st.sidebar:
     dismiss.hook()                               # «Chiudi» in the pop-ups closes them at once (see dismiss.py)
-if not _on_air:
+if _extra:
+    pass                                         # the pop-ups open in the main window only
+elif not _on_air:
     S["wj_alert_keys"] = []
 elif not S.pop("_update_dialog", False):
     ui_wsjtx_panel.popup(ui._wsjtx_service())   # pop-up when a QSO parameter is off (closed twice: never again)
@@ -286,7 +295,7 @@ _lab = {k: i18n.tr(l) for k, l, _ in TABS}
 _of_label = {v: k for k, v in _lab.items()}
 _shown_keys = [k for k, _, _ in shown]
 # the open tab is kept as its (translated) label in S["main_tab"]: nav.goto() and «Chi posso collegare» set it
-_active = _of_label.get(S.get("main_tab"))
+_active = _of_label.get(S.get("main_tab")) or windows.tab_asked()
 if _active not in _shown_keys:
     _active = _shown_keys[0]
 S["main_tab"] = _lab[_active]
@@ -305,11 +314,14 @@ with _st.container(key="main_menu"):          # one row after the other, each as
     S["menu_tabs"] = _active
     _st.pills(i18n.tr("Schede"), _shown_keys, selection_mode="single", key="menu_tabs", format_func=_lab.get,
               label_visibility="collapsed", on_change=_menu_pick)
+windows.shows(_active, _lab[_active])
+windows.bar(_shown_keys, _lab)
 # Only the open tab is drawn (before, with the tab bar, EMELab drew every tab at each click): pages open faster.
 if _active != "new" and S.get("em_af_was_open"):
     S["em_af_was_open"] = False                     # ➕ Nuova misura reads the instruments again when it is reopened
 _all = os.environ.get("EMELAB_RENDER") == "all"     # tests: every tab drawn one under the other, as the old tab bar did
-if _active != "radio" and not _all and "emelab.radio_scope" in sys.modules:
+if (_active != "radio" and not _all and "emelab.radio_scope" in sys.modules
+        and not windows.shown_elsewhere("radio")):
     sys.modules["emelab.radio_scope"].stop()        # the Radio scope lets go of the IC-9700 audio once you leave the tab
 for k, _, fn in shown:
     if k != _active and not _all:
