@@ -1,4 +1,15 @@
+import os
+
 import pytest
+
+
+def pytest_collection_modifyitems(config, items):
+    """EMELAB_TEST_SHARD=2/4 runs the 2nd of 4 parts of the suite (the CI runs all the parts, on 4 machines)."""
+    shard = os.environ.get("EMELAB_TEST_SHARD")
+    if shard:
+        k, n = map(int, shard.split("/"))
+        config.hook.pytest_deselected(items=[it for i, it in enumerate(items) if i % n != k - 1])
+        items[:] = items[k - 1::n]
 
 
 @pytest.fixture(autouse=True)
