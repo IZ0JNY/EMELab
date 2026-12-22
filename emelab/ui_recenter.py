@@ -80,7 +80,7 @@ def _why_not(get_status, rad) -> str | None:
         return "avvia prima il radiometro qui sopra (SDRconnect collegato, IQ in arrivo)"
     from emelab import dish
     if dish.native() and (get_status is None or not get_status()):
-        return "collega la centralina nella scheda 🎯 Tracking"
+        return "collega il Controller nella scheda 🎯 Tracking"
     if dish.native() and not dish.get().armed:
         return "abilita i motori nella scheda 🎯 Tracking"
     if get_status is None:

@@ -138,7 +138,7 @@ def _status(D, hp):
     sets = openems_local.load_settings()
     if dish.native():
         _st.session_state["ea_problems"] = []
-        st.info("EMELab è collegato direttamente alla centralina: DriverDish non serve più.")
+        st.info("EMELab è collegato direttamente al Controller: DriverDish non serve più.")
         if not dish.get().open and st.button("Torna a leggere da DriverDish", key="ea_back"):
             openems_local.save_settings(dish_native=False, dd_live=False)
             _st.rerun()

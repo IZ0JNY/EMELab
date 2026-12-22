@@ -110,14 +110,14 @@ class Bus:
         while len(data) < n:
             chunk = self._sock.recv(n - len(data))
             if not chunk:
-                raise BusError("la centralina ha chiuso la connessione")
+                raise BusError("il Controller ha chiuso la connessione")
             data += chunk
         return data
 
     def _need(self, n: int) -> bytes:
         d = self._recv(n)
         if len(d) < n:
-            raise BusError("la centralina non risponde")
+            raise BusError("il Controller non risponde")
         return d
 
     def transact(self, unit: int, pdu: bytes) -> bytes:
@@ -127,13 +127,13 @@ class Bus:
             time.sleep(0.002)
         with self.lock:
             if self._ser is None and self._sock is None:
-                raise BusError("centralina non collegata")
+                raise BusError("Controller non collegato")
             try:
                 return self._tcp(unit, pdu) if self._sock is not None else self._rtu(unit, pdu)
             except BusError:
                 raise
             except (OSError, ValueError) as e:                # pyserial errors are OSError
-                raise BusError(str(e) or "la centralina non risponde") from e
+                raise BusError(str(e) or "il Controller non risponde") from e
 
     def _rtu(self, unit, pdu):
         s = self._ser
@@ -165,7 +165,7 @@ class Bus:
     @staticmethod
     def _ok(ans: bytes) -> bytes:
         if ans[0] & 0x80:
-            raise Refused(f"la centralina rifiuta la richiesta (codice {ans[1]})")
+            raise Refused(f"il Controller rifiuta la richiesta (codice {ans[1]})")
         return ans
 
     # -- requests

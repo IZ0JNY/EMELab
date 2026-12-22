@@ -44,6 +44,7 @@ SETTLE_S = 3.0                   # time given to the axes to stand still
 CLOCK_S = 1.0                    # step of the PC clock that stops tracking
 NO_PAGE_S = 30.0                 # no EMELab page open for this long → stop
 OFFSET_MAX = 5.0
+EL_TOP = 90.0                    # Ivan: «elevazione si deve fermare a 90 massimo»
 ENCODER_KEYS = {"EncoderType", "EncoderBits", "EncoderMulti", "Turn", *bus.CUSTOM_REGS}
 AXES = (("az", bus.AZ), ("el", bus.EL))
 TARGETS = {"moon": "🌕 Luna", "sun": "☀️ Sole", "venus": "♀️ Venere", "taua": "Tau A", "casa": "Cas A", "cyga": "Cyg A",
@@ -160,6 +161,7 @@ class DishControl:
         self._thread = None
         self._t_read = 0.0
         self.host, self.port = "emelab", 0
+        self._written = 0                # parameter writings so far
         self._rest: dict = {}            # where each axis was left still
         self._settle, self._hold_stop, self._owed = 0.0, False, False
         self._skew = self._t_loop = self._no_page = None
@@ -237,7 +239,7 @@ class DishControl:
     # ------------------------------------------------------------ reading
     def _read(self):
         """Both axes and the state bits; raises BusError. Values that cannot be true are an error, not a reading."""
-        new = {}
+        new, gen = {}, self._written
         for ax, unit in AXES:
             p = self.bus.read_block(unit, bus.AXIS_REGS)
             if self.has_custom:
@@ -256,6 +258,8 @@ class DishControl:
                     raise
         now = time.monotonic()
         with self._lk:
+            if gen != self._written:                          # read while parameters were being written: already old
+                return
             old, dt, was = self.params, now - self._t_read, self.coils
             self.params, self.coils = new, coils
             self._t_read = now
@@ -321,9 +325,9 @@ class DishControl:
             except bus.BusError as e:
                 self._note_error(e)
                 if self.motion and time.monotonic() - self._t_read > LOST_S:
-                    self.stop("la centralina non risponde: " + self.error)
+                    self.stop("il Controller non risponde: " + self.error)
                 elif self.armed and time.monotonic() - self._t_read > LOST_S:
-                    self.stop("la centralina non risponde: " + self.error)
+                    self.stop("il Controller non risponde: " + self.error)
                 elif not self.motion and time.monotonic() - self._t_read > 5:
                     try:                                      # cable back in, controller restarted: reopen
                         self.bus.close()
@@ -361,29 +365,39 @@ class DishControl:
         c = self.controller_limits()
         for ax in ("az", "el"):
             if not c[ax]:
-                return f"limiti {ax.upper()} non validi nella centralina: controllali in «Encoder e assi»"
+                return f"limiti {ax.upper()} non validi nel Controller: controllali in «Encoder e assi»"
         o = self.own_limits()
         if not o:
             return "conferma prima i limiti AZ ed EL della parabola"
+        if any(c[ax][0] < float(o[ax][0]) - 0.01 or c[ax][1] > float(o[ax][1]) + 0.01 for ax in ("az", "el")):
+            return "i limiti nel Controller sono più larghi di quelli confermati: confermali di nuovo"
         if any(abs(a - b) > 0.01 for ax in ("az", "el") for a, b in zip(o["seen"][ax], c[ax])):
-            return "i limiti nella centralina sono cambiati: controllali e confermali di nuovo"
+            return "i limiti nel Controller sono cambiati: controllali e confermali di nuovo"
         if not self.limits("az") or not self.limits("el"):
-            return "i limiti di EMELab e della centralina non hanno una zona in comune"
+            return "i limiti di EMELab e del Controller non hanno una zona in comune"
         return None
 
     def confirm_limits(self, az: tuple[float, float], el: tuple[float, float]):
+        """The user's limits: kept by EMELab and, where the controller has others, written there too (backup, write,
+        read back), so that both barriers stop the dish at the same place. Nothing moves."""
         c = self.controller_limits()
         if not c["az"] or not c["el"]:
-            raise DishError("limiti non letti dalla centralina")
+            raise DishError("limiti non letti dal Controller")
         for ax, v in (("az", az), ("el", el)):
             if not (math.isfinite(v[0]) and math.isfinite(v[1]) and v[1] - v[0] > 2 * MARGIN):
                 raise DishError("il limite minimo deve essere più basso del massimo")
-            if v[0] < c[ax][0] - 0.01 or v[1] > c[ax][1] + 0.01:
-                raise DishError(f"i limiti {ax.upper()} non possono superare quelli della centralina "
-                                f"({c[ax][0]:g}°…{c[ax][1]:g}°)")
+            if v[0] < -360 or v[1] > 720:
+                raise DishError(f"valore non valido: {ax.upper()}")
+        if el[1] > EL_TOP + 0.01:
+            raise DishError(f"l'elevazione si ferma a {EL_TOP:g}° al massimo")
         if self.motion:
             raise DishError("ferma prima la parabola")
         self.armed = False
+        for ax, v in (("az", az), ("el", el)):
+            new = {k: float(x) for k, x, now in (("PositionMin", v[0], c[ax][0]), ("PositionMax", v[1], c[ax][1])) if abs(x - now) > 0.01}
+            if new and self.write_params(ax, new)["bad"]:
+                raise DishError(f"il Controller non ha accettato i limiti {ax.upper()}")
+        c = self.controller_limits()
         openems_local.save_settings(dish_limits={"az": list(az), "el": list(el), "seen": {k: list(v) for k, v in c.items()}})
         self.log("limiti confermati", f"AZ {az[0]:g}…{az[1]:g} EL {el[0]:g}…{el[1]:g}")
 
@@ -392,12 +406,12 @@ class DishControl:
         """The user gives EMELab the control of the motors. Nothing moves."""
         with self._lk:
             if self.bus is None or not self.connected or time.monotonic() - self._t_read > LOST_S:
-                raise DishError("centralina non collegata")
+                raise DishError("Controller non collegato")
             why = self.limits_problem()
             if why:
                 raise DishError(why)
             if len(self.coils) > bus.COIL_STOW and self.coils[bus.COIL_STOW]:
-                raise DishError("ingresso di emergenza (stow) attivo sulla centralina")
+                raise DishError("ingresso di emergenza (stow) attivo sul Controller")
             if any(self.coils[1:3]) or self._owed or time.monotonic() < self._settle:
                 raise DishError("la parabola non è ancora ferma: riprova fra qualche secondo")
             self.armed, self.message = True, ""
@@ -406,11 +420,11 @@ class DishControl:
     # ------------------------------------------------------------ movement
     def _check(self, az: float | None, el: float | None):
         if self.bus is None or not self.connected or time.monotonic() - self._t_read > LOST_S:
-            raise DishError("centralina non collegata")
+            raise DishError("Controller non collegato")
         if not self.armed:
             raise DishError("motori bloccati: accendi «Abilita i motori»")
         if len(self.coils) > bus.COIL_STOW and self.coils[bus.COIL_STOW]:
-            raise DishError("ingresso di emergenza (stow) attivo sulla centralina")
+            raise DishError("ingresso di emergenza (stow) attivo sul Controller")
         why = self.limits_problem()
         if why:
             raise DishError(why)
@@ -478,7 +492,7 @@ class DishControl:
                 self.add_offset(**{axis: step})
                 return
             if not self.last:
-                raise DishError("centralina non collegata")
+                raise DishError("Controller non collegato")
             v = self.last["dish_" + axis] + step
             self.goto(**{axis: v}, why="a mano")
 
@@ -487,7 +501,7 @@ class DishControl:
         for ax, _ in AXES:
             p = self.params[ax]
             if not p:
-                raise DishError("centralina non collegata")
+                raise DishError("Controller non collegato")
             if name == "PositionStow" and p[name] == -1:      # −1 = no stow position for this axis
                 continue
             v[ax] = p[name]
@@ -609,7 +623,7 @@ class DishControl:
                 return
             now, why = time.monotonic(), None
             if len(self.coils) > bus.COIL_STOW and self.coils[bus.COIL_STOW]:
-                why = "ingresso di emergenza (stow) attivo sulla centralina"
+                why = "ingresso di emergenza (stow) attivo sul Controller"
             why = self.limits_problem() or why
             for ax, _ in AXES:
                 p, goal = self.params[ax], m["cmd"].get(ax)
@@ -674,7 +688,7 @@ class DishControl:
         for ax, _ in AXES:
             p = self.params[ax]
             if not p:
-                raise DishError("centralina non collegata")
+                raise DishError("Controller non collegato")
             out[ax] = {k: v for k, v in p.items() if bus.ALL_REGS[k][2]}
         return out
 
@@ -682,7 +696,7 @@ class DishControl:
         d = openems_local.config_dir() / "dish"
         d.mkdir(exist_ok=True)
         s = self.snapshot()
-        p = d / f"centralina-{self._clock():%Y%m%d-%H%M%S}.json"
+        p = d / f"controller-{self._clock():%Y%m%d-%H%M%S}.json"
         p.write_text(json.dumps(s, indent=1), encoding="utf-8")
         return str(p)
 
@@ -693,7 +707,7 @@ class DishControl:
             if self.motion or any(self.coils[1:3]):
                 raise DishError("ferma prima la parabola: i parametri si scrivono ad assi fermi")
             if not self.connected or not self.params[axis]:
-                raise DishError("centralina non collegata")
+                raise DishError("Controller non collegato")
             check_params(axis, {**self.params[axis], **values})
             for k in values:
                 if k not in bus.ALL_REGS or not bus.ALL_REGS[k][2] or k not in self.params[axis]:
@@ -705,6 +719,7 @@ class DishControl:
             try:
                 for k, v in values.items():
                     self.bus.write_value(unit, k, v)
+                self._written += 1
                 time.sleep(0.05)
                 self._read()
             except bus.BusError as e:

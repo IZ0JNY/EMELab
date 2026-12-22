@@ -41,7 +41,7 @@ CSS = """<style>
 table.dtab{width:100%;border-collapse:collapse;font-size:.88rem}
 table.dtab td,table.dtab th{padding:3px 6px;border-bottom:1px solid rgba(128,132,149,.2);text-align:right}
 table.dtab td:first-child,table.dtab th:first-child{text-align:left}
-.dprot{display:grid;grid-template-columns:repeat(3,1fr);gap:2px 16px;font-size:.86rem;line-height:1.5}
+.dprot{display:grid;grid-template-columns:auto auto;gap:1px 10px;font-size:.84rem;line-height:1.45}
 .st-key-dish_estop,.st-key-dish_estop>div,.st-key-dish_estop [data-testid=stButton]{width:100%}
 .st-key-dish_estop button{height:180px;border-radius:50%!important;width:180px!important;margin:6px auto;display:flex;border:9px solid #8d0f12!important;
  color:#fff!important;background:radial-gradient(circle at 38% 30%,#ff6a5e,#e0201b 45%,#b30f12)!important;box-shadow:0 4px 12px rgba(0,0,0,.35)}
@@ -145,7 +145,7 @@ def _connect_box(D, d):
             port = c[1].selectbox("Porta COM", opts, index=0 if opts else None, key="dish_port", accept_new_options=True)
             baud = c[2].number_input("Velocità", 9600, 921600, int(sets.get("dish_baud") or bus.BAUD), 9600, key="dish_baud")
         else:
-            port = c[1].text_input("Indirizzo della centralina", sets.get("dish_host") or "", key="dish_host")
+            port = c[1].text_input("Indirizzo del Controller", sets.get("dish_host") or "", key="dish_host")
             baud = c[2].number_input("Porta Modbus", 1, 65535, int(sets.get("dish_tcp") or bus.TCP_PORT), key="dish_tcp")
         if c[3].button("🔌 Collega", type="primary", key="dish_on", width="stretch", disabled=not port):
             try:
@@ -160,7 +160,7 @@ def _connect_box(D, d):
                 _st.rerun()
             except dish.DishError as e:
                 _st.session_state["dish_no"] = str(e)
-        c[4].markdown("**⚪ Centralina non collegata.** Collegarsi legge soltanto: i motori restano bloccati finché non li "
+        c[4].markdown("**⚪ Controller non collegato.** Collegarsi legge soltanto: i motori restano bloccati finché non li "
                       "abiliti tu. DriverDish deve essere chiuso, la porta è una sola.")
         no = _st.session_state.pop("dish_no", None)
         if no:
@@ -172,7 +172,7 @@ def _status_bar(D):
     now = datetime.now(timezone.utc)
     r, m = d.last or {}, d.motion
     age = (now - r["utc"]).total_seconds() if r.get("utc") else None
-    col, bits = ("#fff6e0", "#eecb7a"), []
+    col, bits = ("#f1f3f6", "#c3c9d2"), []
     if d.message and not d.armed and d.message != "arrivata":
         col = ("#fdecec", "#e79a9a")
         head = "🔴 " + ("STOP" if d.message == "STOP" else T("STOP DI PROTEZIONE")) + " · " + T("MOTORI BLOCCATI")
@@ -190,7 +190,7 @@ def _status_bar(D):
         col, head = ("#e8f1fb", "#b5cfeb"), "🔵 " + T("IN MOVIMENTO")
     else:
         head = "🟡 " + T("MOTORI ABILITATI") + ", " + T("parabola ferma")
-    bits.append(T("Centralina") + f" <b>{html.escape(d.link)}</b> · fw {d.firmware}")
+    bits.append(T("Controller") + f" <b>{html.escape(d.link)}</b> · fw {d.firmware}")
     if d.error:
         bits.append(f"<b style='color:{RED}'>⚠️ {html.escape(T(d.error))}</b>")
     elif age is not None:
@@ -330,16 +330,16 @@ def dial(val, tgt, lim, el=False) -> str:
     s.append(f'<circle cx="{cx}" cy="{cy}" r="6" fill="{BLUE if val is not None else GREY}"/>')
     if tgt is not None and (not el or tgt >= -2):
         x, y = p(tgt, r)
-        s.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="9" fill="#f4c430" stroke="#7a5c00" stroke-width="1.5"/>')
-    vb = "30 8 262 200" if el else "20 1 260 260"
+        s.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="9" fill="#f4c430" stroke="#fff" stroke-width="1.5"/>')
+    vb = "30 8 262 200" if el else "17 -2 266 266"
     w, h = vb.split()[2:]
     svg = f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{vb}" width="{w}" height="{h}" font-family="sans-serif">{"".join(s)}</svg>'
-    return f'<img style="width:100%;height:250px;object-fit:contain" src="data:image/svg+xml;base64,{base64.b64encode(svg.encode()).decode()}">'
+    return f'<img style="width:100%;height:{215 if el else 425}px;object-fit:contain" src="data:image/svg+xml;base64,{base64.b64encode(svg.encode()).decode()}">'
 
 
 # protection shown → words of the message of a stop that it caused
-PROTECTIONS = (("Dentro i limiti AZ ed EL", "limiti"), ("Limiti anche nella centralina", "limiti nella centralina"),
-               ("Centralina che risponde", "non risponde"), ("Encoder senza salti", "salto"),
+PROTECTIONS = (("Dentro i limiti AZ ed EL", "limiti"), ("Limiti anche nel Controller", "limiti nel Controller"),
+               ("Controller che risponde", "non risponde"), ("Encoder senza salti", "salto"),
                ("Il motore gira e l'encoder cambia", "encoder non cambia"), ("Va verso il bersaglio", "si allontana"),
                ("Nessun movimento non chiesto", "senza comando"), ("Finecorsa e stow liberi", "finecorsa|stow"),
                ("Orologio e PC regolari", "orologio|fermo|aperta"))
@@ -383,7 +383,7 @@ def _dials(D):
     d = dish.get()
     r = d.last or {}
     tgt = _target_now(D, d)
-    c = st.columns(2, gap="small")
+    c = st.columns([1.2, 1], gap="small")               # Ivan: the azimuth circle must be large
     trk = bool(d.motion and d.motion["kind"] == "track")
     for col, ax, ttl, t in ((c[0], "az", "AZIMUT", tgt[0]), (c[1], "el", "ELEVAZIONE", tgt[1])):
         v, lim = r.get("dish_" + ax), d.limits(ax)
@@ -396,7 +396,7 @@ def _dials(D):
                  f"{num(v)}{'°' if v is not None else ''}</div></div><div class='dkv'><span>🟡 {T('Bersaglio')}</span><span>{num(t)}°</span>"
                  f"<span>{T('Errore')}</span><span style='color:{GREEN if trk and e is not None and abs(e) < .05 else 'inherit'}'>{num(e, 3, True)}°</span>"
                  f"<span>Offset</span><span>{num(d.off[ax], 3, True)}°</span></div></div></div>")
-    _st.html(f"<div class='dcard'><h5>🛡️ {T('Protezioni')} <span>· {T('se una scatta: STOP e motori bloccati finché non li riabiliti tu')}</span></h5>"
+    c[1].html(f"<div class='dcard'><h5>🛡️ {T('Protezioni')} <span>· {T('se una scatta: STOP e motori bloccati')}</span></h5>"
              "<div class='dprot'>" + "".join(f"<span>{ {True: '✅', False: '❌', None: '➖'}[ok]} {T(x)}</span>" for ok, x in protections(d)) + "</div></div>")
 
 
@@ -488,7 +488,7 @@ def _why_no_window(D, d) -> str:
     if stn.get("lat") is None:
         return "inserisci la posizione nella scheda Stazione"
     if not d.own_limits():
-        return "collega la centralina e conferma i limiti: qui compaiono gli orari utili"
+        return "collega il Controller e conferma i limiti: qui compaiono gli orari utili"
     return "nessuna finestra utile nei prossimi 7 giorni"
 
 
@@ -544,22 +544,27 @@ def _limits_box(d, always=False):
     c0 = d.controller_limits()
     with st.container(border=True):
         if why:
-            st.warning(why)
+            st.info(why)
         if not c0["az"] or not c0["el"]:
             return
         raw = openems_local.load_settings().get("dish_limits") or {}
 
+        lo, top = {"az": -360.0, "el": -90.0}, {"az": 720.0, "el": dish.EL_TOP}
+
         def start(ax, i):
-            v = (raw.get(ax) or [0.0, 90.0] if ax == "el" else raw.get(ax) or c0[ax])[i]
-            return float(min(max(v, c0[ax][0]), c0[ax][1]))
+            v = (raw.get(ax) or c0[ax])[i]
+            return float(min(max(v, lo[ax]), top[ax]))
         c = st.columns([1, 1, 1, 1, 1.5, 2.6], vertical_alignment="bottom")
-        v = [c[i].number_input(l, float(c0[ax][0]), float(c0[ax][1]), start(ax, j), 1.0, key=f"dish_lim_{ax}{j}")
+        v = [c[i].number_input(l, lo[ax], top[ax], start(ax, j), 1.0, key=f"dish_lim_{ax}{j}")
              for i, (l, ax, j) in enumerate((("AZ minimo (°)", "az", 0), ("AZ massimo (°)", "az", 1), ("EL minimo (°)", "el", 0), ("EL massimo (°)", "el", 1)))]
-        if c[4].button("✅ Confermo questi limiti", key="dish_lim_ok", type="primary" if why else "secondary", width="stretch"):
+        if c[4].button("✅ Confermo questi limiti", key="dish_lim_ok", type="primary" if why else "secondary", width="stretch",
+                       disabled=any(x is None for x in v)):
             _say(d.confirm_limits, (v[0], v[1]), (v[2], v[3]), done="Limiti confermati")
             _st.rerun()
-        c[5].caption(T("EMELab non manda mai la parabola fuori da questi limiti. Nella centralina ci sono") +
-                     f" AZ {c0['az'][0]:g}°…{c0['az'][1]:g}°, EL {c0['el'][0]:g}°…{c0['el'][1]:g}°: " + T("qui puoi solo stringerli."))
+        c[5].caption(T("EMELab non manda mai la parabola fuori da questi limiti. Nel Controller ci sono") +
+                     f" AZ {c0['az'][0]:g}°…{c0['az'][1]:g}°, EL {c0['el'][0]:g}°…{c0['el'][1]:g}°: " + T("quando confermi, EMELab scrive i tuoi anche lì dopo aver salvato una copia."))
+        if all(x is not None for x in v) and (v[0] < c0["az"][0] or v[1] > c0["az"][1] or v[2] < c0["el"][0] or v[3] > c0["el"][1]):
+            st.error("Attenzione: più larghi dei limiti che ci sono ora nel Controller. Conferma solo se la parabola ci arriva senza toccare.")
         no = _st.session_state.get("dish_no")
         if no and always:
             st.error(no)
@@ -568,7 +573,7 @@ def _limits_box(d, always=False):
 # ------------------------------------------------------------------ Encoder e assi
 def _enc_page(D, d):
     if not d.open or not d.params["az"]:
-        st.info("Collega la centralina: qui compaiono i parametri letti da lei.")
+        st.info("Collega il Controller: qui compaiono i parametri letti da lui.")
         _import_box(d)
         return
     c = st.columns([1, 1, 1.3, 1.3, 1.6], vertical_alignment="bottom")
@@ -666,7 +671,7 @@ def _axis_form(D, d, ax):
             c[2].html(f"<div class='dcard' style='background:rgba(255,170,40,.12)'>Offset {num(p['OffSet'])}° → <b>{num(z)}°</b><br>"
                       f"<span style='font-size:.82rem'>{T('la lettura cambia di')} {num(ch, 3, True)}°</span></div>")
             if abs(ch) > 2:
-                st.warning("Cambio grande: con lo zero si spostano anche i limiti. Controlla dove si ferma davvero la parabola.")
+                st.error("Cambio grande: con lo zero si spostano anche i limiti. Controlla dove si ferma davvero la parabola.")
             if d.off[ax] and ref != "hand":
                 st.caption("Dopo la taratura azzera l'offset di EMELab nella pagina Tracking: altrimenti si somma.")
     else:
@@ -693,7 +698,7 @@ def _axis_form(D, d, ax):
         c[0].markdown(f"**{len(new)}** " + T("modifiche da scrivere") + ": " + ", ".join(f"{k} {p[k]:g} → {v:g}" for k, v in new.items()))
     else:
         c[0].caption("Nessuna modifica. EMELab salva una copia, scrive, rilegge e confronta; poi i motori restano bloccati.")
-    if c[1].button("✍️ Scrivi nella centralina", key=f"dish_write_{ax}", type="primary", width="stretch", disabled=not new or bool(d.motion)):
+    if c[1].button("✍️ Scrivi nel Controller", key=f"dish_write_{ax}", type="primary", width="stretch", disabled=not new or bool(d.motion)):
         _st.session_state.pop("dish_no", None)
         r = _say(d.write_params, ax, new)
         if r:
@@ -703,7 +708,7 @@ def _axis_form(D, d, ax):
 def _after_write(r):
     S = _st.session_state
     if r["bad"]:
-        S["dish_no"] = T("la centralina non ha accettato") + ": " + ", ".join(r["bad"])
+        S["dish_no"] = T("il Controller non ha accettato") + ": " + ", ".join(r["bad"])
     else:
         S["dish_done"] = T("Scritto e riletto: tutto uguale. Copia dei valori di prima") + ": " + Path(r["copy"]).name
     for k in [k for k in S if str(k).startswith("dishp_")]:
@@ -712,11 +717,11 @@ def _after_write(r):
 
 
 def _restore_box(d):
-    files = sorted((openems_local.config_dir() / "dish").glob("centralina-*.json"), reverse=True)
+    files = sorted((openems_local.config_dir() / "dish").glob("controller-*.json"), reverse=True)
     if not files:
         st.caption("Nessuna copia salvata.")
         return
-    f = st.selectbox("Copia", files, format_func=lambda p: p.stem.replace("centralina-", ""), key="dish_restore")
+    f = st.selectbox("Copia", files, format_func=lambda p: p.stem.replace("controller-", ""), key="dish_restore")
     try:
         old = json.loads(f.read_text(encoding="utf-8"))
         diff = {ax: {k: v for k, v in old[ax].items() if k in d.params[ax] and bus.ALL_REGS[k][2] and abs(float(v) - float(d.params[ax][k])) > 1e-4}
@@ -728,7 +733,7 @@ def _restore_box(d):
         for k, v in diff[ax].items():
             st.markdown(f"{ax.upper()} · {k}: {d.params[ax][k]:g} → **{v:g}**")
     if not any(diff.values()):
-        st.caption("Uguale a quello che c'è nella centralina.")
+        st.caption("Uguale a quello che c'è nel Controller.")
     elif st.button("↩️ Scrivi questi valori", key="dish_restore_go", type="primary"):
         r = None
         for ax in diff:
@@ -740,7 +745,7 @@ def _restore_box(d):
 
 
 def _import_box(d):
-    st.caption("Prende da DriverDish porta, velocità e offset di puntamento. Encoder e limiti sono già nella centralina.")
+    st.caption("Prende da DriverDish porta, velocità e offset di puntamento. Encoder e limiti sono già nel Controller.")
     texts = {}
     for n in (DD_DRIVER, DD_APP):
         try:

@@ -93,12 +93,14 @@ def test_connecting_only_reads_and_every_command_needs_the_users_ok(rig):
     for cmd in (lambda: d.goto(az=100), lambda: d.jog("az", 0.1), lambda: d.park(), lambda: d.track("moon", ST)):
         with pytest.raises(dish.DishError):
             cmd()
+    assert f.writes == []
     with pytest.raises(dish.DishError, match="limiti"):       # limits not confirmed yet
         d.arm()
     d.confirm_limits((80, 210), (0, 90))
     with pytest.raises(dish.DishError, match="bloccati"):
         d.goto(az=100)
-    assert f.positions == [] and f.writes == [] and f.stops == 0
+    assert f.positions == [] and f.stops == 0
+    assert f.param(3, "PositionMin") == 0 and f.param(3, "PositionMax") == 90      # the second barrier, in the controller
 
 
 @pytest.mark.parametrize("az,el", [(79, None), (80.1, None), (210, None), (None, -0.5), (None, 91), (None, 0.1), (float("nan"), None), (300, 40)])
@@ -109,10 +111,20 @@ def test_no_command_outside_the_limits(rig, az, el):
     assert f.positions == [] and d.motion is None
 
 
-def test_limits_wider_than_the_controllers_are_refused(rig):
+def test_the_controller_gets_the_users_limits(rig):
     d, f = rig(arm=False)
-    with pytest.raises(dish.DishError):
-        d.confirm_limits((70, 210), (0, 90))
+    d.confirm_limits((85, 205), (-1, 90))
+    assert f.param(2, "PositionMin") == 85 and f.param(3, "PositionMin") == -1
+    d.confirm_limits((80, 210), (0, 90))
+    assert f.param(2, "PositionMin") == 80
+    with pytest.raises(dish.DishError, match="90"):
+        d.confirm_limits((80, 210), (0, 100))
+    f.put(3, bus.ALL_REGS["PositionMax"][0], bus.encode(185, "f"))      # someone widens the controller's elevation
+    assert until(lambda: "larghi" in (d.limits_problem() or ""))
+    with pytest.raises(dish.DishError, match="larghi"):
+        d.arm()
+    d.confirm_limits((80, 210), (0, 90))
+    assert f.param(3, "PositionMax") == 90
     f.put(2, bus.ALL_REGS["PositionMax"][0], bus.encode(200, "f"))      # changed behind our back
     assert until(lambda: d.params["az"]["PositionMax"] == 200)
     with pytest.raises(dish.DishError, match="cambiati"):

@@ -60,9 +60,14 @@ def test_page_with_controller(env, lang):
         assert not at.exception
         b = {x.key: x for x in at.button}
         assert b["dish_arm"].disabled and "dish_lim_ok" in b                    # limits first
-        b["dish_lim_ok"].click()
+        assert [next(x for x in at.number_input if x.key == "dish_lim_" + k).value for k in ("az0", "az1", "el0", "el1")] == [80, 210, -1, 90]
+        for k, v in (("dish_lim_el0", 0.0), ("dish_lim_el1", 90.0)):
+            next(x for x in at.number_input if x.key == k).set_value(v)
+        at.run()
+        next(x for x in at.button if x.key == "dish_lim_ok").click()
         at.run()
         assert env.own_limits()["az"] == [80, 210] and env.own_limits()["el"] == [0, 90]
+        time.sleep(max(0.0, env._settle - time.monotonic()) + 0.1)               # limits just written: axes given time to be still
         next(x for x in at.button if x.key == "dish_arm").click()
         at.run()
         assert env.armed and f.positions == []
