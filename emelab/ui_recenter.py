@@ -243,7 +243,8 @@ def _heatmap(job, height=360, big=""):
     tick = 0.5 if max(vals) > 1 else round(max(vals) / 2, 3)
     mesh = isinstance(job, rc.Mesh)
     fig.update_layout(height=height, margin=dict(l=66 if mesh else 50, r=10, t=36, b=36), showlegend=False, plot_bgcolor="#fff",
-                      xaxis=dict(title=i18n.tr("Offset AZ dal centro (°)" if mesh else "Offset AZ (°)"), dtick=tick, zeroline=False,
+                      xaxis=dict(title=i18n.tr("Offset AZ dal centro (°)" if mesh else "Offset AZ (°)"), zeroline=False,
+                                 dtick=tick if height >= 360 else 2 * tick, tickangle=0,     # few labels where it is narrow
                                  range=[-m, m]),
                       yaxis=dict(title=i18n.tr("Offset EL dal centro (°)" if mesh else "Offset EL (°)"), dtick=tick, zeroline=False,
                                  range=[-m, m]))
@@ -267,8 +268,9 @@ def _cross_table(job, height=360, big=""):
             ys.append(se * rc.step_deg(job.hpbw_deg))
             zs.append(job.points[k]["db"] - ref)
     fig = go.Figure(go.Scatter(x=xs, y=ys, mode="markers+text", text=[f"{z:+.2f} dB" for z in zs],
-                               textposition="top center", hoverinfo="skip",
-                               marker=dict(size=26, color=zs, colorscale=SCALE, cmin=min(zs + [-0.5]), cmax=0.05,
+                               textposition=["bottom left" if not x and not y else "middle right" if not x else "top center"
+                                             for x, y in zip(xs, ys, strict=True)], hoverinfo="skip",      # never on a line or a point
+                               marker=dict(size=26 if height > 200 else 16, color=zs, colorscale=SCALE, cmin=min(zs + [-0.5]), cmax=0.05,
                                            line=dict(width=1, color="#495057"))))
     r = job.result
     if r:
