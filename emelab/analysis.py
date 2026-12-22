@@ -222,7 +222,7 @@ def improvements(setup: dict, el_deg: float = 30.0, t_c: float = 15.0, rh: float
         ts = tsys_cold(s, atmos.sky_temperature(a, t_c))["sys"]
         g = float(s.get("gain_dbi", 0)) - float(s.get("line_loss_db", 0))
         if rms is not None:                            # Ruze relative to the setup's own surface error
-            r0 = float(s.get("rms_mm", 0.0))
+            r0 = float(s.get("rms_mm", 0.3))
             g += -10 * math.log10(math.e) * ((4 * math.pi * rms / lam) ** 2 - (4 * math.pi * r0 / lam) ** 2)
         hp = hpbw_of(s)
         pl = 12.04 * (point_err / hp) ** 2

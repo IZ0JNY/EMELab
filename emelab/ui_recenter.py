@@ -168,7 +168,8 @@ def _panel(D, hp, kind):
     else:
         b[3].button(i18n.tr("Chiudi"), key="rc_shut", width="stretch", disabled=not showing(), on_click=lambda: J.update(shut=True))
     _watch(watch, rad, hp, y, busy)
-    if why and why.startswith("⚠️"):
+    warned = bool(why and why.startswith("⚠️"))
+    if warned:
         st.warning(why)
         why = ""
     if not showing():
@@ -181,9 +182,11 @@ def _panel(D, hp, kind):
     with st.container(key="rc_map"):
         said = job.state == "fatta" and job.result           # the proposal needs its place below
         short = said and (not said.get("ok") or (ver is not None and ver.state != "fatta"))
-        draw(job, 150 if short else 215 if said else 310)
-        # a click on the picture opens it large; not a dialog: that would cover the STOP
-        st.button("🔍", key="rc_open", on_click=lambda: S.update(rc_big=True), help=i18n.tr("premi per ingrandire"))
+        room = (0 if on else 46) + (70 if warned else 0)     # the radiometer closed after a map: its button and warning
+        if not (said and warned):                            # with the result below there is no place: back with the radiometer
+            draw(job, max(150, (150 if short else 215 if said else 310) - room))
+            # a click on the picture opens it large; not a dialog: that would cover the STOP
+            st.button("🔍", key="rc_open", on_click=lambda: S.update(rc_big=True), help=i18n.tr("premi per ingrandire"))
     if S.get("rc_big"):
         with st.container(key="rc_big"):
             c = st.columns([170, 550], gap="small")

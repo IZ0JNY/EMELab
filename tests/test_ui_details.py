@@ -9,6 +9,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 import plotly.graph_objects as go
+import pytest
 
 from emelab import autofill, i18n, sdrconnect, ui, ui_live, ui_skydome
 
@@ -105,3 +106,11 @@ def test_name_at_the_edge_of_the_sky_is_not_cut():
     """V404 Cyg at 0.1° next to Cyg A: every side was taken and its name went under the axis."""
     sides = ui_skydome._label_sides([("Cyg A", 326.0, 3.0), ("V404 Cyg", 318.2, 0.1)])
     assert sides["V404 Cyg"].startswith("top")
+
+
+def test_a_better_dish_surface_never_costs_db():
+    """A setup without its surface error is taken as 0.30 mm everywhere: halving it gains, it does not lose (22/12/2026)."""
+    from emelab import analysis
+    s = {"band_ghz": 24.048, "D_m": 2.4, "eta_ap": 0.6, "gain_dbi": 53.0, "nf_db": 0.7, "line_loss_db": 0.2, "edge_taper_db": 12}
+    r = next(x for x in analysis.improvements(s) if "RMS" in x["label"])
+    assert r["d_gt"] > 0.2 and r["d_echo"] == pytest.approx(2 * r["d_gt"])
