@@ -13,10 +13,11 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import numpy as np
+import pandas  # noqa: F401  (loaded before the charts: plotly fails if another thread is still importing it)
 import plotly.graph_objects as go
 import streamlit as _st
 
-from emelab import active, astro, dish, ea3hmj, i18n, sunscan
+from emelab import active, astro, comports, dish, ea3hmj, i18n, sunscan
 from emelab import dish_bus as bus
 from emelab import settings as openems_local
 from emelab.stations import band_label
@@ -152,6 +153,7 @@ def _connect_box(D, d):
                 if how == "serial":
                     d.connect(port=str(port).strip(), baud=int(baud))
                     openems_local.save_settings(dish_port=str(port).strip(), dish_baud=int(baud), dish_link=how)
+                    comports.set_dish(port)
                 else:
                     d.connect(host=str(port).strip(), tcp_port=int(baud))
                     openems_local.save_settings(dish_host=str(port).strip(), dish_tcp=int(baud), dish_link=how)
@@ -774,6 +776,8 @@ def _import_box(d):
 @_st.cache_resource(show_spinner=False)
 def startup():
     """Once per start of EMELab: the controller is never connected by itself, so the other tabs do not wait for it."""
+    sets = openems_local.load_settings()
+    comports.set_dish(sets.get("dish_port") if sets.get("dish_link") != "tcp" else "")
     if dish.native() and not dish.get().open:
         openems_local.save_settings(dd_live=False)
     return True

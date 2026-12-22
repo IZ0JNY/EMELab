@@ -21,7 +21,7 @@ from pathlib import Path
 
 import streamlit as _st
 
-from emelab import i18n, nanoham as nh
+from emelab import comports, i18n, nanoham as nh
 from emelab import settings as openems_local
 from emelab.logbook import BAND_COLORS
 
@@ -74,6 +74,9 @@ def load_cfg(sets: dict | None = None) -> dict:
         for b in d["boards"]:                   # Ivan: no DEMO board in EMELab (the simulator is for the tests only)
             if b.demo:
                 b.port = ""
+    for b in d["boards"]:                       # the dish controller's COM port is never a nanoHam's
+        if comports.is_dish(b.port):
+            b.port = ""
     graphs = d.get("graphs") if isinstance(d.get("graphs"), dict) else {}
     d["graphs"] = {k: g for k, v in graphs.items() if (g := nh.clean_graphs(v)) is not None}
     d.setdefault("log_on", False)
@@ -580,7 +583,7 @@ def outputs_from_rows(rows) -> list:
 
 
 def _port_options(b) -> tuple[list[str], dict]:
-    ports = nh.serial_ports()
+    ports = [p for p in nh.serial_ports() if not comports.is_dish(p[0])]
     fiber = nh.guess_fiber_port()
     names = [""] + [p for p, _ in ports] + ([nh.DEMO_PORT] if demo_allowed() else [])
     if b.port not in names:

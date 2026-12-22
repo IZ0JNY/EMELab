@@ -12,7 +12,7 @@ from datetime import datetime, timezone
 
 import streamlit as _st
 
-from emelab import i18n, icom, stations
+from emelab import comports, i18n, icom, stations
 from emelab import settings as openems_local
 
 st = i18n.wrap(_st)
@@ -471,7 +471,7 @@ def _connection(sets):
         elif src == "serial":
             try:
                 from emelab import gpsdo
-                ports = [p for p, _ in gpsdo.serial_ports()]
+                ports = [p for p, _ in gpsdo.serial_ports() if not comports.is_dish(p)]
             except Exception:
                 ports = []
             port = c[0].selectbox("Porta COM", ports or [sets.get("radio_port") or "COM3"], key="rad_port")
@@ -487,7 +487,7 @@ def _connection(sets):
         elif src == "rigctld":
             try:
                 from emelab import gpsdo
-                ports = [p for p, _ in gpsdo.serial_ports()]
+                ports = [p for p, _ in gpsdo.serial_ports() if not comports.is_dish(p)]
             except Exception:
                 ports = []
             cur_port = sets.get("radio_port") or "COM3"

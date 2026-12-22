@@ -28,6 +28,7 @@ import threading
 import time
 from datetime import datetime, timedelta, timezone
 
+from emelab import comports
 from emelab import dish_bus as bus
 from emelab import settings as openems_local
 
@@ -178,6 +179,10 @@ class DishControl:
 
     def connect(self, port: str = "", baud: int = bus.BAUD, host: str = "", tcp_port: int = bus.TCP_PORT):
         self.disconnect()
+        with comports.dish_claims("" if host else port):          # nanoHam, Radio and GPSDO let go of this port
+            self._connect(port, baud, host, tcp_port)
+
+    def _connect(self, port, baud, host, tcp_port):
         b = self._make_bus(port=port, baud=baud, host=host, tcp_port=tcp_port)
         try:
             b.open()
@@ -828,7 +833,10 @@ def _open_error(e: Exception, name: str) -> str:
     if isinstance(e, ImportError):
         return "manca pyserial"
     if "access" in low and "denied" in low or "permission" in low or "negato" in low:
-        return f"{name} è già in uso: chiudi DriverDish e riprova"
+        who = comports.running_programs()                      # not EMELab: its other tabs have let go of the port
+        if who:
+            return f"{name} è occupata da un altro programma. Aperti adesso: {', '.join(who)}"
+        return f"{name} è occupata da un altro programma o da una seconda finestra di EMELab"
     if "could not open" in low or "filenotfound" in low:
         return f"{name} non trovata: controlla il cavo e la porta"
     return f"{name}: {t}"

@@ -22,6 +22,8 @@ import re
 import socket
 import time
 
+from emelab import comports
+
 DEFAULT_ADDR = 0xA2        # IC-9700 default CI-V address
 CTRL_ADDR = 0xE0           # controller (PC)
 PREAMBLE, EOM, OK, NG = 0xFE, 0xFD, 0xFB, 0xFA
@@ -231,6 +233,8 @@ class CivSerial:
 
     def __enter__(self):
         import serial                  # pyserial
+        if comports.is_dish(self.port):
+            raise IOError(comports.RESERVED)
         self.ser = serial.Serial(self.port, self.baud, timeout=0.05, write_timeout=0.5)
         self.ser.reset_input_buffer()
         return self
@@ -547,6 +551,8 @@ def start_rigctld(exe: str, port: str, baud: int = 115200, tcp: int = 4532):
     import sys
     if rigctld_alive("127.0.0.1", tcp):
         return True, "rigctld è già in ascolto"
+    if comports.is_dish(port):
+        return False, comports.RESERVED
     flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) if sys.platform == "win32" else 0
     try:
         _RIGCTLD_PROC = subprocess.Popen([exe, "-m", str(HAMLIB_IC9700), "-r", port, "-s", str(int(baud)),

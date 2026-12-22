@@ -230,7 +230,7 @@ def test_console_files_copied_unchanged():
     assert sorted(p.name for p in d.glob("*.py")) == ["__init__.py", "analysis.py", "link.py"]
     src = (d / "SOURCE.txt").read_text(encoding="utf-8")
     assert "sync_nanoham_console.py" in src and "commit:" in src
-    assert nh.Board is nh._pc.Board and nh.reader is nh._pc.reader       # a wrapper, not a copy
+    assert nh.Board is nh._pc.Board and nh.Reader is nh._pc.Reader and nh.stop_reader is nh._pc.stop_reader       # a wrapper, not a copy
     assert nh.CONSOLE_VERSION
 
 

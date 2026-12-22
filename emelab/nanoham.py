@@ -16,7 +16,7 @@ import dataclasses
 import threading
 import time
 
-from emelab import nanoham_pc
+from emelab import comports, nanoham_pc
 from emelab.nanoham_pc import analysis  # noqa: F401  (the 🔎 Analisi page)
 from emelab.nanoham_pc import link as _pc
 
@@ -29,12 +29,25 @@ OUT_STATE_CH = _pc.OUT_STATE_CH
 Channel, Output, Board, Reader, CsvLog, AlarmArm = _pc.Channel, _pc.Output, _pc.Board, _pc.Reader, _pc.CsvLog, _pc.AlarmArm
 parse_line, link_state, alarm_of = _pc.parse_line, _pc.link_state, _pc.alarm_of
 serial_ports, guess_fiber_port, nanoham_outputs = _pc.serial_ports, _pc.guess_fiber_port, _pc.nanoham_outputs
-reader, stop_reader, active_ports, logger = _pc.reader, _pc.stop_reader, _pc.active_ports, _pc.logger
+stop_reader, active_ports, logger = _pc.stop_reader, _pc.active_ports, _pc.logger
 wifi_value_ok, label_ok, signal_bars = _pc.wifi_value_ok, _pc.label_ok, _pc.signal_bars
 
 BANDS = ("10GHz", "24GHz", "47GHz", "76GHz", "134GHz")   # one NanoHam per setup, all EMELab bands
 BANDS_ON = ("10GHz", "24GHz", "47GHz")    # Ivan's setups today: the 76 and 134 GHz boards start OFF
 LIVE_DEFAULT = (1, 5, 6, 7)               # shown in the 🔴 Live strip until chosen: V Helix, T box, T heatsink, PTT
+
+
+def reader(port: str, baud: int = BAUD):
+    """The reader of one port; None on the dish controller's port, which is never opened from here."""
+    return None if comports.is_dish(port) else _pc.reader(port, baud)
+
+
+def release_port(port: str, wait_s: float = 2.0):
+    """Closes the reader of this port, if any, and waits until the port is really free."""
+    for p, r in list(_pc._READERS.items()):
+        if p.strip().upper() == port.strip().upper():
+            stop_reader(p)
+            r._thread.join(wait_s)
 
 
 def current_logger():
@@ -122,7 +135,8 @@ def auto_port(boards: list, band: str, ports=None) -> bool:
     b = board_for_band(boards, band)
     if b is None or b.port.strip() or b.mode == "WIFI" or not b.enabled:
         return False
-    p = guess_fiber_port(ports)
+    ports = _pc._ports() if ports is None else ports
+    p = guess_fiber_port([x for x in ports if not comports.is_dish(x[0])])
     if not p or any(x.port == p and x.enabled for x in boards if x is not b):
         return False
     b.port = p
@@ -255,7 +269,7 @@ class Service:
             if b.enabled and b.configured:
                 self.guards.setdefault(b.name, Guard()).step(b, now)
                 eff.append(self.effective(b))
-        want = {b.link for b in eff}
+        want = {b.link for b in eff if not comports.is_dish(b.link)}
         for p in active_ports():
             if p not in want:
                 stop_reader(p)
