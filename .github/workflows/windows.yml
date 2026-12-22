@@ -218,18 +218,18 @@ jobs:
             echo "publish=true" >> "$GITHUB_OUTPUT"
           fi
       - uses: actions/download-artifact@v4
-        if: steps.ver.outputs.publish == 'true'
         with:
           pattern: EMELab-Windows-*
           merge-multiple: true
           path: dist
           github-token: ${{ github.token }}
           run-id: ${{ needs.reuse.outputs.run || github.run_id }}
+      - name: Check the files (also when this version is already published)
+        run: cd dist && sha256sum -c <(tr -d '\r' < SHA256SUMS.txt)
       - name: Publish
         if: steps.ver.outputs.publish == 'true'
         env:
           VERSION: ${{ steps.ver.outputs.version }}
         run: |
-          (cd dist && sha256sum -c <(tr -d '\r' < SHA256SUMS.txt))
           gh release create "v$VERSION" "dist/EMELab-Setup-$VERSION.exe" "dist/EMELab-$VERSION-portable.zip" dist/SHA256SUMS.txt \
             --target "$GITHUB_SHA" --latest --title "EMELab v$VERSION per Windows" --notes-file windows/RELEASE_NOTES.md
