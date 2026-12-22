@@ -1,5 +1,5 @@
 """🎯 Tracking and 🧭 Encoder pages: without a controller nothing is invented; with one (a test-only controller made of
-numbers) the page shows its readings, and EMERGENCY STOP takes the control away."""
+numbers) the page shows its readings, and STOP takes the control away."""
 import time
 
 import pytest
@@ -76,7 +76,7 @@ def test_page_with_controller(env, lang):
         assert any(x.key == "dish_estop_b3" for x in at.button)                 # also in the sidebar
         next(x for x in at.button if x.key == "dish_estop_b").click()
         at.run()
-        assert not env.armed and f.stops == 1
+        assert not env.armed and f.stops >= 1
         assert not _run(lang, "enc").exception
         assert not at.exception
     finally:

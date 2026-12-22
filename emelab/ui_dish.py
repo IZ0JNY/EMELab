@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Ivan De Cesaris, IZ0JNY
-"""🎯 Tracking tab: EMELab drives the dish (emelab/dish.py). «Tracking» with the EMERGENCY STOP, the dials, the
+"""🎯 Tracking tab: EMELab drives the dish (emelab/dish.py). «Tracking» with the STOP, the dials, the
 protections and the times when the Moon is inside the limits; «Encoder e assi» reads and writes the parameters of the
 motor controller. Only numbers read from the controller are shown: without it the page says so."""
 from __future__ import annotations
@@ -42,13 +42,11 @@ table.dtab{width:100%;border-collapse:collapse;font-size:.88rem}
 table.dtab td,table.dtab th{padding:3px 6px;border-bottom:1px solid rgba(128,132,149,.2);text-align:right}
 table.dtab td:first-child,table.dtab th:first-child{text-align:left}
 .dprot{display:grid;grid-template-columns:repeat(3,1fr);gap:2px 16px;font-size:.86rem;line-height:1.5}
-.st-key-dish_estop{background:repeating-linear-gradient(135deg,#ffd200 0 14px,#1b1b1b 14px 28px);border-radius:14px;padding:12px}
-.st-key-dish_estop>div,.st-key-dish_estop [data-testid=stButton]{width:100%}
-.st-key-dish_estop button{height:172px;border-radius:50%!important;width:172px!important;margin:0 auto;display:flex;border:9px solid #8d0f12!important;
- color:#fff!important;background:radial-gradient(circle at 38% 30%,#ff6a5e,#e0201b 45%,#b30f12)!important;box-shadow:0 0 0 8px #ffd200,0 6px 14px 6px rgba(0,0,0,.45)}
-.st-key-dish_estop button p{font-size:1.18rem!important;font-weight:900;line-height:1.25;white-space:nowrap;text-shadow:0 2px 2px rgba(0,0,0,.4)}
-.st-key-dish_estop button strong{font-size:2.3rem;font-weight:900}
-.st-key-dish_estop_bar button,.st-key-dish_estop_side button{background:#d3201c!important;color:#fff!important;border:3px solid #ffd200!important}
+.st-key-dish_estop,.st-key-dish_estop>div,.st-key-dish_estop [data-testid=stButton]{width:100%}
+.st-key-dish_estop button{height:180px;border-radius:50%!important;width:180px!important;margin:6px auto;display:flex;border:9px solid #8d0f12!important;
+ color:#fff!important;background:radial-gradient(circle at 38% 30%,#ff6a5e,#e0201b 45%,#b30f12)!important;box-shadow:0 4px 12px rgba(0,0,0,.35)}
+.st-key-dish_estop button p{font-size:3rem!important;font-weight:900;line-height:1;white-space:nowrap;text-shadow:0 2px 2px rgba(0,0,0,.4)}
+.st-key-dish_estop_bar button,.st-key-dish_estop_side button{background:#d3201c!important;color:#fff!important;border:none!important}
 .st-key-dish_estop_bar button p,.st-key-dish_estop_side button p{font-weight:900!important}
 </style>"""
 
@@ -82,9 +80,21 @@ def _say(fn, *a, done: str = "", **kw):
         _st.session_state["dish_no"] = str(e)
 
 
+def _quick_js():
+    """The STOP buttons act on the press, before the click is over and without the page (dish.quick_stop)."""
+    port, path = dish.quick_stop()
+    try:
+        _st.html(f"""<script>(()=>{{const w=window,u='http://127.0.0.1:{port}{path}';w.__dishStop=u;
+if(w.__dishStopOn)return;w.__dishStopOn=1;document.addEventListener('pointerdown',e=>{{
+if(e.target.closest&&e.target.closest('.st-key-dish_estop button,.st-key-dish_estop_bar button,.st-key-dish_estop_side button'))
+fetch(w.__dishStop,{{method:'POST',mode:'no-cors',keepalive:true}}).catch(()=>{{}})}},true)}})()</script>""", unsafe_allow_javascript=True)
+    except TypeError:                                   # older Streamlit: the button works through the page only
+        pass
+
+
 def _estop():
     _st.session_state.pop("dish_no", None)
-    dish.get().stop("EMERGENCY STOP")
+    dish.get().stop("STOP")
 
 
 def _hpbw(D):
@@ -113,6 +123,7 @@ def tab(D, errors_page):
         c[1].button("⏏️ Scollega", key="dish_off", width="stretch", on_click=_disconnect,
                     help="ferma la parabola se si muove, poi libera la porta")
     _enc_page(D, d) if p == "enc" else _track_page(D, d)
+    _quick_js()
 
 
 def _disconnect():
@@ -164,8 +175,8 @@ def _status_bar(D):
     col, bits = ("#fff6e0", "#eecb7a"), []
     if d.message and not d.armed and d.message != "arrivata":
         col = ("#fdecec", "#e79a9a")
-        head = "🔴 " + ("EMERGENCY STOP" if d.message == "EMERGENCY STOP" else T("STOP DI PROTEZIONE")) + " · " + T("MOTORI BLOCCATI")
-        if d.message != "EMERGENCY STOP":
+        head = "🔴 " + ("STOP" if d.message == "STOP" else T("STOP DI PROTEZIONE")) + " · " + T("MOTORI BLOCCATI")
+        if d.message != "STOP":
             bits.append(f"<b>{html.escape(T(d.message))}</b>")
         else:
             bits.append(T("EMELab non invia più comandi"))
@@ -212,7 +223,7 @@ def _track_page(D, d):
     c = st.columns([1.05, 3, 1.35], gap="small")
     with c[0]:
         with st.container(key="dish_estop"):
-            st.button("EMERGENCY  \n**STOP**", key="dish_estop_b", on_click=_estop)       # no help text: it would cover the status bar
+            st.button("STOP", key="dish_estop_b", on_click=_estop)       # no help text: it would cover the status bar
         st.selectbox("Bersaglio", list(dish.TARGETS) + [MANUAL], key="dish_target",
                      format_func=lambda k: dish.TARGETS.get(k, "✍️ AZ / EL a mano"))
         if _target() == MANUAL:
@@ -291,7 +302,7 @@ def _jog(D):
 
 def dial(val, tgt, lim, el=False) -> str:
     """Dial as an image (st.html drops inline SVG): green arc = allowed, needle = dish, yellow = target."""
-    cx, cy, r = (70, 196, 172) if el else (150, 132, 104)
+    cx, cy, r = (70, 196, 172) if el else (150, 131, 122)
 
     def p(a, q):
         t = math.radians(-a) if el else math.radians(a - 90)
@@ -320,10 +331,10 @@ def dial(val, tgt, lim, el=False) -> str:
     if tgt is not None and (not el or tgt >= -2):
         x, y = p(tgt, r)
         s.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="9" fill="#f4c430" stroke="#7a5c00" stroke-width="1.5"/>')
-    vb = "30 8 262 200" if el else "0 0 300 262"
+    vb = "30 8 262 200" if el else "20 1 260 260"
     w, h = vb.split()[2:]
     svg = f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{vb}" width="{w}" height="{h}" font-family="sans-serif">{"".join(s)}</svg>'
-    return f'<img style="width:100%;height:235px;object-fit:contain" src="data:image/svg+xml;base64,{base64.b64encode(svg.encode()).decode()}">'
+    return f'<img style="width:100%;height:250px;object-fit:contain" src="data:image/svg+xml;base64,{base64.b64encode(svg.encode()).decode()}">'
 
 
 # protection shown → words of the message of a stop that it caused
@@ -574,7 +585,7 @@ def _enc_page(D, d):
     with c[3].popover("📥 Importa da DriverDish", width="stretch"):
         _import_box(d)
     with c[4].container(key="dish_estop_bar"):
-        st.button("⛔ EMERGENCY STOP", key="dish_estop_b2", on_click=_estop, width="stretch")
+        st.button("⛔ STOP", key="dish_estop_b2", on_click=_estop, width="stretch")
     no = _st.session_state.get("dish_no")
     if no:
         st.error(no)
@@ -770,4 +781,5 @@ def sidebar_stop():
         return
     _st.html(CSS)
     with st.container(key="dish_estop_side"):
-        st.button("⛔ EMERGENCY STOP", key="dish_estop_b3", on_click=_estop, width="stretch")
+        st.button("⛔ STOP", key="dish_estop_b3", on_click=_estop, width="stretch")
+    _quick_js()

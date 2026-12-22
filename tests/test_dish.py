@@ -269,6 +269,27 @@ def test_clock_jump_no_page_and_closing_stop(rig, monkeypatch):
     assert dish.request_close() and f.stops > n and not d.armed      # the desktop window is closing
 
 
+def test_quick_stop_of_the_page(rig, monkeypatch):
+    import http.client
+    d, f = rig(speed=2)
+    monkeypatch.setattr(dish, "_one", d)
+    port, path = dish.quick_stop()
+
+    def post(p):
+        c = http.client.HTTPConnection("127.0.0.1", port, timeout=3)
+        c.request("POST", p)
+        return c.getresponse().status
+    d.goto(az=200)
+    assert post("/stop/wrong") == 404 and d.armed
+    with d._lk:                                               # even while something else holds the controller thread
+        import threading
+        t = threading.Thread(target=post, args=(path,))
+        t.start()
+        assert until(lambda: f.stops > 0, 0.5)
+    t.join(3)
+    assert not d.armed and d.motion is None
+
+
 def test_a_crash_while_moving_leaves_a_stop_for_the_next_connection(rig):
     d, f = rig(arm=False)
     d.disconnect()

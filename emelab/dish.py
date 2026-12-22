@@ -518,14 +518,16 @@ class DishControl:
     def add_offset(self, az: float = 0.0, el: float = 0.0):
         self.set_offset(self.off["az"] + az, self.off["el"] + el)
 
-    def stop(self, why: str = "EMERGENCY STOP") -> bool:
+    def stop(self, why: str = "STOP") -> bool:
         """Stops both axes and takes the control away: nothing is sent any more until arm(). True when the controller has
         confirmed the order."""
-        self.armed = False                                    # before waiting for the lock: writes in progress are refused
+        self.message = why
+        self.armed = False                                    # before anything else: writes still to come are refused
+        first = self._order_stop()                            # at once, without waiting for whoever holds the lock
         with self._lk:
             self.motion = None
             self.message = why
-        ok = self._order_stop()
+        ok = self._order_stop() or first                      # again: a position already on its way may have come after
         self.log("STOP" if ok else "STOP senza conferma", why)
         if self.last and self.params["az"]:
             with self._lk:
@@ -534,15 +536,18 @@ class DishControl:
 
     def _order_stop(self) -> bool:
         b, ok = self.bus, False
-        for _ in range(4):
-            if b is None:
-                break
+        if b is not None:
+            b.urgent.set()
             try:
-                b.write_coil(bus.COIL_STOP, True)
-                ok = True
-                break
-            except (bus.BusError, OSError):
-                time.sleep(0.05)
+                for _ in range(4):
+                    try:
+                        b.write_coil(bus.COIL_STOP, True)
+                        ok = True
+                        break
+                    except (bus.BusError, OSError):
+                        time.sleep(0.02)
+            finally:
+                b.urgent.clear()
         self._owed = b is not None and not ok
         self._rest, self._hold_stop = {}, True
         self._settle = time.monotonic() + SETTLE_S
@@ -829,6 +834,36 @@ def get() -> DishControl:
 def native() -> bool:
     """True when the other tabs read the dish from here and not from DriverDish."""
     return bool(openems_local.load_settings().get("dish_native"))
+
+
+_quick: tuple[int, str] | None = None
+
+
+def quick_stop() -> tuple[int, str]:
+    """(port, path) of a tiny listener on this PC only: the STOP button of the page calls it when it is pressed, so the
+    stop does not wait for the page to be redrawn. It can do nothing else."""
+    global _quick
+    with _one_lock:
+        if _quick is None:
+            import http.server
+            import secrets
+            path = "/stop/" + secrets.token_urlsafe(16)
+
+            class H(http.server.BaseHTTPRequestHandler):
+                def do_POST(self):
+                    ok = self.path == path
+                    if ok and _one is not None:
+                        _one.stop("STOP")
+                    self.send_response(204 if ok else 404)
+                    self.end_headers()
+
+                def log_message(self, *a):
+                    pass
+            srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+            srv.daemon_threads = True
+            threading.Thread(target=srv.serve_forever, name="DishStop", daemon=True).start()
+            _quick = (srv.server_address[1], path)
+        return _quick
 
 
 @atexit.register

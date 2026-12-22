@@ -75,6 +75,7 @@ class Bus:
         self._ser = self._sock = None
         self._tid = 0
         self._single: set = set()
+        self.urgent = threading.Event()          # a STOP is waiting: the other requests let it go first
 
     # -- link
     def open(self):
@@ -121,6 +122,9 @@ class Bus:
 
     def transact(self, unit: int, pdu: bytes) -> bytes:
         """Sends one request and returns the PDU of its answer, checked (address, function, CRC or transaction)."""
+        stop = pdu[0] == 5 and pdu[1:3] == bytes([0, COIL_STOP])
+        while self.urgent.is_set() and not stop:
+            time.sleep(0.002)
         with self.lock:
             if self._ser is None and self._sock is None:
                 raise BusError("centralina non collegata")
