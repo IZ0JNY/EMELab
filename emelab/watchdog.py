@@ -69,12 +69,12 @@ def checks(*, now: datetime | None = None, gpsdo: dict | None = None, gpsdo_on: 
     if dd_on:
         if not dd:
             late = dd_err_since is None or (now - dd_err_since).total_seconds() >= DD_GRACE_S
-            add("driverdish", "DriverDish", "bad" if late else "warn", "DriverDish non risponde" + (f": {dd_err}" if dd_err else "")
+            add("driverdish", "Parabola", "bad" if late else "warn", "La parabola non risponde" + (f": {dd_err}" if dd_err else "")
                 + (" · " + TELNET_HINT if refused(dd_err) else ""))
         elif dd.get("tracking") is False:
-            add("driverdish", "DriverDish", "warn", "DriverDish non insegue (TRACKING OFF)")
+            add("driverdish", "Parabola", "warn", "La parabola non insegue (TRACKING OFF)")
         else:
-            add("driverdish", "DriverDish", "ok", f"TRACKING ON · {dd.get('target', '')}".strip(" ·"))
+            add("driverdish", "Parabola", "ok", f"TRACKING ON · {dd.get('target', '')}".strip(" ·"))
     if wsjtx_on:
         age = (now - wsjtx_last).total_seconds() if wsjtx_last else None
         if age is None or age > WSJTX_SILENT_S:

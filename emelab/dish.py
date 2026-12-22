@@ -1,0 +1,838 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Ivan De Cesaris, IZ0JNY
+"""EMELab drives the dish itself, in place of DriverDish (Ivan, 22-12-2026: «voglio controllare la mia parabola coi
+motori da qui»). It talks to the motor controller (emelab/dish_bus.py), computes the target and writes its position
+every half second, as the controller expects.
+
+Rules, enforced here whatever the page asks (Ivan: «i limiti sono importantissimi», «la parabola non deve agire di sua
+iniziativa e ogni movimento strano va bloccato», «un pulsantone STOP che toglie subito controllo»):
+* connecting only reads; nothing moves until the user enables the motors (off at every connection) and presses a button;
+* limits twice: those confirmed by the user in EMELab and those stored in the controller. Every position sent lies
+  inside both, MARGIN degrees from the edge; if the controller's limits change, they must be confirmed again;
+* STOP, and every protection, removes the control: motors locked, nothing more is sent until the user enables them;
+  the stop order is repeated until the axes are still, also when the link comes back;
+* protections: controller silent, position outside the limits, encoder jump, motor on with a still encoder, moving away
+  from the target, movement nobody asked for, limit switch or stow input, axis fault, PC clock jump, PC asleep,
+  EMELab without an open page, EMELab closing (see also request_close, used by the desktop window);
+* parameters are written only with the axes still: a copy of all of them is saved first, then each one is read back.
+
+DishControl also looks like ea3hmj.DriverDishMonitor (.last, .error, .history, .connected), so 🔴 Live, 🌌 Volta
+celeste, the noise centring and the watchdog read the dish from here."""
+from __future__ import annotations
+
+import atexit
+import collections
+import json
+import math
+import threading
+import time
+from datetime import datetime, timedelta, timezone
+
+from emelab import dish_bus as bus
+from emelab import settings as openems_local
+
+PERIOD_S = 0.5
+LOST_S = 2.5                     # no good reading for this long while moving → stop
+STALL_S, STALL_STEP = 15.0, 0.02  # the error must shrink by this much in this time until the target is reached
+STALL_ON_S = 6.0                 # the same while the controller says that the motor is on
+REACHED_DEG = 0.05
+RUNAWAY_DEG = 0.5                # farther than the closest approach by this much → stop
+JUMP_DEG_S = 3.0                 # an axis cannot turn this fast: encoder glitch
+MARGIN = 0.25                    # commands stay this far inside the limits
+REST_DEG = 0.5                   # an axis that was still and is now this far away moved by itself
+SETTLE_S = 3.0                   # time given to the axes to stand still
+CLOCK_S = 1.0                    # step of the PC clock that stops tracking
+NO_PAGE_S = 30.0                 # no EMELab page open for this long → stop
+OFFSET_MAX = 5.0
+ENCODER_KEYS = {"EncoderType", "EncoderBits", "EncoderMulti", "Turn", *bus.CUSTOM_REGS}
+AXES = (("az", bus.AZ), ("el", bus.EL))
+TARGETS = {"moon": "🌕 Luna", "sun": "☀️ Sole", "venus": "♀️ Venere", "taua": "Tau A", "casa": "Cas A", "cyga": "Cyg A",
+           "radec": "⭐ AR / Dec"}
+STATUS_NAME = {"moon": "Moon", "sun": "Sun", "venus": "Venus", "taua": "TauA", "casa": "CasA", "cyga": "CygA",
+               "radec": "RA/Dec", "point": "AZ/EL"}
+FAULTS = {1: "encoder senza letture recenti", 2: "motore alimentato ma asse fermo", 3: "finecorsa minimo", 4: "finecorsa massimo",
+          5: "calibrazione fallita"}
+AZ_TYPES = {0: "NULL ENCODER", 1: "ENCODER BINARY 32", 2: "ENCODER DEGREE*1000", 3: "ENCODER BINARY 16",
+            4: "ENCODER BINARY 17", 5: "ENCODER CUSTOM"}
+EL_TYPES = {100: "NULL ENCODER", 101: "SOLAR360 NO MB", 102: "MODBUS BWN417", 103: "MODBUS WITMOTION Y", 104: "SOLAR360 MB",
+            105: "ENCODER DEGREE*1000", 106: "ENCODER BINARY 32", 107: "ENCODER BINARY 16", 108: "MODBUS WITMOTION X",
+            109: "ENCODER CUSTOM"}
+
+
+class DishError(Exception):
+    """Why something was not done, in Italian for the page."""
+
+
+def target_azel(key: str, when: datetime, station: dict, radec: tuple[float, float] | None = None) -> tuple[float, float]:
+    """AZ and EL (with radio refraction) of a target, degrees."""
+    from emelab import astro
+    lat, lon, h = station["lat"], station["lon"], station.get("height_m") or 0.0
+    if key in ("moon", "sun"):
+        s = astro.sky(when, lat, lon, h)
+        b = s.moon if key == "moon" else s.sun
+        return b.az, b.el_radio
+    if key == "venus":
+        from emelab import venus
+        v = venus.now(when, lat, lon, h)
+        return v.az, v.el_radio
+    from emelab import radio_sources as rs
+    if key == "radec":
+        if not radec:
+            raise DishError("scrivi AR e Dec")
+        src = rs.Source("radec", "AR / Dec", float(radec[0]), float(radec[1]), 0.0)
+    else:
+        src = rs.SOURCES[key]
+    az, _, el = rs.altaz(src, when, lat, lon, h)
+    return az, el
+
+
+def valid_limits(p: dict | None) -> bool:
+    """Limits that make sense: numbers, min < max, within one turn or so."""
+    try:
+        lo, hi = float(p["PositionMin"]), float(p["PositionMax"])
+    except (TypeError, KeyError, ValueError):
+        return False
+    return math.isfinite(lo) and math.isfinite(hi) and -360 <= lo < hi <= 720 and hi - lo >= 1
+
+
+def reachable(key, when, station, lims, off=(0.0, 0.0), radec=None) -> tuple[bool, float]:
+    """(inside the limits and above the horizon, EL) of a target. lims = {"az": (lo, hi), "el": (lo, hi)}, None = unknown."""
+    az, el = target_azel(key, when, station, radec)
+    ok = el > 0 and all(lims.get(a) and lims[a][0] <= v + o <= lims[a][1] for a, v, o in (("az", az, off[0]), ("el", el, off[1])))
+    return ok, el
+
+
+def windows(key, station, lims, start: datetime, days: float = 7.0, off=(0.0, 0.0), radec=None, step_min: float = 10.0):
+    """Times when the dish can follow a target: [(from, to, highest EL)], edges to about 10 s. A window already open
+    at `start` begins at `start`."""
+    f = lambda t: reachable(key, t, station, lims, off, radec)
+
+    def edge(a, b, inside_b):
+        while (b - a).total_seconds() > 10:
+            m = a + (b - a) / 2
+            if f(m)[0] == inside_b:
+                b = m
+            else:
+                a = m
+        return b
+
+    out, cur, prev = [], None, None
+    for i in range(int(days * 1440 / step_min) + 1):
+        t = start + timedelta(minutes=i * step_min)
+        ok, el = f(t)
+        if ok and cur is None:
+            cur = [start if prev is None else edge(prev, t, True), t, el]
+        if ok:
+            cur[1], cur[2] = t, max(cur[2], el)
+        elif cur:
+            out.append((cur[0], edge(prev, t, False), cur[2]))
+            cur = None
+        prev = t
+    if cur:
+        out.append(tuple(cur))
+    return out
+
+
+class DishControl:
+    def __init__(self, make_bus=None, clock=None):
+        self._make_bus = make_bus or (lambda **kw: bus.Bus(**kw))
+        self._clock = clock or (lambda: datetime.now(timezone.utc))
+        self.bus = None
+        self.link = ""
+        self.params: dict = {"az": None, "el": None}
+        self.general: dict = {}
+        self.coils: list[bool] = []
+        self.has_custom = self.has_track = False
+        self.last: dict | None = None
+        self.error: str | None = None
+        self.error_since = None
+        self.connected = False
+        self.history = collections.deque(maxlen=3600)
+        self.events = collections.deque(maxlen=100)
+        self.armed = False
+        self.motion: dict | None = None
+        self.message = ""                # why the last movement ended
+        self.target_key, self.radec, self.station = "moon", None, None
+        s = openems_local.load_settings()
+        self.off = {"az": float(s.get("dish_off_az") or 0.0), "el": float(s.get("dish_off_el") or 0.0)}
+        self._lk = threading.RLock()     # motion state; always taken before the bus
+        self._halt = threading.Event()
+        self._thread = None
+        self._t_read = 0.0
+        self.host, self.port = "emelab", 0
+        self._rest: dict = {}            # where each axis was left still
+        self._settle, self._hold_stop, self._owed = 0.0, False, False
+        self._skew = self._t_loop = self._no_page = None
+        self.pages = _open_pages
+
+    # ------------------------------------------------------------ connection (reads only)
+    @property
+    def alive(self) -> bool:
+        return True
+
+    @property
+    def open(self) -> bool:
+        return self.bus is not None
+
+    def connect(self, port: str = "", baud: int = bus.BAUD, host: str = "", tcp_port: int = bus.TCP_PORT):
+        self.disconnect()
+        b = self._make_bus(port=port, baud=baud, host=host, tcp_port=tcp_port)
+        try:
+            b.open()
+            self.bus = b
+            self.has_custom = self.has_track = False
+            self._probe()
+            self._rest, self._settle, self._hold_stop, self._owed = {}, 0.0, False, False
+            if _flag("moving").exists():                      # EMELab died while the dish was moving: only a stop
+                b.write_coil(bus.COIL_STOP, True)
+                _flag("moving").unlink(missing_ok=True)
+            self._read()
+        except (bus.BusError, OSError, ImportError) as e:
+            b.close()
+            self.bus = None
+            self._note_error(e)
+            raise DishError(_open_error(e, port or host)) from e
+        self.link = host or port
+        self.error = self.error_since = None
+        self.message, self.armed, self._skew, self._t_loop, self._no_page = "", False, None, None, None
+        self._halt = threading.Event()
+        self._thread = threading.Thread(target=self._run, args=(self._halt,), name="DishControl", daemon=True)
+        self._thread.start()
+        self.log("collegata", self.link)
+
+    def disconnect(self):
+        if self.motion is not None:
+            self.stop("scollegamento")
+        self.armed = False
+        self._halt.set()
+        t = self._thread
+        if t is not None and t is not threading.current_thread():
+            t.join(timeout=3)
+        if self.bus is not None:
+            self.bus.close()
+        self.bus, self.connected, self.last = None, False, None
+
+    def _probe(self):
+        self.general = {}
+        try:
+            w = self.bus.read_regs(bus.GENERAL, 0, 10)
+            self.general = {k: bus.decode(w[a:a + 2], "f") for k, a in (("temp_c", 2), ("hum", 6), ("press", 8))}
+            self.general["version_raw"] = bus.decode(w[0:2], "i")
+            self.general["build"] = bus.decode(self.bus.read_regs(bus.GENERAL, 26, 2), "i")
+        except bus.Refused:
+            pass
+        for name, regs in (("has_custom", bus.CUSTOM_REGS), ("has_track", bus.TRACK_REGS)):
+            try:
+                self.bus.read_block(bus.AZ, regs)
+                setattr(self, name, True)
+            except bus.Refused:
+                pass
+
+    @property
+    def firmware(self) -> str:
+        fam = "6.x" if self.has_track else "4.3 / 5.x" if self.has_custom else "4.x"
+        b = self.general.get("build")
+        return fam + (f" · build {b}" if b and 0 < b < 1_000_000 else "")
+
+    # ------------------------------------------------------------ reading
+    def _read(self):
+        """Both axes and the state bits; raises BusError. Values that cannot be true are an error, not a reading."""
+        new = {}
+        for ax, unit in AXES:
+            p = self.bus.read_block(unit, bus.AXIS_REGS)
+            if self.has_custom:
+                p.update(self.bus.read_block(unit, bus.CUSTOM_REGS))
+            if self.has_track:
+                p.update(self.bus.read_block(unit, bus.TRACK_REGS))
+            if not math.isfinite(p["Position"]) or abs(p["Position"]) > 720:
+                raise bus.BusError("posizione illeggibile")
+            new[ax] = p
+        for n in (28, 23, 9):                                 # 5.0 and later, 4.x, older
+            try:
+                coils = self.bus.read_coils(0, n)
+                break
+            except bus.Refused:
+                if n == 9:
+                    raise
+        now = time.monotonic()
+        with self._lk:
+            old, dt, was = self.params, now - self._t_read, self.coils
+            self.params, self.coils = new, coils
+            self._t_read = now
+            self.connected, self.error, self.error_since = True, None, None
+            jump = None
+            if self.motion and old["az"] and old["el"]:
+                for ax, _ in AXES:
+                    d = abs((new[ax]["Position"] - old[ax]["Position"] + 180) % 360 - 180)
+                    if d > max(1.0, JUMP_DEG_S * dt):
+                        jump = ax
+            hit = self.motion and len(was) > bus.COIL_EL_DOWN_LIMIT and any(
+                c and not w for c, w in zip(coils[bus.COIL_AZ_CW_LIMIT:bus.COIL_STOW], was[bus.COIL_AZ_CW_LIMIT:bus.COIL_STOW]))
+            self._publish()
+        if jump:
+            self.stop(f"encoder {jump.upper()}: salto improvviso della lettura")
+        elif hit:
+            self.stop("finecorsa toccato")
+
+    def _publish(self):
+        """Status in the shape the other tabs already read (that of DriverDish's «status»)."""
+        now = self._clock()
+        m = self.motion
+        st = {"dish_az": self.params["az"]["Position"], "dish_el": self.params["el"]["Position"],
+              "off_az": self.off["az"], "off_el": self.off["el"], "tracking": bool(m and m["kind"] == "track"), "utc": now}
+        key = m["key"] if m else self.target_key
+        st["target"] = STATUS_NAME.get(key, "")
+        tgt = m.get("target") if m and m["kind"] == "goto" else None
+        if tgt is None and self.station:
+            try:
+                tgt = target_azel(key, now, self.station, self.radec)
+            except DishError:
+                tgt = None
+        if tgt:
+            st["target_az"], st["target_el"] = tgt
+            off = self.off if not (m and m["kind"] == "goto") else {"az": 0.0, "el": 0.0}
+            st["err_az"] = (tgt[0] + off["az"] - st["dish_az"] + 180) % 360 - 180
+            st["err_el"] = tgt[1] + off["el"] - st["dish_el"]
+        mv = any(self.coils[1:3])
+        if m:
+            tol = [max(0.02, 2 * abs(self.params[a]["Precision"])) for a in ("az", "el")]
+            mv = mv or abs(st.get("err_az", 0)) > tol[0] or abs(st.get("err_el", 0)) > tol[1]
+        st["moving"] = mv
+        st["raw"] = "\n".join(f"{k}: {v}" for k, v in st.items())
+        self.last = st
+        self.history.append((now, {k: v for k, v in st.items() if k != "raw"}))
+
+    def _note_error(self, e):
+        self.error = str(e) or e.__class__.__name__
+        self.connected = False
+        self.error_since = self.error_since or self._clock()
+
+    def _run(self, halt):
+        while not halt.is_set():
+            t0 = time.monotonic()
+            try:
+                self._watch_pc(t0)
+                self._read()
+                if self._owed:                                # the link is back: the stop that did not arrive goes first
+                    self._order_stop()
+                self._supervise()
+                self._watch_rest()
+                self._drive()
+            except bus.BusError as e:
+                self._note_error(e)
+                if self.motion and time.monotonic() - self._t_read > LOST_S:
+                    self.stop("la centralina non risponde: " + self.error)
+                elif self.armed and time.monotonic() - self._t_read > LOST_S:
+                    self.stop("la centralina non risponde: " + self.error)
+                elif not self.motion and time.monotonic() - self._t_read > 5:
+                    try:                                      # cable back in, controller restarted: reopen
+                        self.bus.close()
+                        self.bus.open()
+                    except (OSError, ImportError):
+                        halt.wait(2)
+            except Exception as e:                            # never leave a moving dish without supervision
+                self._note_error(e)
+                self.stop(f"errore interno: {e}")
+            halt.wait(max(0.05, PERIOD_S - (time.monotonic() - t0)))
+
+    # ------------------------------------------------------------ limits
+    def controller_limits(self) -> dict:
+        return {ax: (round(p["PositionMin"], 3), round(p["PositionMax"], 3)) if valid_limits(p) else None
+                for ax, p in self.params.items()}
+
+    def own_limits(self) -> dict | None:
+        """The limits confirmed by the user: {"az": [lo, hi], "el": [lo, hi], "seen": the controller's at that time}."""
+        o = openems_local.load_settings().get("dish_limits")
+        try:
+            ok = all(-360 <= float(o[a][0]) < float(o[a][1]) <= 720 for a in ("az", "el")) and o["seen"]
+        except (TypeError, KeyError, ValueError, IndexError):
+            ok = False
+        return o if ok else None
+
+    def limits(self, ax: str) -> tuple[float, float] | None:
+        """What an axis may do: the narrower of EMELab's and the controller's limits."""
+        o, c = self.own_limits(), self.controller_limits()[ax]
+        if not o or not c:
+            return None
+        lo, hi = max(float(o[ax][0]), c[0]), min(float(o[ax][1]), c[1])
+        return (lo, hi) if hi - lo > 2 * MARGIN else None
+
+    def limits_problem(self) -> str | None:
+        c = self.controller_limits()
+        for ax in ("az", "el"):
+            if not c[ax]:
+                return f"limiti {ax.upper()} non validi nella centralina: controllali in «Encoder e assi»"
+        o = self.own_limits()
+        if not o:
+            return "conferma prima i limiti AZ ed EL della parabola"
+        if any(abs(a - b) > 0.01 for ax in ("az", "el") for a, b in zip(o["seen"][ax], c[ax])):
+            return "i limiti nella centralina sono cambiati: controllali e confermali di nuovo"
+        if not self.limits("az") or not self.limits("el"):
+            return "i limiti di EMELab e della centralina non hanno una zona in comune"
+        return None
+
+    def confirm_limits(self, az: tuple[float, float], el: tuple[float, float]):
+        c = self.controller_limits()
+        if not c["az"] or not c["el"]:
+            raise DishError("limiti non letti dalla centralina")
+        for ax, v in (("az", az), ("el", el)):
+            if not (math.isfinite(v[0]) and math.isfinite(v[1]) and v[1] - v[0] > 2 * MARGIN):
+                raise DishError("il limite minimo deve essere più basso del massimo")
+            if v[0] < c[ax][0] - 0.01 or v[1] > c[ax][1] + 0.01:
+                raise DishError(f"i limiti {ax.upper()} non possono superare quelli della centralina "
+                                f"({c[ax][0]:g}°…{c[ax][1]:g}°)")
+        if self.motion:
+            raise DishError("ferma prima la parabola")
+        self.armed = False
+        openems_local.save_settings(dish_limits={"az": list(az), "el": list(el), "seen": {k: list(v) for k, v in c.items()}})
+        self.log("limiti confermati", f"AZ {az[0]:g}…{az[1]:g} EL {el[0]:g}…{el[1]:g}")
+
+    # ------------------------------------------------------------ enabling
+    def arm(self):
+        """The user gives EMELab the control of the motors. Nothing moves."""
+        with self._lk:
+            if self.bus is None or not self.connected or time.monotonic() - self._t_read > LOST_S:
+                raise DishError("centralina non collegata")
+            why = self.limits_problem()
+            if why:
+                raise DishError(why)
+            if len(self.coils) > bus.COIL_STOW and self.coils[bus.COIL_STOW]:
+                raise DishError("ingresso di emergenza (stow) attivo sulla centralina")
+            if any(self.coils[1:3]) or self._owed or time.monotonic() < self._settle:
+                raise DishError("la parabola non è ancora ferma: riprova fra qualche secondo")
+            self.armed, self.message = True, ""
+        self.log("motori abilitati")
+
+    # ------------------------------------------------------------ movement
+    def _check(self, az: float | None, el: float | None):
+        if self.bus is None or not self.connected or time.monotonic() - self._t_read > LOST_S:
+            raise DishError("centralina non collegata")
+        if not self.armed:
+            raise DishError("motori bloccati: accendi «Abilita i motori»")
+        if len(self.coils) > bus.COIL_STOW and self.coils[bus.COIL_STOW]:
+            raise DishError("ingresso di emergenza (stow) attivo sulla centralina")
+        why = self.limits_problem()
+        if why:
+            raise DishError(why)
+        for ax, v in (("az", az), ("el", el)):
+            lo, hi = self.limits(ax)
+            if v is not None and not (math.isfinite(v) and lo + MARGIN <= v <= hi - MARGIN):
+                raise DishError(f"{ax.upper()} {v:.2f}° fuori dai limiti {lo:g}°…{hi:g}° (margine {MARGIN:g}°)")
+
+    def _begin(self, kind, key, cmd, target=None):
+        now = time.monotonic()
+        self.message = ""
+        self.motion = {"kind": kind, "key": key, "cmd": cmd, "target": target, "best": {}, "t": {}, "t0": now}
+        self._skew = self._no_page = None
+        for ax in ("az", "el"):
+            if cmd.get(ax) is not None:
+                self._rest.pop(ax, None)
+        _flag("moving").touch()
+
+    def _write(self, cmd: dict):
+        """Positions to the axes; inside the lock, so nothing can be sent after a STOP. The only place that moves the dish."""
+        for ax, unit in AXES:
+            if cmd.get(ax) is not None:
+                lim = self.limits(ax)
+                if not self.armed or not lim or not lim[0] <= cmd[ax] <= lim[1]:
+                    raise bus.BusError("comando bloccato dalle protezioni")
+                self.bus.write_value(unit, "Position", cmd[ax])
+
+    def track(self, key: str, station: dict, radec=None):
+        with self._lk:
+            if key not in TARGETS:
+                raise DishError("bersaglio sconosciuto")
+            if not station or station.get("lat") is None or station.get("lon") is None:
+                raise DishError("inserisci la posizione nella scheda Stazione")
+            t = target_azel(key, self._clock(), station, radec)
+            if t[1] <= 0:
+                raise DishError("il bersaglio è sotto l'orizzonte")
+            cmd = {"az": t[0] + self.off["az"], "el": t[1] + self.off["el"]}
+            self._check(cmd["az"], cmd["el"])
+            self.target_key, self.station, self.radec = key, dict(station), radec
+            self._begin("track", key, cmd)
+            self._send_first(cmd)
+        self.log("tracking", TARGETS[key])
+
+    def goto(self, az: float | None = None, el: float | None = None, why: str = "AZ/EL"):
+        with self._lk:
+            self._check(az, el)
+            cur = self.last or {}
+            cmd = {"az": az, "el": el}
+            self._begin("goto", "point", cmd, (cur["dish_az"] if az is None else az, cur["dish_el"] if el is None else el))
+            self._send_first(cmd)
+        self.log("vai a", why + "".join(f" {a.upper()} {v:.3f}°" for a, v in cmd.items() if v is not None))
+
+    def _send_first(self, cmd):
+        try:
+            self._write(cmd)
+        except bus.BusError as e:
+            self.stop("comando non arrivato: " + str(e))
+            raise DishError("comando non arrivato: " + str(e)) from e
+        self._publish()
+
+    def jog(self, axis: str, step: float):
+        """A step by hand: of the axis when still, of the offset while tracking."""
+        with self._lk:
+            if self.motion and self.motion["kind"] == "track":
+                self.add_offset(**{axis: step})
+                return
+            if not self.last:
+                raise DishError("centralina non collegata")
+            v = self.last["dish_" + axis] + step
+            self.goto(**{axis: v}, why="a mano")
+
+    def park(self, name: str = "Parking"):
+        v = {}
+        for ax, _ in AXES:
+            p = self.params[ax]
+            if not p:
+                raise DishError("centralina non collegata")
+            if name == "PositionStow" and p[name] == -1:      # −1 = no stow position for this axis
+                continue
+            v[ax] = p[name]
+        if not v:
+            raise DishError("nessuna posizione impostata")
+        self.goto(**v, why="parcheggio" if name == "Parking" else "posizione di vento")
+
+    def set_offset(self, az: float | None = None, el: float | None = None):
+        with self._lk:
+            new = {"az": self.off["az"] if az is None else float(az), "el": self.off["el"] if el is None else float(el)}
+            if any(not math.isfinite(v) or abs(v) > OFFSET_MAX for v in new.values()):
+                raise DishError(f"offset oltre ±{OFFSET_MAX:g}°")
+            m = self.motion
+            if m and m["kind"] == "track":
+                t = target_azel(m["key"], self._clock(), self.station, self.radec)
+                cmd = {"az": t[0] + new["az"], "el": t[1] + new["el"]}
+                self._check(cmd["az"], cmd["el"])
+                self.off = new
+                m.update(cmd=cmd, best={}, t={})
+                self._send_first(cmd)
+            else:
+                self.off = new
+                if self.params["az"] and self.last:
+                    self._publish()
+        openems_local.save_settings(dish_off_az=round(new["az"], 4), dish_off_el=round(new["el"], 4))
+        self.log("offset", f"AZ {new['az']:+.3f}° EL {new['el']:+.3f}°")
+
+    def add_offset(self, az: float = 0.0, el: float = 0.0):
+        self.set_offset(self.off["az"] + az, self.off["el"] + el)
+
+    def stop(self, why: str = "EMERGENCY STOP") -> bool:
+        """Stops both axes and takes the control away: nothing is sent any more until arm(). True when the controller has
+        confirmed the order."""
+        self.armed = False                                    # before waiting for the lock: writes in progress are refused
+        with self._lk:
+            self.motion = None
+            self.message = why
+        ok = self._order_stop()
+        self.log("STOP" if ok else "STOP senza conferma", why)
+        if self.last and self.params["az"]:
+            with self._lk:
+                self._publish()
+        return ok
+
+    def _order_stop(self) -> bool:
+        b, ok = self.bus, False
+        for _ in range(4):
+            if b is None:
+                break
+            try:
+                b.write_coil(bus.COIL_STOP, True)
+                ok = True
+                break
+            except (bus.BusError, OSError):
+                time.sleep(0.05)
+        self._owed = b is not None and not ok
+        self._rest, self._hold_stop = {}, True
+        self._settle = time.monotonic() + SETTLE_S
+        if ok:
+            _flag("moving").unlink(missing_ok=True)
+        return ok
+
+    def _watch_pc(self, now: float):
+        """Clock steps, a PC that slept and an EMELab without pages, while something moves."""
+        gap, self._t_loop = now - (self._t_loop or now), now
+        skew = self._clock().timestamp() - now
+        old, self._skew = self._skew, skew
+        if _flag("close").exists():
+            _flag("close").unlink(missing_ok=True)
+            if self.motion:
+                self.stop("EMELab si chiude")
+        if not self.motion:
+            return
+        if gap > LOST_S + 1:
+            self.stop("il PC è rimasto fermo")
+        elif old is not None and abs(skew - old) > CLOCK_S:
+            self.stop("l'orologio del PC è saltato")
+        elif self.pages() == 0:
+            self._no_page = self._no_page or now
+            if now - self._no_page > NO_PAGE_S:
+                self.stop("nessuna pagina di EMELab aperta")
+        else:
+            self._no_page = None
+
+    def _watch_rest(self):
+        """Axes that nobody asked to move must stay where they are."""
+        now, why, again = time.monotonic(), None, False
+        with self._lk:
+            m = self.motion
+            for ax, _ in AXES:
+                if m and m["cmd"].get(ax) is not None:
+                    continue
+                v = self.params[ax]["Position"]
+                if now < self._settle:
+                    prev = self._rest.get("~" + ax)
+                    self._rest["~" + ax] = v
+                    if self._hold_stop and prev is not None and abs(v - prev) > 0.05 and now > self._settle - SETTLE_S + 0.8:
+                        again = True
+                    continue
+                r0 = self._rest.setdefault(ax, v)
+                if abs((v - r0 + 180) % 360 - 180) > REST_DEG:
+                    why = f"asse {ax.upper()}: si muove senza comando"
+        if why:
+            self.stop(why)
+        elif again:                                           # still turning after the STOP
+            self._order_stop()
+            self.message = "la parabola gira ancora dopo lo STOP: togli corrente ai motori"
+
+    def _supervise(self):
+        with self._lk:
+            m = self.motion
+            if not m:
+                return
+            now, why = time.monotonic(), None
+            if len(self.coils) > bus.COIL_STOW and self.coils[bus.COIL_STOW]:
+                why = "ingresso di emergenza (stow) attivo sulla centralina"
+            why = self.limits_problem() or why
+            for ax, _ in AXES:
+                p, goal = self.params[ax], m["cmd"].get(ax)
+                if goal is None:
+                    continue
+                lim = self.limits(ax)
+                if lim:                                       # outside is allowed only while coming back in
+                    out = max(lim[0] - p["Position"], p["Position"] - lim[1], 0.0)
+                    if out > m.setdefault("out", {}).setdefault(ax, out) + 0.05:
+                        why = f"asse {ax.upper()}: posizione fuori dai limiti"
+                fault = (p.get("AxisState", 0) >> 8) & 0xFF
+                if fault and now - m["t0"] > 1.0:
+                    why = f"asse {ax.upper()}: " + FAULTS.get(fault, str(fault))
+                err = abs(goal - p["Position"])
+                best = m["best"].get(ax)
+                if best is None or err <= max(REACHED_DEG, 2 * abs(p["Precision"])):
+                    m["best"][ax], m["t"][ax] = err, now
+                elif err <= best - STALL_STEP:
+                    m["best"][ax], m["t"][ax] = err, now
+                elif err > best + RUNAWAY_DEG:
+                    why = f"asse {ax.upper()}: si allontana dal bersaglio"
+                elif now - m["t"][ax] > (STALL_ON_S if self.coils[unit_coil(ax)] else STALL_S):
+                    why = f"asse {ax.upper()}: il motore è comandato ma l'encoder non cambia"
+        if why:
+            self.stop(why)
+            return
+        if m["kind"] == "goto" and now - m["t0"] > 1.0 and not any(self.coils[1:3]) and all(
+                g is None or abs(g - self.params[a]["Position"]) <= max(0.02, 2 * abs(self.params[a]["Precision"]))
+                for a, g in m["cmd"].items()):
+            with self._lk:
+                if self.motion is m:
+                    self.motion, self.message = None, "arrivata"
+                    self._rest, self._hold_stop, self._settle = {}, False, now + SETTLE_S
+                    _flag("moving").unlink(missing_ok=True)
+                    self._publish()
+
+    def _drive(self):
+        with self._lk:
+            m = self.motion
+            if not m or m["kind"] != "track" or not self.armed:       # a STOP in progress
+                return
+            why = None
+            t = target_azel(m["key"], self._clock(), self.station, self.radec)
+            cmd = {"az": t[0] + self.off["az"], "el": t[1] + self.off["el"]}
+            if t[1] <= 0:
+                why = "il bersaglio è tramontato"
+            else:
+                try:
+                    self._check(cmd["az"], cmd["el"])
+                except DishError as e:
+                    why = str(e)
+            if why is None:
+                m["cmd"] = cmd
+                self._write(cmd)
+        if why:
+            self.stop(why)
+
+    # ------------------------------------------------------------ parameters
+    def snapshot(self) -> dict:
+        """All the writable parameters, to keep or compare."""
+        out = {"utc": self._clock().isoformat(timespec="seconds"), "firmware": self.firmware}
+        for ax, _ in AXES:
+            p = self.params[ax]
+            if not p:
+                raise DishError("centralina non collegata")
+            out[ax] = {k: v for k, v in p.items() if bus.ALL_REGS[k][2]}
+        return out
+
+    def save_copy(self) -> str:
+        d = openems_local.config_dir() / "dish"
+        d.mkdir(exist_ok=True)
+        s = self.snapshot()
+        p = d / f"centralina-{self._clock():%Y%m%d-%H%M%S}.json"
+        p.write_text(json.dumps(s, indent=1), encoding="utf-8")
+        return str(p)
+
+    def write_params(self, axis: str, values: dict) -> dict:
+        """Saves a copy, writes each value and reads all back. Returns {"copy", "written": {...}, "bad": {...}}."""
+        unit = dict(AXES)[axis]
+        with self._lk:
+            if self.motion or any(self.coils[1:3]):
+                raise DishError("ferma prima la parabola: i parametri si scrivono ad assi fermi")
+            if not self.connected or not self.params[axis]:
+                raise DishError("centralina non collegata")
+            check_params(axis, {**self.params[axis], **values})
+            for k in values:
+                if k not in bus.ALL_REGS or not bus.ALL_REGS[k][2] or k not in self.params[axis]:
+                    raise DishError(f"parametro non scrivibile: {k}")
+            self._rest, self._settle, self._hold_stop = {}, time.monotonic() + SETTLE_S, False
+            self.armed = False                                # new limits or zero: enable the motors again by hand
+            copy, old_zero = self.save_copy(), self.params[axis]["OffSet"]
+            bad = {}
+            try:
+                for k, v in values.items():
+                    self.bus.write_value(unit, k, v)
+                time.sleep(0.05)
+                self._read()
+            except bus.BusError as e:
+                raise DishError(f"scrittura interrotta: {e}. Copia dei valori di prima: {copy}") from e
+            for k, v in values.items():
+                got = self.params[axis][k]
+                if abs(float(got) - float(v)) > (1e-3 if bus.ALL_REGS[k][1] == "f" else 0):
+                    bad[k] = got
+        o = self.own_limits()
+        if o and (abs(values.get("OffSet", old_zero) - old_zero) > 0.5 or set(values) & ENCODER_KEYS):
+            openems_local.save_settings(dish_limits={**o, "seen": None})      # degrees mean another place now: confirm again
+        self.log("parametri " + axis.upper(), ", ".join(f"{k}={v:g}" for k, v in values.items()))
+        return {"copy": copy, "written": values, "bad": bad}
+
+    def log(self, what: str, detail: str = ""):
+        t = self._clock()
+        self.events.append((t, what, detail))
+        try:
+            with (openems_local.config_dir() / "dish_log.csv").open("a", encoding="utf-8") as f:
+                f.write(f"{t:%Y-%m-%d %H:%M:%S};{what};{detail}\n")
+        except OSError:
+            pass
+
+
+def unit_coil(ax: str) -> int:
+    return bus.COIL_AZ_MOVING if ax == "az" else bus.COIL_EL_MOVING
+
+
+def _flag(name: str):
+    """Small files shared with the desktop window: «moving» while EMELab moves the dish, «close» asks for a STOP."""
+    return openems_local.config_dir() / f"dish_{name}.flag"
+
+
+def _open_pages() -> int | None:
+    """EMELab pages connected now; None when it cannot be known (tests, scripts)."""
+    try:
+        from streamlit import runtime
+        return runtime.get_instance()._session_mgr.num_active_sessions() if runtime.exists() else None
+    except Exception:
+        return None
+
+
+def request_close(timeout: float = 3.0) -> bool:
+    """For the desktop window, a separate process that ends EMELab at once: asks for a STOP first, if something moves."""
+    if not _flag("moving").exists():
+        return True
+    _flag("close").touch()
+    t0 = time.monotonic()
+    while _flag("moving").exists() and time.monotonic() - t0 < timeout:
+        time.sleep(0.05)
+    return not _flag("moving").exists()
+
+
+def check_params(axis: str, p: dict):
+    """Refuses values that would leave the axis without protection or without a position."""
+    if not valid_limits(p):
+        raise DishError("il limite minimo deve essere più basso del massimo")
+    for k in ("PositionMin", "PositionMax", "Parking", "OffSet", "Precision", "FastSpeed"):
+        if k in p and not math.isfinite(float(p[k])):
+            raise DishError(f"valore non valido: {k}")
+    if not p["PositionMin"] <= p["Parking"] <= p["PositionMax"]:
+        raise DishError("il parcheggio è fuori dai limiti")
+    if p["PositionStow"] != -1 and not p["PositionMin"] <= p["PositionStow"] <= p["PositionMax"]:
+        raise DishError("la posizione di vento è fuori dai limiti")
+    if not 0 < p["Precision"] <= 1:
+        raise DishError("la precisione deve stare fra 0 e 1°")
+    if not 0 <= p["PWMlowSpeed"] <= p["PWMHighSpeed"] <= 65535:
+        raise DishError("PWM lento e veloce: 0 ≤ lento ≤ veloce ≤ 65535")
+    if not 1 <= p["EncoderBits"] <= 32:
+        raise DishError("i bit dell'encoder vanno da 1 a 32")
+    if p["EncoderType"] not in (AZ_TYPES if axis == "az" else EL_TYPES):
+        raise DishError("tipo di encoder sconosciuto per questo asse")
+    if p["EncoderType"] in (5, 109) and p.get("EncoderDiv", 1) == 0:
+        raise DishError("il divisore dell'encoder non può essere zero")
+
+
+def new_zero(offset: float, reading: float, true_angle: float) -> float:
+    """Controller offset that makes the present reading equal to the true angle."""
+    return offset + (true_angle - reading + 180) % 360 - 180
+
+
+def driverdish_config(app_xml: str = "", driver_xml: str = "") -> dict:
+    """Port, speed and pointing offsets from DriverDish's setting files (read only, to start from them)."""
+    import xml.etree.ElementTree as ET
+    out = {}
+    for text, names in ((driver_xml, {"comPort": "port", "comPortBaudrate": "baud"}),
+                        (app_xml, {"AzimuthOffsetLocal": "off_az", "AltitudeOffsetLocal": "off_el"})):
+        if not text.strip():
+            continue
+        if "<!DOCTYPE" in text or "<!ENTITY" in text:
+            raise DishError("file di DriverDish non riconosciuto")
+        try:
+            root = ET.fromstring(text.lstrip("\ufeff"))
+        except ET.ParseError as e:
+            raise DishError("file di DriverDish non riconosciuto") from e
+        for a, b in names.items():
+            v = (root.findtext(a) or "").strip()
+            if v:
+                out[b] = v if b == "port" else int(v) if b == "baud" else float(v.replace(",", "."))
+    return out
+
+
+def _open_error(e: Exception, name: str) -> str:
+    t = str(e)
+    low = t.lower()
+    if isinstance(e, ImportError):
+        return "manca pyserial"
+    if "access" in low and "denied" in low or "permission" in low or "negato" in low:
+        return f"{name} è già in uso: chiudi DriverDish e riprova"
+    if "could not open" in low or "filenotfound" in low:
+        return f"{name} non trovata: controlla il cavo e la porta"
+    return f"{name}: {t}"
+
+
+# ------------------------------------------------------------------ the one controller of this PC
+_one: DishControl | None = None
+_one_lock = threading.Lock()
+
+
+def get() -> DishControl:
+    global _one
+    with _one_lock:
+        if _one is None:
+            _one = DishControl()
+        return _one
+
+
+def native() -> bool:
+    """True when the other tabs read the dish from here and not from DriverDish."""
+    return bool(openems_local.load_settings().get("dish_native"))
+
+
+@atexit.register
+def shutdown():
+    """EMELab closing: a dish that is moving is stopped."""
+    if _one is not None and _one.bus is not None:
+        _one.disconnect()

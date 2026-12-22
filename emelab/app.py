@@ -10,7 +10,7 @@ import sys
 import streamlit as _st
 
 import emelab
-from emelab import coach, i18n, nav, tab_order, ui, ui_backup, ui_camera, ui_chain, ui_cw, ui_freqerr, ui_gpsdo, ui_dpol, ui_eve, ui_live, ui_lna_market, ui_horizon, ui_meteo, ui_moon, ui_mycat, ui_nanoham, ui_noise, ui_q65lab, ui_radio, ui_skydome, ui_wsjtx_panel
+from emelab import coach, i18n, nav, tab_order, ui, ui_backup, ui_camera, ui_chain, ui_cw, ui_freqerr, ui_gpsdo, ui_dish, ui_dpol, ui_eve, ui_live, ui_lna_market, ui_horizon, ui_meteo, ui_moon, ui_mycat, ui_nanoham, ui_noise, ui_q65lab, ui_radio, ui_skydome, ui_wsjtx_panel
 from emelab import settings as openems_local
 from emelab import charts, dismiss, session, stallwatch, wsqueue
 
@@ -96,7 +96,9 @@ def _show_counters():
 
 
 _show_counters()
+ui_dish.startup()
 with st.sidebar:
+    ui_dish.sidebar_stop()                                   # ⛔ at hand in every tab while the motors are enabled
     session.sidebar(st, ui._wsjtx_service())  # Ivan: pop-ups only during «▶ Inizia sessione EME»; else one quiet line
     ui_lna_market.sidebar_notice()                   # 🆕 new LNA/SSPA of the weekly market research (downloaded in background)
     st.divider()
@@ -106,6 +108,8 @@ with st.sidebar:
     if os.environ.get("EMELAB_DESKTOP") == "browser":
         if st.button("⏻ Chiudi EMELab", help="ferma il programma"):
             st.write("EMELab chiuso: puoi chiudere questa scheda del browser.")
+            from emelab import dish
+            dish.shutdown()
             os._exit(0)
     if st.button("ℹ️ Credits", key="credits_btn", help="Autore, versione e tutte le fonti"):
         _credits_dialog()

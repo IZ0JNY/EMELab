@@ -1,0 +1,351 @@
+"""EMELab driving the dish: the protections are tried one by one on a controller made of numbers (fake_dish)."""
+import json
+import struct
+import time
+from datetime import datetime, timedelta, timezone
+
+import pytest
+
+from emelab import dish, rotor, settings
+from emelab import dish_bus as bus
+from tests.fake_dish import FakeController
+
+ST = {"lat": 41.525, "lon": 13.274, "height_m": 100}
+UP = datetime(2026, 12, 22, 20, 0, tzinfo=timezone.utc)      # Moon at AZ 115 EL 63
+
+
+def until(f, t=6.0):
+    t0 = time.monotonic()
+    while time.monotonic() - t0 < t:
+        if f():
+            return True
+        time.sleep(0.02)
+    return False
+
+
+@pytest.fixture
+def rig(tmp_path, monkeypatch):
+    monkeypatch.setenv("EMELAB_CONFIG", str(tmp_path))
+    monkeypatch.setattr(dish, "PERIOD_S", 0.05)
+    monkeypatch.setattr(dish, "SETTLE_S", 0.3)
+    monkeypatch.setattr(dish, "LOST_S", 0.6)
+    monkeypatch.setattr(dish, "JUMP_DEG_S", 200.0)
+    t0 = time.time()
+    shift = [0.0]
+    d = dish.DishControl(clock=lambda: UP + timedelta(seconds=time.time() - t0 + shift[0]))
+    d.shift = shift
+    fakes = []
+
+    def go(confirm=True, arm=True, **kw):
+        f = FakeController(**kw)
+        fakes.append(f)
+        d.connect(host="127.0.0.1", tcp_port=f.port)
+        if confirm:
+            d.confirm_limits((80, 210), (0, 90))
+        if arm:
+            assert until(lambda: time.monotonic() > d._settle)
+            d.arm()
+        return d, f
+    yield go
+    d.disconnect()
+    for f in fakes:
+        f.close()
+
+
+def test_rtu_frame_and_crc():
+    assert bus.crc16(bytes.fromhex("010300000001")) == bytes.fromhex("840a")          # known Modbus example
+    assert bus.decode([0x4300, 0x0D0E], "f") == pytest.approx(128.051, abs=1e-3)
+    assert struct.unpack(">f", bus.encode(128.051, "f"))[0] == pytest.approx(128.051, abs=1e-4)
+
+    class Port:
+        def __init__(self, ans):
+            self.ans, self.sent = ans, b""
+
+        def reset_input_buffer(self):
+            pass
+
+        def write(self, b):
+            self.sent += b
+
+        def read(self, n):
+            r, self.ans = self.ans[:n], self.ans[n:]
+            return r
+
+        def close(self):
+            pass
+    b = bus.Bus(port="COMx")
+    body = bytes([2, 3, 4]) + bus.encode(80.5, "f")
+    b._ser = p = Port(body + bus.crc16(body))
+    assert bus.decode(b.read_regs(2, 0, 2), "f") == 80.5
+    assert p.sent[:6] == bytes([2, 3, 0, 0, 0, 2]) and p.sent[6:] == bus.crc16(p.sent[:6])
+    b._ser = Port(body + b"\0\0")
+    with pytest.raises(bus.BusError, match="CRC"):
+        b.read_regs(2, 0, 2)
+    b._ser = Port(b"")
+    with pytest.raises(bus.BusError, match="non risponde"):
+        b.write_coil(4)
+
+
+def test_connecting_only_reads_and_every_command_needs_the_users_ok(rig):
+    d, f = rig(confirm=False, arm=False)
+    time.sleep(0.3)
+    assert d.last["dish_az"] == pytest.approx(120) and not d.armed
+    for cmd in (lambda: d.goto(az=100), lambda: d.jog("az", 0.1), lambda: d.park(), lambda: d.track("moon", ST)):
+        with pytest.raises(dish.DishError):
+            cmd()
+    with pytest.raises(dish.DishError, match="limiti"):       # limits not confirmed yet
+        d.arm()
+    d.confirm_limits((80, 210), (0, 90))
+    with pytest.raises(dish.DishError, match="bloccati"):
+        d.goto(az=100)
+    assert f.positions == [] and f.writes == [] and f.stops == 0
+
+
+@pytest.mark.parametrize("az,el", [(79, None), (80.1, None), (210, None), (None, -0.5), (None, 91), (None, 0.1), (float("nan"), None), (300, 40)])
+def test_no_command_outside_the_limits(rig, az, el):
+    d, f = rig()
+    with pytest.raises(dish.DishError):
+        d.goto(az=az, el=el)
+    assert f.positions == [] and d.motion is None
+
+
+def test_limits_wider_than_the_controllers_are_refused(rig):
+    d, f = rig(arm=False)
+    with pytest.raises(dish.DishError):
+        d.confirm_limits((70, 210), (0, 90))
+    f.put(2, bus.ALL_REGS["PositionMax"][0], bus.encode(200, "f"))      # changed behind our back
+    assert until(lambda: d.params["az"]["PositionMax"] == 200)
+    with pytest.raises(dish.DishError, match="cambiati"):
+        d.arm()
+    f.put(2, bus.ALL_REGS["PositionMax"][0], bus.encode(float("nan"), "f"))
+    assert until(lambda: d.limits("az") is None)
+    with pytest.raises(dish.DishError, match="non validi"):
+        d.arm()
+
+
+def test_last_barrier_refuses_even_an_internal_mistake(rig):
+    d, f = rig()
+    with pytest.raises(bus.BusError):
+        d._write({"az": 250.0, "el": None})
+    d.armed = False
+    with pytest.raises(bus.BusError):
+        d._write({"az": 100.0, "el": None})
+    assert f.positions == []
+
+
+def test_goto_arrives_and_stays_enabled(rig):
+    d, f = rig(speed=30)
+    d.goto(az=130, el=45)
+    assert until(lambda: d.message == "arrivata")
+    assert d.armed and d.motion is None and f.pos[2] == pytest.approx(130, abs=.02) and f.stops == 0
+
+
+def test_emergency_stop_takes_the_control_away(rig):
+    d, f = rig()
+    d.track("moon", ST)
+    assert until(lambda: len(f.positions) > 6)
+    t = time.monotonic()
+    assert d.stop() and time.monotonic() - t < 0.5
+    n, p = len(f.positions), f.pos[2]
+    time.sleep(0.6)
+    assert len(f.positions) == n and f.pos[2] == p and not d.armed
+    with pytest.raises(dish.DishError, match="bloccati"):
+        d.track("moon", ST)
+    with pytest.raises(dish.DishError, match="bloccati"):
+        d.jog("az", 0.1)
+    d.arm()
+    d.jog("az", 0.1)                                          # only after the user enables them again
+    assert len(f.positions) == n + 1
+
+
+def test_tracking_sends_target_plus_offset(rig):
+    d, f = rig(speed=60)
+    d.set_offset(az=0.17)
+    d.track("moon", ST)
+    assert until(lambda: d.last and abs(d.last.get("err_az", 9)) < .01 and abs(d.last["err_el"]) < .01)
+    az, el = dish.target_azel("moon", d._clock(), ST)
+    assert f.pos[2] == pytest.approx(az + 0.17, abs=.02) and f.pos[3] == pytest.approx(el, abs=.02)
+    assert d.last["tracking"] is True and d.last["target"] == "Moon"
+
+
+@pytest.mark.parametrize("fault,words", [("silent", "non risponde"), ("reverse", "si allontana"), ("stuck", "encoder non cambia")])
+def test_faults_stop_and_lock(rig, monkeypatch, fault, words):
+    monkeypatch.setattr(dish, "STALL_ON_S", 0.5)
+    d, f = rig(speed=3)
+    f.faults.add(fault)
+    d.goto(az=140) if fault != "silent" else None
+    if fault == "silent":
+        f.faults.clear()
+        d.goto(az=140)
+        time.sleep(0.2)
+        f.faults.add("silent")
+    assert until(lambda: not d.armed)
+    assert words in d.message and d.motion is None
+    if fault == "silent":                                     # the stop could not arrive: it goes first when the link is back
+        assert f.stops == 0
+        n = len(f.positions)
+        f.faults.clear()
+        assert until(lambda: f.stops > 0)
+        assert len(f.positions) == n and not d.armed
+    else:
+        assert f.stops > 0
+
+
+def test_encoder_jump_limit_switch_stow_and_axis_fault(rig, monkeypatch):
+    monkeypatch.setattr(dish, "JUMP_DEG_S", 5.0)
+    d, f = rig(speed=2)
+    ways = [("salto", lambda: f.pos.__setitem__(2, f.pos[2] + 5)), ("finecorsa", lambda: f.coils.__setitem__(18, True)),
+            ("emergenza", lambda: f.coils.__setitem__(22, True)),
+            ("fermo", lambda: f.put(2, 70, bus.encode(1 | 2 << 8, "i")))]
+    for words, do in ways:
+        f.coils[18] = f.coils[22] = False
+        f.put(2, 70, bus.encode(0, "i"))
+        assert until(lambda: time.monotonic() > d._settle and not d.coils[22])
+        time.sleep(0.15)
+        d.arm()
+        d.goto(az=170 if f.pos[2] < 140 else 100)
+        time.sleep(0.2)
+        do()
+        assert until(lambda: not d.armed), words
+        assert words in d.message, d.message
+
+
+def test_position_outside_the_limits_stops_but_may_come_back(rig):
+    d, f = rig(az=212.0, speed=20)
+    d.goto(az=200)
+    assert until(lambda: d.message == "arrivata")
+    f.goal[2] = None
+    d.goto(az=209)
+    f.goal[2] = 230                                           # a controller that does not respect the order
+    assert until(lambda: not d.armed)
+    assert "limiti" in d.message or "allontana" in d.message
+    assert f.pos[2] < 214
+
+
+def test_movement_nobody_asked_for_is_stopped(rig):
+    d, f = rig(arm=False, speed=5)
+    assert until(lambda: d._rest.get("az") is not None)
+    f.goal[2] = 150
+    assert until(lambda: f.stops > 0)
+    assert "senza comando" in d.message and f.pos[2] < 123
+    assert f.positions == []
+
+
+def test_other_axis_moving_by_itself_is_stopped(rig):
+    d, f = rig(speed=5)
+    assert until(lambda: d._rest.get("el") is not None)
+    d.goto(az=150)
+    f.goal[3] = 80
+    assert until(lambda: not d.armed)
+    assert "EL: si muove senza comando" in d.message
+
+
+def test_stop_is_repeated_while_the_dish_still_turns(rig):
+    d, f = rig(speed=3)
+    d.goto(az=200)
+    f.faults.add("ignore_stop")
+    d.stop()
+    assert until(lambda: f.stops > 3)
+    assert "togli corrente" in d.message or "senza comando" in d.message
+
+
+def test_clock_jump_no_page_and_closing_stop(rig, monkeypatch):
+    monkeypatch.setattr(dish, "NO_PAGE_S", 0.3)
+    d, f = rig(speed=60)
+    d.track("moon", ST)
+    time.sleep(0.3)
+    d.shift[0] = 5
+    assert until(lambda: not d.armed) and "orologio" in d.message
+    assert until(lambda: time.monotonic() > d._settle and not any(d.coils[1:3]))
+    d.arm()
+    d.track("moon", ST)
+    d.pages = lambda: 0
+    assert until(lambda: not d.armed) and "pagina" in d.message
+    d.pages = lambda: 1
+    assert until(lambda: time.monotonic() > d._settle)
+    d.arm()
+    d.track("moon", ST)
+    n = f.stops
+    assert dish.request_close() and f.stops > n and not d.armed      # the desktop window is closing
+
+
+def test_a_crash_while_moving_leaves_a_stop_for_the_next_connection(rig):
+    d, f = rig(arm=False)
+    d.disconnect()
+    dish._flag("moving").touch()
+    d.connect(host="127.0.0.1", tcp_port=f.port)
+    assert f.stops == 1 and not d.armed and not dish._flag("moving").exists()
+
+
+def test_set_target_and_end_of_window(rig):
+    d, f = rig()
+    with pytest.raises(dish.DishError, match="orizzonte"):
+        d.track("sun", ST)                                    # 20 UTC in December
+    d.shift[0] = 3 * 3600                                     # Moon beyond AZ 210
+    with pytest.raises(dish.DishError, match="fuori dai limiti"):
+        d.track("moon", ST)
+    assert f.positions == []
+
+
+def test_moon_windows():
+    w = dish.windows("moon", ST, {"az": (80, 210), "el": (0, 90)}, datetime(2026, 12, 22, 11, tzinfo=timezone.utc), 3)
+    assert [(a.strftime("%d %H:%M"), b.strftime("%d %H:%M")) for a, b, _ in w][:2] == [("22 16:55", "22 22:28"), ("23 18:05", "23 23:37")] \
+        or abs((w[0][0] - datetime(2026, 12, 22, 16, 56, tzinfo=timezone.utc)).total_seconds()) < 120
+    assert 74 < w[0][2] < 77 and len(w) == 3
+
+
+@pytest.mark.parametrize("fw,custom,track", [(4, False, False), (5, True, False), (6, True, True)])
+def test_firmware_generations(rig, fw, custom, track):
+    d, _ = rig(firmware=fw, arm=False)
+    assert (d.has_custom, d.has_track) == (custom, track)
+
+
+def test_block_with_holes_is_read_one_by_one(rig):
+    d, f = rig(arm=False)
+    d.disconnect()
+    f.holes = {40, 41}
+    d.connect(host="127.0.0.1", tcp_port=f.port)
+    assert d.params["az"]["Parking"] == 90 and d.last["dish_az"] == pytest.approx(120)
+
+
+def test_parameters_backup_write_readback(rig):
+    d, f = rig()
+    r = d.write_params("az", {"OffSet": -13.2, "PWMlowSpeed": 5000})
+    assert r["bad"] == {} and f.param(2, "OffSet") == pytest.approx(-13.2) and not d.armed
+    assert json.loads(open(r["copy"]).read())["az"]["OffSet"] == pytest.approx(-13.28, abs=1e-4)
+    for bad in ({"PositionMin": 220}, {"Position": 100}, {"EncoderType": 104}, {"EncoderBits": 99}, {"Precision": 0}, {"Parking": 300}):
+        with pytest.raises(dish.DishError):
+            d.write_params("az", bad)
+    n = len(f.writes)
+    assert d.limits_problem() is None                         # a small zero correction keeps the limits
+    assert d.write_params("az", {"OffSet": -20.0})["bad"] == {} and "conferma" in d.limits_problem()
+    d.confirm_limits((80, 210), (0, 90))
+    n += 1
+    assert until(lambda: time.monotonic() > d._settle)
+    d.arm()
+    d.goto(az=150)
+    with pytest.raises(dish.DishError, match="ferma"):
+        d.write_params("az", {"OffSet": 0})
+    assert len(f.writes) == n
+    assert dish.new_zero(-13.28, 128.051, 128.113) == pytest.approx(-13.218)
+
+
+def test_rotor_corrections_reach_the_dish(rig, monkeypatch):
+    d, f = rig(speed=60)
+    monkeypatch.setattr(dish, "_one", d)
+    settings.save_settings(dish_native=True, rotor_enabled=True)
+    d.track("moon", ST)
+    assert until(lambda: d.last and d.last["moving"] is False)
+    rotor._state["last_t"] = 0
+    assert rotor.apply(0.05, -0.02, d.last)["ok"]
+    assert d.off == {"az": pytest.approx(0.05), "el": pytest.approx(-0.02)}
+    d.stop()
+    assert not rotor.apply(0.05, 0, d.last)["ok"]
+
+
+def test_driverdish_settings_import():
+    drv = "<S><comPort>COM6</comPort><comPortBaudrate>115200</comPortBaudrate></S>"
+    app = "<S><AzimuthOffsetLocal>0,17</AzimuthOffsetLocal><AltitudeOffsetLocal>0</AltitudeOffsetLocal></S>"
+    assert dish.driverdish_config(app, drv) == {"port": "COM6", "baud": 115200, "off_az": 0.17, "off_el": 0.0}
+    with pytest.raises(dish.DishError):
+        dish.driverdish_config("<!DOCTYPE x><S/>", "")

@@ -21,8 +21,8 @@ def tracking_box(D, hp_expected: float | None = None):
     st.divider()
     st.subheader("📡 Sistema di inseguimento EA3HMJ (DriverDish)")
     st.caption("EMELab legge i file e lo stato di DriverDish (José EA3HMJ, EA3HMJ Tracking Software Suite): scansioni a "
-               "deriva, mappa delle correzioni in azimut, posizione e offset dell'antenna. Il comando dell'antenna resta a "
-               "DriverDish: EMELab non la muove.")
+               "deriva, mappa delle correzioni in azimut, posizione e offset dell'antenna. Da qui EMELab non muove "
+               "l'antenna: il comando è nella pagina 🎯 Tracking.")
     t3, t1, t2 = st.tabs(["🔌 Stato dell'antenna", "☀️ Scansione a deriva (DriftScan)", "🧭 Correzioni (corrections.txt)"])
     with t1:
         _driftscan(D, hp_expected)
@@ -123,12 +123,26 @@ def _corrections(D):
 
 
 @_st.cache_resource(show_spinner=False)
-def _monitor(host: str, port: int) -> ea3hmj.DriverDishMonitor:
+def _dd_monitor(host: str, port: int) -> ea3hmj.DriverDishMonitor:
     return ea3hmj.DriverDishMonitor(host, port)
 
 
+def _monitor(host: str, port: int):
+    """What the other tabs read: EMELab's own link with the dish controller, or DriverDish's telnet server."""
+    from emelab import dish
+    return dish.get() if dish.native() else _dd_monitor(host, port)
+
+
 def _status(D, hp):
+    from emelab import dish
     sets = openems_local.load_settings()
+    if dish.native():
+        _st.session_state["ea_problems"] = []
+        st.info("EMELab è collegato direttamente alla centralina: DriverDish non serve più.")
+        if not dish.get().open and st.button("Torna a leggere da DriverDish", key="ea_back"):
+            openems_local.save_settings(dish_native=False, dd_live=False)
+            _st.rerun()
+        return
     c = st.columns([3, 1.4, 2.2])
     host = c[0].text_input("Indirizzo del PC con DriverDish", sets.get("dd_host", "127.0.0.1"), key="ea_host",
                            help="127.0.0.1 se DriverDish gira su questo PC, altrimenti l'IP che DriverDish mostra in Setup → Local IP")
@@ -142,20 +156,20 @@ def _status(D, hp):
         _st.session_state["ea_problems"] = []
         old = _st.session_state.pop("ea_mon_key", None)
         if old:
-            _monitor(*old).stop()
-            _monitor.clear()
+            _dd_monitor(*old).stop()
+            _dd_monitor.clear()
         st.caption("Solo lettura: EMELab non manda mai comandi che muovono la parabola. In DriverDish: Setup → "
                    "Telnet server, porta 9999, spunta «Run».")
         return
     key = (host, int(port))
     if _st.session_state.get("ea_mon_key") not in (None, key):
-        _monitor(*_st.session_state["ea_mon_key"]).stop()
-        _monitor.clear()
+        _dd_monitor(*_st.session_state["ea_mon_key"]).stop()
+        _dd_monitor.clear()
     _st.session_state["ea_mon_key"] = key
-    mon = _monitor(*key)
+    mon = _dd_monitor(*key)
     if not mon.alive:
-        _monitor.clear()
-        mon = _monitor(*key)
+        _dd_monitor.clear()
+        mon = _dd_monitor(*key)
     alarm = st.checkbox("🚨 Pop-up di allarme se DriverDish non funziona", bool(sets.get("dd_alarm", True)), key="ea_alarm",
                         help="DriverDish che non risponde, dati fermi, antenna ferma durante l'inseguimento, errore oltre HPBW/2, "
                              "effemeridi della Luna diverse da quelle di EMELab")

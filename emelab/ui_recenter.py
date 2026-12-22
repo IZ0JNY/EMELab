@@ -41,7 +41,9 @@ def _dd():
 
 def _is_moving_fn(host, port):
     """Direct «moving» question to DriverDish (read-only command), so a step ends as soon as the dish stops."""
-    from emelab import ea3hmj
+    from emelab import dish, ea3hmj
+    if dish.native():
+        return lambda: (dish.get().last or {}).get("moving")
 
     def f():
         return ea3hmj.parse_yes_no(ea3hmj.driverdish_query(["moving"], host, port, timeout=2.0).get("moving", ""))
@@ -76,6 +78,11 @@ def _y_default(kind: str, f_ghz: float) -> float:
 def _why_not(get_status, rad) -> str | None:
     if rad is None or not rad.alive:
         return "avvia prima il radiometro qui sopra (SDRconnect collegato, IQ in arrivo)"
+    from emelab import dish
+    if dish.native() and (get_status is None or not get_status()):
+        return "collega la centralina nella scheda 🎯 Tracking"
+    if dish.native() and not dish.get().armed:
+        return "abilita i motori nella scheda 🎯 Tracking"
     if get_status is None:
         return "accendi «🔴 Leggi in tempo reale» nella scheda Tracking: servono posizione e offset di DriverDish"
     stt = get_status()
@@ -84,7 +91,7 @@ def _why_not(get_status, rad) -> str | None:
     if not rotor.enabled():
         return "correzioni al rotore spente: accendile nella scheda 📷 Telecamera o 🔴 Live"
     if stt.get("tracking") is not True:
-        return "DriverDish non è in TRACKING ON"
+        return "la parabola non insegue: avvia il tracking"
     return None
 
 

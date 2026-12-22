@@ -113,6 +113,7 @@ def test_tracking_tab_live_in_english(tmp_path, monkeypatch):
     settings.save_settings(dd_host="127.0.0.1", dd_port=srv.getsockname()[1], dd_live=True, dd_alarm=False)  # AppTest has no dialogs
     try:
         at = AppTest.from_file(os.path.join(ROOT, "emelab_main.py"), default_timeout=120)
+        at.session_state["dish_page"] = "err"                 # the box of the telnet reader is in «Errori e analisi»
         at.run()
         time.sleep(1.5)
         at.run()
