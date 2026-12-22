@@ -523,6 +523,7 @@ class DishControl:
         confirmed the order."""
         self.message = why
         self.armed = False                                    # before anything else: writes still to come are refused
+        self.motion = None
         first = self._order_stop()                            # at once, without waiting for whoever holds the lock
         with self._lk:
             self.motion = None
