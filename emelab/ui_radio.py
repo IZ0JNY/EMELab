@@ -432,6 +432,14 @@ def settings_rows(state: dict) -> list[tuple[str, str, str]]:
 
 
 # ------------------------------------------------------------------ the tab
+def wsjtx_by_default():
+    """Since 0.2.8 the source is «WSJT-X only» unless the user picks another one: a LAN saved by an earlier version goes
+    back to it once. Address, user and password stay saved."""
+    sets = openems_local.load_settings()
+    if not sets.get("radio_wsjtx_default"):
+        openems_local.save_settings(radio_wsjtx_default=True, **({"radio_source": "wsjtx"} if sets.get("radio_source") == "lan" else {}))
+
+
 def _pick_source():
     """The user chose another source: saved at once, and the radio's network is free as soon as it is not the LAN."""
     from emelab import icom_lan

@@ -86,8 +86,9 @@ table.dtab td:first-child,table.dtab th:first-child{text-align:left}
 .st-key-dish_view_box button{min-height:28px;height:28px;padding:0 .5rem}.st-key-dish_view_box button p{font-size:.82rem;white-space:nowrap}
 .st-key-rc_map{position:relative}.st-key-rc_open{position:absolute!important;top:42px;left:0;width:100%!important;height:calc(100% - 42px)!important;z-index:3}
 .st-key-rc_open *{width:100%;height:100%}.st-key-rc_open button{opacity:0;cursor:zoom-in}
-.st-key-rc_big{position:fixed!important;top:70px;left:40vw;right:24px;bottom:20px;width:auto!important;z-index:1000;background:#fff;padding:14px 18px;
- border-radius:12px;box-shadow:0 8px 40px rgba(0,0,0,.35);overflow:auto}
+.st-key-dish_right{position:relative}.st-key-dish_right :has(.st-key-rc_big){position:static!important}
+.st-key-rc_big{position:absolute!important;top:0;bottom:0;right:0;left:-136.8%;width:236.8%!important;max-width:none!important;z-index:5;background:#fff;padding:14px 16px;
+ box-sizing:border-box;border:1px solid rgba(128,132,149,.35);border-radius:10px;overflow:hidden}
 .st-key-dish_noise button{padding:.2rem .3rem}
 .st-key-dish_left:has(.st-key-dish_in) .st-key-dish_estop .stButton button{height:135px;width:135px!important}.st-key-dish_left:has(.st-key-dish_in) .st-key-dish_estop button p{font-size:2.25rem!important}
 .st-key-dish_in [data-testid=stWidgetLabel]{min-height:0;margin:0}.st-key-dish_in [data-testid=stWidgetLabel] p{font-size:.75rem;line-height:1}
@@ -567,7 +568,7 @@ def _windows_now(D, d, days=7.0):
         return []
     now = datetime.now(timezone.utc)
     start = now.replace(minute=0, second=0, microsecond=0)
-    w = _windows(k, stn["lat"], stn["lon"], stn.get("height_m") or 0.0, lim["az"], lim["el"], (round(d.off["az"], 2), round(d.off["el"], 2)),
+    w = _windows(k, stn["lat"], stn["lon"], stn.get("height_m") or 0.0, lim["az"], lim["el"], (round(d.off["az"], 1), round(d.off["el"], 1)),      # 0.1° is less than a minute: a 0.01° step does not start it again
                  _radec() if k == "radec" else None, start, days)
     return [x for x in w if x[1] > now]
 

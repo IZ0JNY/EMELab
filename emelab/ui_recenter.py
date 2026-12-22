@@ -186,10 +186,12 @@ def _panel(D, hp, kind):
         st.button("🔍", key="rc_open", on_click=lambda: S.update(rc_big=True), help=i18n.tr("premi per ingrandire"))
     if S.get("rc_big"):
         with st.container(key="rc_big"):
-            c = st.columns([5, 1], vertical_alignment="center")
-            c[0].markdown(_state_line(job))
-            c[1].button("✕ " + i18n.tr("Chiudi"), key="rc_big_x", width="stretch", on_click=lambda: S.update(rc_big=False))
-            draw(job, 740, "_big")
+            c = st.columns([170, 550], gap="small")
+            with c[0]:
+                st.button("✕ " + i18n.tr("Chiudi"), key="rc_big_x", width="stretch", on_click=lambda: S.update(rc_big=False))
+                st.markdown(_state_line(job))
+            with c[1]:
+                draw(job, 480, "_big")
     _note_time(job)
     if job.state == "fatta" and job.result:
         with st.container(key="rc_said"):
@@ -245,6 +247,8 @@ def _heatmap(job, height=360, big=""):
                                  range=[-m, m]),
                       yaxis=dict(title=i18n.tr("Offset EL dal centro (°)" if mesh else "Offset EL (°)"), dtick=tick, zeroline=False,
                                  range=[-m, m]))
+    if big:                                              # same scale in AZ and EL
+        fig.update_layout(xaxis_constrain="domain", yaxis=dict(scaleanchor="x", constrain="domain"))
     st.plotly_chart(fig, width="stretch", key="rc_heat" + big, theme=None)
 
 
@@ -275,6 +279,8 @@ def _cross_table(job, height=360, big=""):
     fig.update_layout(height=height, margin=dict(l=50, r=10, t=36, b=36), showlegend=False, plot_bgcolor="#fff",
                       xaxis=dict(title=i18n.tr("Offset AZ sul cielo (°)"), range=[-m, m], zeroline=True),
                       yaxis=dict(title=i18n.tr("Offset EL (°)"), range=[-m, m], zeroline=True))
+    if big:
+        fig.update_layout(xaxis_constrain="domain", yaxis=dict(scaleanchor="x", constrain="domain"))
     st.plotly_chart(fig, width="stretch", key="rc_cross_fig" + big, theme=None)
 
 

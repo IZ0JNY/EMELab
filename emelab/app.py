@@ -10,7 +10,7 @@ import sys
 import streamlit as _st
 
 import emelab
-from emelab import coach, i18n, nav, tab_order, ui, ui_backup, ui_camera, ui_chain, ui_cw, ui_freqerr, ui_gpsdo, ui_dish, ui_dpol, ui_eve, ui_live, ui_lna_market, ui_horizon, ui_meteo, ui_moon, ui_mycat, ui_nanoham, ui_noise, ui_q65lab, ui_radio, ui_skydome, ui_wsjtx_panel, wsjtx_update
+from emelab import clicks, coach, i18n, nav, tab_order, ui, ui_backup, ui_camera, ui_chain, ui_cw, ui_freqerr, ui_gpsdo, ui_dish, ui_dpol, ui_eve, ui_live, ui_lna_market, ui_horizon, ui_meteo, ui_moon, ui_mycat, ui_nanoham, ui_noise, ui_q65lab, ui_radio, ui_skydome, ui_wsjtx_panel, wsjtx_update
 from emelab import settings as openems_local
 from emelab import charts, dismiss, parent, session, stallwatch, windows, wsqueue
 
@@ -26,9 +26,11 @@ st = i18n.wrap(_st)
 S = st.session_state
 if "lang" not in S:
     S.lang = i18n.default_lang()
+clicks.install()
 windows.begin()
 _extra = bool(windows.number())              # an extra window on another monitor: no pop-ups, sidebar closed
 i18n.set_lang(S.lang)
+ui_radio.wsjtx_by_default()
 st.set_page_config(page_title="EMELab — Laboratorio di misure e pianificazione EME", page_icon="🌕", layout="wide",
                    initial_sidebar_state="collapsed" if _extra else "auto")
 

@@ -9,8 +9,9 @@
 - **📡 Avvia radiometro:** se non parte dice perché: SDRconnect chiuso, fermo, o che non manda i dati IQ. EMELab lascia SDRconnect in modo regolare quando si chiude.
 - **🖥️ Finestra:** EMELab si riapre sullo stesso monitor, nello stesso punto e a schermo intero se lo era. «Apri in un'altra finestra» è nella barra laterale.
 - **🟡 EVE:** nuovo simbolo, il disco dorato di Venere.
-- **📟 Radio, rete libera:** cambiando Sorgente, o con il nuovo «Disconnetti», EMELab lascia subito la rete dell'IC-9700 agli altri programmi.
+- **📟 Radio, rete libera:** cambiando Sorgente, o con il nuovo «Disconnetti», EMELab lascia subito la rete dell'IC-9700 agli altri programmi. La sorgente predefinita è «Solo WSJT-X»: se usavi la rete, sceglila di nuovo una volta (indirizzo, utente e password sono ancora lì).
 - **📻 Nuove versioni di WSJT-X:** quando apri EMELab ti dice se è uscita una versione più nuova di quella installata, beta comprese, con il link all'installer.
+- **🛠️ Corretto:** ogni tanto un clic veniva eseguito due volte, e la pagina Tracking poteva scollegarsi dopo qualche minuto.
 
 ### 🇬🇧 What's new
 - **🎯 Tracking on one screen:** new AZ and EL dials, side by side and the same size, with the dish drawn inside; large position and target, protections one per line (the one that trips turns red), aligned buttons, labels that stay still while the numbers change. For the motors only the current is left.
@@ -19,8 +20,9 @@
 - **📡 Start radiometer:** if it does not start it tells you why: SDRconnect closed, stopped, or not sending the IQ data. EMELab leaves SDRconnect cleanly when it closes.
 - **🖥️ Window:** EMELab opens again on the same monitor, in the same place, and full screen if it was. «Open in another window» is in the sidebar.
 - **🟡 EVE:** new symbol, the golden disc of Venus.
-- **📟 Radio, network free:** by changing Source, or with the new «Disconnect», EMELab lets other programs use the IC-9700's network at once.
+- **📟 Radio, network free:** by changing Source, or with the new «Disconnect», EMELab lets other programs use the IC-9700's network at once. The default source is «WSJT-X only»: if you used the network, choose it again once (address, user and password are still there).
 - **📻 New WSJT-X versions:** when you open EMELab it tells you if there is a version newer than the installed one, betas included, with the link to the installer.
+- **🛠️ Fixed:** now and then a click was run twice, and the Tracking page could disconnect after some minutes.
 
 ## EMELab 0.2.7 BETA TEST per Windows / for Windows
 

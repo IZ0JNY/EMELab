@@ -106,3 +106,18 @@ def test_wsjtx_only_never_touches_the_network(radio, monkeypatch):
 def test_the_first_source_is_wsjtx(tmp_path, monkeypatch):
     monkeypatch.setenv("EMELAB_CONFIG", str(tmp_path))
     assert _window().radio(key="rad_src").value == "wsjtx"
+
+
+def test_wsjtx_only_is_the_default_once(tmp_path, monkeypatch):
+    monkeypatch.setenv("EMELAB_CONFIG", str(tmp_path))
+    from emelab import settings, ui_radio
+    settings.save_settings(radio_source="lan", radio_lan_host="10.0.0.9", radio_lan_user="u", radio_lan_password="p")
+    ui_radio.wsjtx_by_default()
+    s = settings.load_settings()
+    assert s["radio_source"] == "wsjtx" and (s["radio_lan_host"], s["radio_lan_user"], s["radio_lan_password"]) == ("10.0.0.9", "u", "p")
+    settings.save_settings(radio_source="lan")                    # chosen again by the user: it stays
+    ui_radio.wsjtx_by_default()
+    assert settings.load_settings()["radio_source"] == "lan"
+    settings.save_settings(radio_source="rigctld", radio_wsjtx_default=False)
+    ui_radio.wsjtx_by_default()
+    assert settings.load_settings()["radio_source"] == "rigctld"
