@@ -9,12 +9,51 @@ on:
 
 permissions:
   contents: write
+  actions: read
+
+# a new push to a pull request stops its previous run; runs of main and of tags are never stopped
+concurrency:
+  group: windows-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # The merge of an up-to-date pull request gives main exactly the files its run has already tested and built:
+  # in that case main publishes that installer instead of repeating everything.
+  reuse:
+    name: Already tested and built?
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      tree: ${{ steps.find.outputs.tree }}
+      run: ${{ steps.find.outputs.run }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: find
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tree=$(git rev-parse 'HEAD^{tree}')
+          run=""
+          if [ "$GITHUB_EVENT_NAME" = push ] && [ "$GITHUB_REF" = refs/heads/main ]; then
+            # only runs of this repository (never of a fork), at most 7 days old (packages are not pinned)
+            since=$(date -u -d '7 days ago' +%Y-%m-%dT%H:%M:%SZ)
+            run=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=verified-$tree&per_page=100" --jq \
+              "[.artifacts[] | select((.expired | not) and .created_at > \"$since\" and .workflow_run.head_repository_id == $GITHUB_REPOSITORY_ID)][0].workflow_run.id // empty") || run=""
+          fi
+          echo "tree=$tree" >> "$GITHUB_OUTPUT"
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+          echo "tree $tree: ${run:-to be tested and built}"
+
   test:
-    name: Test (Windows)
+    name: Test (Windows) ${{ matrix.shard }}/4
+    needs: reuse
+    if: needs.reuse.outputs.run == ''
     runs-on: windows-latest
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -25,12 +64,16 @@ jobs:
             requirements.txt
             requirements-desktop.txt
       - name: Install
-        run: python -m pip install -r requirements-desktop.txt pytest
+        run: python -m pip install -r requirements-desktop.txt pytest pytest-xdist
       - name: Tests
-        run: python -m pytest -q -ra
+        env:
+          EMELAB_TEST_SHARD: ${{ matrix.shard }}/4
+        run: python -m pytest -q -ra -n 4 --dist worksteal --durations=10
 
   decoder:
     name: Q65 Lab decoder (Windows)
+    needs: reuse
+    if: needs.reuse.outputs.run == ''
     runs-on: windows-latest
     timeout-minutes: 30
     defaults:
@@ -62,7 +105,7 @@ jobs:
 
   build:
     name: Build installer
-    needs: [test, decoder]
+    needs: decoder          # in parallel with the tests: nothing is published unless both pass
     runs-on: windows-latest
     timeout-minutes: 90
     steps:
@@ -136,17 +179,57 @@ jobs:
           name: EMELab-Windows-portable-${{ steps.ver.outputs.version }}
           path: dist/EMELab-*-portable.zip
           retention-days: 30
-      - name: GitHub release (every build of main, and tags v*)
-        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
-        env:
-          GH_TOKEN: ${{ github.token }}
-        shell: pwsh
+
+  verified:
+    name: Tests and installer OK
+    needs: [reuse, test, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "$GITHUB_SHA" > verified.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-${{ needs.reuse.outputs.tree }}
+          path: verified.txt
+          retention-days: 7
+          overwrite: true
+
+  release:
+    name: GitHub release (every build of main, and tags v*)
+    needs: [reuse, verified]
+    if: >-
+      !cancelled() && github.event_name == 'push' && needs.reuse.result == 'success'
+      && (needs.reuse.outputs.run != '' || needs.verified.result == 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Version
+        id: ver
         run: |
-          $tag = "v${{ steps.ver.outputs.version }}"
-          $files = @((Get-ChildItem dist\EMELab-Setup-*.exe).FullName, (Get-ChildItem dist\EMELab-*-portable.zip).FullName, (Get-Item dist\SHA256SUMS.txt).FullName)
-          gh release view $tag *> $null
-          if ($LASTEXITCODE -eq 0) {
-            Write-Host "$tag already published: not overwritten (bump the version to publish changes)"
-          } else {
-            gh release create $tag @files --target $env:GITHUB_SHA --latest --title "EMELab $tag per Windows" --notes-file windows/RELEASE_NOTES.md
-          }
+          v=$(sed -n 's/^version = "\(.*\)"/\1/p' pyproject.toml)
+          case "$GITHUB_REF" in refs/tags/v*) v=${GITHUB_REF_NAME#v} ;; esac
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          if gh release view "v$v" > /dev/null 2>&1; then
+            echo "v$v already published: not overwritten (bump the version to publish changes)"
+          else
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/download-artifact@v4
+        if: steps.ver.outputs.publish == 'true'
+        with:
+          pattern: EMELab-Windows-*
+          merge-multiple: true
+          path: dist
+          github-token: ${{ github.token }}
+          run-id: ${{ needs.reuse.outputs.run || github.run_id }}
+      - name: Publish
+        if: steps.ver.outputs.publish == 'true'
+        env:
+          VERSION: ${{ steps.ver.outputs.version }}
+        run: |
+          (cd dist && sha256sum -c <(tr -d '\r' < SHA256SUMS.txt))
+          gh release create "v$VERSION" "dist/EMELab-Setup-$VERSION.exe" "dist/EMELab-$VERSION-portable.zip" dist/SHA256SUMS.txt \
+            --target "$GITHUB_SHA" --latest --title "EMELab v$VERSION per Windows" --notes-file windows/RELEASE_NOTES.md
