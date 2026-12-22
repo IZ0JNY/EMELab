@@ -118,6 +118,7 @@ def _local(t: datetime) -> datetime:
 
 def _say(fn, *a, done: str = "", **kw):
     """Runs a command; the reason of a refusal is shown, never hidden."""
+    _st.session_state.pop("dish_no", None)             # the refusal of an earlier press is over
     try:
         r = fn(*a, **kw)
         if done:
@@ -342,7 +343,7 @@ def _controls(D):
     trk = bool(d.motion)
     if not on:
         st.button("🔓 Abilita i motori", key="dish_arm", width="stretch", disabled=not d.open or bool(d.limits_problem()),
-                  on_click=lambda: _say(d.arm), help="non muove nulla: da qui in poi i comandi arrivano alla parabola")
+                  on_click=lambda: _say(d.arm))                      # no help text: it would cover the target box above
     else:
         st.button("🔒 Blocca i motori", key="dish_disarm", width="stretch", on_click=_estop)
     man = _target() == MANUAL

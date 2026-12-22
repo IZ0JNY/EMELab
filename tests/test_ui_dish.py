@@ -148,3 +148,24 @@ def test_view_turns_only_the_drawing(env):
         assert saved() == 0 and state() == before
     finally:
         f.close()
+
+
+def test_an_old_refusal_goes_away_with_the_next_command(env):
+    f = FakeController(speed=20)
+    try:
+        env.connect(host="127.0.0.1", tcp_port=f.port)
+        env.confirm_limits((80, 210), (-1, 90))
+        at = _run()
+
+        def press():
+            next(x for x in at.button if x.key == "dish_arm").click()
+            at.run()
+            assert not at.exception
+        env._settle = time.monotonic() + 60
+        press()
+        assert not env.armed and "riprova" in at.session_state["dish_no"]
+        env._settle = 0.0
+        press()
+        assert env.armed and "dish_no" not in at.session_state
+    finally:
+        f.close()

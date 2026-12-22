@@ -4323,7 +4323,6 @@ ENTRIES = [
     ('↩️ Scrivi questi valori', '↩️ Write these values'),
     ('ferma la parabola se si muove, poi libera la porta', 'stops the dish if it moves, then frees the port'),
     ('Indirizzo del Controller', 'Controller address'),
-    ('non muove nulla: da qui in poi i comandi arrivano alla parabola', 'moves nothing: from now on commands reach the dish'),
     ('Azzera offset', 'Clear offset'),
     ('Applica offset', 'Apply offset'),
     ("lo scrive nello zero degli encoder del Controller e lo riporta a 0; la parabola resta dov'è", 'writes it in the zero of the Controller encoders and sets it back to 0; the dish stays where it is'),
