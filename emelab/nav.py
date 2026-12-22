@@ -90,6 +90,7 @@ def toast_hook():
     if not links:
         return
     js = """<script>
+(() => {                                  // own names: the script may run again in the same page
 const LINKS = %s;
 const doc = window.parent.document;
 function hook() {
@@ -110,6 +111,7 @@ function hook() {
   });
 }
 if (!window.emeTimer) window.emeTimer = setInterval(hook, 500);
+})();
 </script>""" % json.dumps(links, ensure_ascii=False)
     if hasattr(_st, "iframe"):                       # Streamlit ≥ 1.52
         _st.iframe(js, height=1)

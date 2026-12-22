@@ -123,8 +123,27 @@ def tab(D):
 
 
 def _limit_to_if(D, rad):
-    """The measurement band may only lie in the received span AND in the transverter's IF (144–146 MHz): the page
-    gives the reader the IF band of the setup in use, and a band left outside is moved inside (and saved)."""
+    """fit_to_if, with what is wrong or about to change said in the page."""
+    fit_to_if(D, rad)
+    if not rad.allowed():
+        if rad.if_band and rad.props.get("device_center_frequency"):
+            st.error(i18n.tr("SDRconnect non riceve l'IF del transverter: metti SDRconnect su") +
+                     f" {(rad.if_band[0] + rad.if_band[1]) / 2e6:.3f} MHz")
+        return
+    try:
+        fc = float(rad.props.get("device_center_frequency") or 0)
+    except (TypeError, ValueError):
+        fc = 0.0
+    mid = (rad.if_band[0] + rad.if_band[1]) / 2 if rad.if_band else None
+    if mid and fc and abs(fc - mid) > 50e3:
+        st.caption("ℹ️ " + i18n.tr("Spettro limitato all'IF del transverter") +
+                   f" ({rad.if_band[0] / 1e6:.0f}–{rad.if_band[1] / 1e6:.0f} MHz). " +
+                   (i18n.tr("Centro SDRconnect su") + f" {mid / 1e6:.3f} MHz…" if not rad.demo else ""))
+
+
+def fit_to_if(D, rad):
+    """The measurement band may only lie in the received span AND in the transverter's IF (144–146 MHz): the
+    reader gets the IF band of the setup in use, and a band left outside is moved inside (and saved)."""
     from emelab import icom
     trv = None
     try:
@@ -139,23 +158,11 @@ def _limit_to_if(D, rad):
         rad.want_fc = (rad.if_band[0] + rad.if_band[1]) / 2       # SDRconnect is centred there by the reader
     a = rad.allowed()
     if not a:
-        if rad.if_band and rad.props.get("device_center_frequency"):
-            st.error(i18n.tr("SDRconnect non riceve l'IF del transverter: metti SDRconnect su") +
-                     f" {(rad.if_band[0] + rad.if_band[1]) / 2e6:.3f} MHz")
         return
     p = rad.params
     off, bw = sc.fit_band(p.offset_hz, p.bw_hz, rad.fs, *a)
     if abs(off - p.offset_hz) > 1 or abs(bw - p.bw_hz) > 1:
         sc.apply_from_page({"off": off, "bw": bw})
-    try:
-        fc = float(rad.props.get("device_center_frequency") or 0)
-    except (TypeError, ValueError):
-        fc = 0.0
-    mid = (rad.if_band[0] + rad.if_band[1]) / 2 if rad.if_band else None
-    if mid and fc and abs(fc - mid) > 50e3:
-        st.caption("ℹ️ " + i18n.tr("Spettro limitato all'IF del transverter") +
-                   f" ({rad.if_band[0] / 1e6:.0f}–{rad.if_band[1] / 1e6:.0f} MHz). " +
-                   (i18n.tr("Centro SDRconnect su") + f" {mid / 1e6:.3f} MHz…" if not rad.demo else ""))
 
 
 def _fast_chart(D, rad):
@@ -377,6 +384,8 @@ def _status(rad) -> str:
         color, txt = BAD, i18n.tr("non collegato") + (f": {rad.error}" if rad.error else "") + " · " + i18n.tr("riprovo ogni 2 s")
     elif ov:
         color, txt = BAD, i18n.tr("SOVRACCARICO: abbassa il guadagno in SDRconnect, la misura non è valida")
+    elif rad.frames == 0 and rad.iq_asks < 2:
+        color, txt = OK, i18n.tr("radiometro in avvio: aspetto i campioni da SDRconnect…")
     elif rad.frames == 0:
         color, txt = WARN, i18n.tr("collegato ma nessun campione IQ: in SDRconnect avvia la ricezione")
         if rad.iq_asks:
@@ -416,7 +425,7 @@ def _live(D, cfg):
     c[1].button("🧹 " + i18n.tr("Togli i notch"), key="nz_clear_notch", width="stretch",
                 on_click=lambda: sc.apply_from_page({"clear_notches": "1"}), disabled=not rad.params.notches)
     st.markdown(_rf_box(D, rad), unsafe_allow_html=True)
-    if not rad.demo and rad.connected and rad.frames == 0 and rad.iq_asks:
+    if not rad.demo and rad.connected and rad.frames == 0 and rad.iq_asks >= 2:
         with st.expander(i18n.tr("Diagnostica SDRconnect (mandala a Claude)"), expanded=True):
             st.code("events " + json.dumps(rad.events) + "\nbinary " + json.dumps(rad.bin_types)
                     + "\nprops " + json.dumps({k: rad.props.get(k) for k in sc.WATCH}) + "\n"

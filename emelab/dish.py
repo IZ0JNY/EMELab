@@ -51,7 +51,7 @@ ON_STOP: list = []               # called at every STOP: whoever is moving the d
 EL_TOP = 90.0                    # Ivan: «elevazione si deve fermare a 90 massimo»
 ENCODER_KEYS = {"EncoderType", "EncoderBits", "EncoderMulti", "Turn", *bus.CUSTOM_REGS}
 AXES = (("az", bus.AZ), ("el", bus.EL))
-TARGETS = {"moon": "🌕 Luna", "sun": "☀️ Sole", "venus": "♀️ Venere", "taua": "Tau A", "casa": "Cas A", "cyga": "Cyg A",
+TARGETS = {"moon": "🌕 Luna", "sun": "☀️ Sole", "venus": "🟡 Venere", "taua": "Tau A", "casa": "Cas A", "cyga": "Cyg A",
            "radec": "⭐ Stella (coordinate RA/Dec)"}
 STATUS_NAME = {"moon": "Moon", "sun": "Sun", "venus": "Venus", "taua": "TauA", "casa": "CasA", "cyga": "CygA",
                "radec": "RA/Dec", "point": "AZ/EL"}
@@ -166,9 +166,13 @@ class DishControl:
         self._halt = threading.Event()
         self._thread = None
         self._t_read = 0.0
+        self._asked: dict = {}           # when each axis was asked for its last reading
         self.host, self.port = "emelab", 0
         self._log_rest = 0.0             # when to write in the log where the dish stopped
         self._written = 0                # parameter writings so far
+        self._stops = 0                  # orders to stop so far: one more = give up what was being done
+        self.applying = ""               # what «Applica offset» is doing now
+        self.applied = ""                # how the last one went
         self._rest: dict = {}            # where each axis was left still
         self._settle, self._hold_stop, self._owed = 0.0, False, False
         self._skew = self._t_loop = self._no_page = None
@@ -270,8 +274,9 @@ class DishControl:
     # ------------------------------------------------------------ reading
     def _read(self):
         """Both axes and the state bits; raises BusError. Values that cannot be true are an error, not a reading."""
-        new, gen = {}, self._written
+        new, gen, asked, got = {}, self._written, {}, {}
         for ax, unit in AXES:
+            asked[ax] = time.monotonic()
             p = self.bus.read_block(unit, bus.AXIS_REGS)
             if self.has_custom:
                 p.update(self.bus.read_block(unit, bus.CUSTOM_REGS))
@@ -279,7 +284,7 @@ class DishControl:
                 p.update(self.bus.read_block(unit, bus.TRACK_REGS))
             if not math.isfinite(p["Position"]) or abs(p["Position"]) > 720:
                 raise bus.BusError("posizione illeggibile")
-            new[ax] = p
+            new[ax], got[ax] = p, time.monotonic()
         for n in (28, 23, 9):                                 # 5.0 and later, 4.x, older
             try:
                 coils = self.bus.read_coils(0, n)
@@ -291,7 +296,8 @@ class DishControl:
         with self._lk:
             if gen != self._written:                          # read while parameters were being written: already old
                 return
-            old, dt, was = self.params, now - self._t_read, self.coils
+            old, was, before = self.params, self.coils, self._asked
+            self._asked = asked
             self.params, self.coils = new, coils
             self._t_read = now
             self.connected, self.error, self.error_since = True, None, None
@@ -299,7 +305,7 @@ class DishControl:
             if self.motion and old["az"] and old["el"]:
                 for ax, _ in AXES:
                     d = abs((new[ax]["Position"] - old[ax]["Position"] + 180) % 360 - 180)
-                    if d > max(1.0, JUMP_DEG_S * dt):
+                    if d > max(1.0, JUMP_DEG_S * (got[ax] - before.get(ax, 0.0))):      # the longest time between the two
                         jump = ax
             hit = self.motion and len(was) > bus.COIL_EL_DOWN_LIMIT and any(
                 c and not w for c, w in zip(coils[bus.COIL_AZ_CW_LIMIT:bus.COIL_STOW], was[bus.COIL_AZ_CW_LIMIT:bus.COIL_STOW]))
@@ -340,9 +346,6 @@ class DishControl:
             i = self.params[ax].get("ReadCurrent")
             self.has_current[ax] = self.has_current[ax] or bool(i) or (len(self.coils) > 27 and bool(self.coils[26 + (ax == "el")]))
             st["cur_" + ax] = i if self.has_current[ax] and i is not None and math.isfinite(i) else None
-            for k, n in (("volt_", "ReadVoltage"), ("temp_", "ReadTemperature")):
-                v = self.params[ax].get(n)
-                st[k + ax] = v if v and math.isfinite(v) and abs(v) < 200 else None
         st["raw"] = "\n".join(f"{k}: {v}" for k, v in st.items())
         self.last = st
         self.history.append((now, {k: v for k, v in st.items() if k != "raw"}))
@@ -587,6 +590,7 @@ class DishControl:
         """Stops both axes and takes the control away: nothing is sent any more until arm(). True when the controller has
         confirmed the order."""
         moving = self.motion is not None
+        self._stops += 1
         self.message = why
         self.armed = False                                    # before anything else: writes still to come are refused
         self.motion = None
@@ -808,6 +812,88 @@ class DishControl:
             openems_local.save_settings(dish_limits={**o, "seen": None})      # degrees mean another place now: confirm again
         self.log("parametri " + axis.upper(), ", ".join(f"{k}={v:g}" for k, v in values.items()))
         return {"copy": copy, "written": values, "bad": bad}
+
+    # ------------------------------------------------------------ the offset becomes the zero of the encoders
+    def apply_offset(self):
+        """Ivan's press: the pointing offset goes into the zero of the encoders and EMELab's offset returns to 0. The dish
+        does not move: it is stopped first, because the controller holds its goal in degrees of the old zero; a tracking
+        that was on starts again from there. Works on its own, so the page and the STOP stay free."""
+        with self._lk:
+            if self.applying:
+                raise DishError("sto già applicando l'offset")
+            if self.bus is None or not self.connected or not self.params["az"]:
+                raise DishError("Controller non collegato")
+            if self.motion and self.motion["kind"] != "track":
+                raise DishError("ferma prima la parabola")
+            off = {ax: v for ax, v in self.off.items() if abs(v) > 5e-4}
+            if not off:
+                raise DishError("l'offset è già zero")
+            for ax, v in off.items():
+                p = self.params[ax]
+                new, (lo, hi) = p["Position"] - v, self.limits(ax) or (math.inf, -math.inf)
+                if not lo + MARGIN <= new <= hi - MARGIN:
+                    raise DishError(f"offset non applicato: {ax.upper()} diventerebbe {new:.2f}°, fuori dai limiti")
+            again = self.motion and (self.motion["key"], dict(self.station), self.radec)
+            self.applying, self.applied = "fermo la parabola", ""
+        threading.Thread(target=self._apply, args=(off, again), name="DishApplyOffset", daemon=True).start()
+
+    def _apply(self, off: dict, again):
+        done = []
+        try:
+            self.stop("applico l'offset")
+            mine = self._stops
+
+            def go_on():
+                if self._stops != mine:
+                    raise DishError("fermato dallo STOP")
+            self._wait_still(go_on)
+            for ax, v in off.items():
+                go_on()
+                self.applying = "scrivo lo zero"
+                p = self.params[ax]
+                zero, was = p["OffSet"], p["Position"]
+                with self._lk:
+                    go_on()
+                    r = self.write_params(ax, {"OffSet": round(zero - v, 4)})
+                    now = self.params[ax]["Position"]
+                    if r["bad"]:
+                        raise DishError(f"il Controller non ha accettato l'offset {ax.upper()}")
+                    if abs((now - was + v + 180) % 360 - 180) > 0.05:
+                        self.bus.write_value(dict(AXES)[ax], "OffSet", zero)
+                        self._written += 1
+                        raise DishError(f"rimesso lo zero di prima, la lettura non torna: {ax.upper()}")
+                    self.set_offset(**{ax: 0.0})
+                done.append(f"{ax.upper()} {was:.3f}° → {now:.3f}°")
+            self.message = "offset applicato"
+            self.applied = "offset applicato"
+            self.log("offset applicato", ", ".join(done))
+            if again:
+                self.applying = "riprendo il tracking"
+                self._wait_still(go_on)
+                with self._lk:
+                    go_on()
+                    self.arm()
+                    self.track(*again)
+        except (DishError, bus.BusError, OSError) as e:
+            self.armed = False
+            self.message = (f"offset applicato ({', '.join(done)})" if done else "offset non applicato") + f": {e}"
+            self.log("offset", self.message)
+        finally:
+            self.applying = ""
+
+    def _wait_still(self, go_on, wait_s: float = 12.0):
+        """Until both axes stand still and the pause after a STOP is over."""
+        end, ref, t0 = time.monotonic() + wait_s, None, 0.0
+        while time.monotonic() < end:
+            go_on()
+            p = tuple(self.params[ax]["Position"] for ax, _ in AXES)
+            now = time.monotonic()
+            if ref is None or max(abs(a - b) for a, b in zip(p, ref)) > 0.01 or any(self.coils[1:3]) or not self.connected:
+                ref, t0 = p, now
+            elif now - t0 > 1.0 and now > self._settle and self._t_read > t0:
+                return
+            time.sleep(0.05)
+        raise DishError("la parabola non sta ferma")
 
     def log(self, what: str, detail: str = ""):
         t = self._clock()

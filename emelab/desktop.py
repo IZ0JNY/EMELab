@@ -352,6 +352,11 @@ def stop(proc: subprocess.Popen) -> None:
         dish.request_close()
     except Exception:
         pass
+    try:
+        from emelab import sdrconnect                    # and SDRconnect is told that EMELab leaves its IQ stream
+        sdrconnect.request_close(str(os.getpid()))
+    except Exception:
+        pass
     if IS_WIN:
         subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"], capture_output=True, creationflags=NO_WINDOW)
     else:
@@ -449,6 +454,7 @@ def main(argv=None) -> int:
             others = Windows(webview, window, url, config_dir() / "windows") if APP is APPS["emelab"] else None
 
             def load():
+                window.events.shown.wait(30)             # before it is shown there is no window to put back in its place
                 win_set_icon(title)
                 if others:
                     others.restore_main()

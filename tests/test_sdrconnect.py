@@ -163,7 +163,7 @@ def test_iq_stream_asked_again_when_no_samples(monkeypatch):
     """SDRconnect ignores the first request (▶ pressed later): EMELab asks again and the samples arrive."""
     monkeypatch.setattr(sc, "IQ_RETRY_S", 0.3)
     got = []
-    port = _fake_server(got, need=3)  # 2 spellings per request: streams on the 2nd request
+    port = _fake_server(got, need=2)
     r = sc.Radiometer("127.0.0.1", port, sc.Params(integ_s=0.1), demo=False)
     try:
         for _ in range(50):
@@ -175,6 +175,140 @@ def test_iq_stream_asked_again_when_no_samples(monkeypatch):
         assert r.bin_types.get(2, 0) > 0 and r.texts >= 2
     finally:
         r.stop()
+
+
+class FakeSDR:
+    """SDRconnect as seen from its port: answers the properties, sends IQ between «true» and «false», notes how each
+    client leaves."""
+
+    def __init__(self, started="true", iq=True):
+        self.started, self.iq, self.log, self.left = started, iq, [], []
+        self.srv = socket.create_server(("127.0.0.1", 0))
+        self.port = self.srv.getsockname()[1]
+        threading.Thread(target=self._accept, daemon=True).start()
+
+    def _accept(self):
+        n = 0
+        while True:
+            try:
+                conn, _ = self.srv.accept()
+            except OSError:
+                return
+            n += 1
+            threading.Thread(target=self._serve, args=(n, conn), daemon=True).start()
+
+    def _serve(self, n, conn):
+        req = b""
+        while b"\r\n\r\n" not in req:
+            c = conn.recv(1024)
+            if not c:                                       # only a look at the port
+                return
+            req += c
+        conn.sendall(b"HTTP/1.1 101 Switching Protocols\r\n\r\n")
+        on, lock, blk = [False], threading.Lock(), np.random.default_rng(1).integers(-900, 900, 65536, "<i2").tobytes()
+
+        def pump():
+            while on[0] is not None:
+                if on[0] and self.iq:
+                    try:
+                        with lock:
+                            conn.sendall(_frame(2, struct.pack("<H", 2) + blk))
+                    except OSError:
+                        self.left.append((n, "reset"))
+                        return
+                time.sleep(0.01)
+        threading.Thread(target=pump, daemon=True).start()
+        try:
+            while True:
+                op, data = _recv_client_frame(conn)
+                if op == 8:
+                    self.left.append((n, "closed"))
+                    break
+                j = json.loads(data)
+                if j["event_type"] == "get_property":
+                    v = {"started": self.started, "device_sample_rate": "2000000", "device_center_frequency": "145000000"}
+                    with lock:
+                        conn.sendall(_frame(1, json.dumps({"event_type": "get_property_response", "property": j["property"],
+                                                           "value": v.get(j["property"], "")}).encode()))
+                elif j["event_type"] == "iq_stream_enable":
+                    self.log.append((n, j["value"]))
+                    on[0] = j["value"] == "true"
+        except (OSError, ValueError):
+            self.left.append((n, "gone"))
+        on[0] = None
+        with lock:
+            conn.close()
+
+
+def _until(ok, s=10):
+    t0 = time.monotonic()
+    while not ok() and time.monotonic() - t0 < s:
+        time.sleep(0.05)
+    return ok()
+
+
+def test_the_iq_stream_is_given_back_when_the_reader_stops():
+    f = FakeSDR()
+    r = sc.Radiometer("127.0.0.1", f.port, sc.Params(integ_s=0.1))
+    assert _until(lambda: r.receiving and r.readings)
+    assert sc._iq_flag("on").exists()
+    r.stop(5)
+    assert not r.alive and not r.receiving and not sc._iq_flag("on").exists()
+    assert _until(lambda: f.left == [(1, "closed")]), f.left
+    assert f.log == [(1, "true"), (1, "false")]                     # asked once, given back once
+
+
+def test_a_new_reader_starts_after_the_old_one_has_left():
+    f = FakeSDR()
+    try:
+        a = sc.radiometer("127.0.0.1", f.port, sc.Params(integ_s=0.1), False)
+        assert _until(lambda: a.receiving)
+        sc.stop(3)
+        b = sc.radiometer("127.0.0.1", f.port, sc.Params(integ_s=0.1), False)
+        assert _until(lambda: b.receiving)
+        assert f.log == [(1, "true"), (1, "false"), (2, "true")]
+    finally:
+        sc.stop(3)
+
+
+def test_a_stream_that_does_not_come_is_released_and_the_connection_made_again(monkeypatch):
+    monkeypatch.setattr(sc, "IQ_RETRY_S", 0.2)
+    f = FakeSDR(iq=False)
+    r = sc.Radiometer("127.0.0.1", f.port, sc.Params(integ_s=0.1))
+    try:
+        assert _until(lambda: any(n == 2 for n, _ in f.log), 15)
+        first = [v for n, v in f.log if n == 1]
+        assert first == ["true"] + ["false", "true"] * sc.RECONNECT_ASKS + ["false"]
+        assert (1, "closed") in f.left
+        f.iq = True
+        assert _until(lambda: r.receiving)
+    finally:
+        r.stop(3)
+
+
+def test_the_window_closing_asks_the_reader_to_leave(monkeypatch):
+    monkeypatch.setenv("EMELAB_PARENT", "4242")
+    assert sc.request_close("4242", 0.1)                            # nothing running: nothing to wait for
+    f = FakeSDR()
+    r = sc.Radiometer("127.0.0.1", f.port, sc.Params(integ_s=0.1))
+    assert _until(lambda: r.receiving)
+    assert sc.request_close("4242")
+    assert _until(lambda: f.left == [(1, "closed")]) and _until(lambda: not r.alive)
+
+
+@pytest.mark.parametrize("how,text", [("closed", "Apri SDRconnect"), ("stopped", "premi ▶"), ("silent", "non manda i dati IQ")])
+def test_tracking_says_what_the_radiometer_is_missing(monkeypatch, how, text):
+    from emelab import ui_recenter as ur
+    monkeypatch.setattr(sc, "IQ_RETRY_S", 0.2)
+    f = FakeSDR(started="false" if how == "stopped" else "true", iq=False)
+    if how == "closed":
+        f.srv.close()
+    assert "avvia prima" in ur._radio_missing(None)
+    r = sc.Radiometer("127.0.0.1", f.port, sc.Params(integ_s=0.1))
+    try:
+        assert _until(lambda: text in ur._radio_missing(r)), ur._radio_missing(r)
+    finally:
+        r.stop(3)
 
 
 def test_demo_reader_gives_y():

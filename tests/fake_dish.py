@@ -84,6 +84,12 @@ class FakeController:
                     self.goal[unit] = v
                 else:
                     self.writes.append((unit, a))
+                    if "refuse_write" in self.faults or ("refuse_el" in self.faults and unit == 3):
+                        return bytes([0x90, 4])
+                    if "deaf_write" in self.faults:           # says yes and keeps the old value
+                        return pdu[:5]
+                    if a == bus.ALL_REGS["OffSet"][0]:        # another zero: other degrees at the same place, the goal in degrees stays
+                        self.pos[unit] += v - self.param(unit, "OffSet")
                     self.put(unit, a, pdu[6:10])
                 return pdu[:5]
             return bytes([fc | 0x80, 1])

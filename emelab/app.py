@@ -10,7 +10,7 @@ import sys
 import streamlit as _st
 
 import emelab
-from emelab import coach, i18n, nav, tab_order, ui, ui_backup, ui_camera, ui_chain, ui_cw, ui_freqerr, ui_gpsdo, ui_dish, ui_dpol, ui_eve, ui_live, ui_lna_market, ui_horizon, ui_meteo, ui_moon, ui_mycat, ui_nanoham, ui_noise, ui_q65lab, ui_radio, ui_skydome, ui_wsjtx_panel
+from emelab import clicks, coach, i18n, nav, tab_order, ui, ui_backup, ui_camera, ui_chain, ui_cw, ui_freqerr, ui_gpsdo, ui_dish, ui_dpol, ui_eve, ui_live, ui_lna_market, ui_horizon, ui_meteo, ui_moon, ui_mycat, ui_nanoham, ui_noise, ui_q65lab, ui_radio, ui_skydome, ui_wsjtx_panel, wsjtx_update
 from emelab import settings as openems_local
 from emelab import charts, dismiss, parent, session, stallwatch, windows, wsqueue
 
@@ -26,9 +26,11 @@ st = i18n.wrap(_st)
 S = st.session_state
 if "lang" not in S:
     S.lang = i18n.default_lang()
+clicks.install()
 windows.begin()
 _extra = bool(windows.number())              # an extra window on another monitor: no pop-ups, sidebar closed
 i18n.set_lang(S.lang)
+ui_radio.wsjtx_by_default()
 st.set_page_config(page_title="EMELab — Laboratorio di misure e pianificazione EME", page_icon="🌕", layout="wide",
                    initial_sidebar_state="collapsed" if _extra else "auto")
 
@@ -56,6 +58,7 @@ def _biblio_dialog():
 parent.watch()
 D = ui._db()
 ui._wsjtx_autostart()                # keeps listening to WSJT-X in the background if it was switched on
+_own_notice = False                                # EMELab's own new-version pop-up is opening in this run
 if _extra:
     pass                                           # said once, in the main window
 elif "update_info" not in S:                       # new version on GitHub: checked once per launch (as in FeedLab)
@@ -64,7 +67,7 @@ elif "update_info" not in S:                       # new version on GitHub: chec
     if S["update_info"]:
         _upd = S["update_info"]
 
-        @_st.dialog(i18n.tr("🆕 Nuova versione disponibile"), width="large")
+        @_st.dialog(i18n.tr("🆕 Nuova versione disponibile"), width="large", on_dismiss="rerun")
         def _update_popup():
             st.markdown(i18n.tr("**EMELab {new}** è disponibile (stai usando la {cur}).").format(
                 new=_upd["version"], cur=emelab.__version__))
@@ -73,7 +76,7 @@ elif "update_info" not in S:                       # new version on GitHub: chec
             st.link_button("⬇️ Scarica la nuova versione", _upd["url"])
 
         _update_popup()
-        S["_update_dialog"] = True                 # one dialog per run: the alarm pop-ups wait for the next run
+        _own_notice = S["_update_dialog"] = True   # one dialog per run: the alarm pop-ups wait for the next run
 elif "coach_seen" not in S:                        # invitations to measure, once per launch
     S["coach_seen"] = True
     try:
@@ -82,6 +85,32 @@ elif "coach_seen" not in S:                        # invitations to measure, onc
             _st.toast(i18n.tr(_sug[0]["text"]), icon="🧪", duration=12)
     except Exception:
         pass
+
+
+
+@_st.dialog(i18n.tr("🆕 Nuova versione di WSJT-X"))
+def _wsjtx_update_popup(new):
+    st.markdown(i18n.tr("**WSJT-X {new}** è disponibile (stai usando la {cur}).").format(
+        new=new["version"], cur=new["installed"]))
+    st.link_button("⬇️ Scarica l'installer di WSJT-X", new["url"])
+
+
+def _wsjtx_update_wait():
+    if wsjtx_update.notice(ui._wsjtx_service().version):
+        _st.rerun()                                # GitHub has answered: the page runs again and shows the notice
+
+
+if not _extra and "wsjtx_update_told" not in S:    # new WSJT-X on GitHub: said once per launch, asked in the background
+    wsjtx_update.start()
+    _wj_new = wsjtx_update.notice(ui._wsjtx_service().version)
+    if _own_notice:
+        pass                                       # one dialog per run: closing EMELab's own runs the page again
+    elif _wj_new:
+        S["wsjtx_update_told"] = S["_update_dialog"] = True
+        _wsjtx_update_popup(_wj_new)
+    elif wsjtx_update.pending():
+        with _st.sidebar:
+            _st.fragment(_wsjtx_update_wait, run_every=2)()
 
 with st.sidebar:
     st.title("🌕 EMELab")
@@ -107,6 +136,7 @@ with st.sidebar:
         windows.follow()                                     # ⛔ at hand in every tab while the motors are enabled
     session.sidebar(st, ui._wsjtx_service())  # Ivan: pop-ups only during «▶ Inizia sessione EME»; else one quiet line
     ui_lna_market.sidebar_notice()                   # 🆕 new LNA/SSPA of the weekly market research (downloaded in background)
+    _win_slot = _st.container()                      # «🗗 Apri in un'altra finestra» (filled below, when the tabs are known)
     st.divider()
     st.caption(f"Versione {emelab.__version__} · © Ivan De Cesaris IZ0JNY")
     st.selectbox("Lingua / Language", list(i18n.LANGS), key="lang", format_func=lambda k: i18n.LANGS[k],
@@ -137,7 +167,7 @@ with st.sidebar:
     st.caption("Tutti i dati restano su questo PC. Orari in UTC.")
 
 TABS = [  # key, label, function — "wizard" and "station" are always shown
-    ("wizard", "🧭 Assistente", ui._wizard), ("station", "🏠 Stazione", None), ("live", "🔴 Live", ui_live.tab), ("moon", "🌙 Luna", ui_moon.tab), ("horizon", "🏔️ Orizzonte", ui_horizon.tab), ("skydome", "🌌 Volta celeste", ui_skydome.tab), ("dpol", "🌐 Dpol", ui_dpol.tab), ("eve", "♀️ EVE", ui_eve.tab), ("setups", "🛰️ Configurazioni", ui._setups),
+    ("wizard", "🧭 Assistente", ui._wizard), ("station", "🏠 Stazione", None), ("live", "🔴 Live", ui_live.tab), ("moon", "🌙 Luna", ui_moon.tab), ("horizon", "🏔️ Orizzonte", ui_horizon.tab), ("skydome", "🌌 Volta celeste", ui_skydome.tab), ("dpol", "🌐 Dpol", ui_dpol.tab), ("eve", "🟡 EVE", ui_eve.tab), ("setups", "🛰️ Configurazioni", ui._setups),
     ("planner", "🗓️ Pianificatore", ui._planner_tab), ("meteo", "🌧️ Meteo e pioggia", ui_meteo.tab), ("log", "📡 Log QSO", ui._logbook_tab), ("wsjtx", "📻 WSJT-X", ui._wsjtx_tab), ("radio", "📟 Radio", ui_radio.tab), ("cw", "⌨️ CW", ui_cw.tab), ("q65lab", "🧪 Q65 Lab", ui_q65lab.tab), ("gpsdo", "🛰️ GPSDO", ui_gpsdo.tab), ("freqerr", "📐 Errore di frequenza", ui_freqerr.tab), ("noise", "☀️ Sun/Moon Noise", ui_noise.tab), ("nanoham", ":material/developer_board: nanoHam", ui_nanoham.tab), ("stations", "👥 Stazioni EME", ui._stations_tab),
     ("new", "➕ Nuova misura", ui._new), ("diary", "📒 Diario misure", ui._log), ("analysis", "📊 Analisi", ui._analysis),
     ("charts", "📈 Grafici", ui._charts_tab), ("stats", "📉 Statistiche QSO", ui._qso_stats_tab),
@@ -299,6 +329,13 @@ if _active not in _shown_keys:
 S["main_tab"] = _lab[_active]
 
 
+def _menu_label(k):
+    if k == "eve":                                   # no emoji for Venus: her golden disc as a picture
+        from emelab import venus
+        return _lab[k].replace("🟡", f"![Venus]({venus.icon_uri()})\u2002").replace("\u2002 ", "\u2002")
+    return _lab[k]
+
+
 def _menu_pick():
     v = S.get("menu_tabs")
     if v:
@@ -310,10 +347,11 @@ with _st.sidebar:                                    # in the sidebar: no empty 
     _st.markdown(_MENU_CSS, unsafe_allow_html=True)
 with _st.container(key="main_menu"):          # one row after the other, each as full as the screen allows
     S["menu_tabs"] = _active
-    _st.pills(i18n.tr("Schede"), _shown_keys, selection_mode="single", key="menu_tabs", format_func=_lab.get,
+    _st.pills(i18n.tr("Schede"), _shown_keys, selection_mode="single", key="menu_tabs", format_func=_menu_label,
               label_visibility="collapsed", on_change=_menu_pick)
 windows.shows(_active, _lab[_active])
-windows.bar(_shown_keys, _lab)
+with _st.container() if _extra else _win_slot:
+    windows.bar(_shown_keys, _lab)
 # Only the open tab is drawn (before, with the tab bar, EMELab drew every tab at each click): pages open faster.
 if _active != "new" and S.get("em_af_was_open"):
     S["em_af_was_open"] = False                     # ➕ Nuova misura reads the instruments again when it is reopened

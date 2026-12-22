@@ -432,13 +432,42 @@ def settings_rows(state: dict) -> list[tuple[str, str, str]]:
 
 
 # ------------------------------------------------------------------ the tab
+def wsjtx_by_default():
+    """Since 0.2.8 the source is «WSJT-X only» unless the user picks another one: a LAN saved by an earlier version goes
+    back to it once. Address, user and password stay saved."""
+    sets = openems_local.load_settings()
+    if not sets.get("radio_wsjtx_default"):
+        openems_local.save_settings(radio_wsjtx_default=True, **({"radio_source": "wsjtx"} if sets.get("radio_source") == "lan" else {}))
+
+
+def _pick_source():
+    """The user chose another source: saved at once, and the radio's network is free as soon as it is not the LAN."""
+    from emelab import icom_lan
+    src = S["rad_src"]
+    sets = openems_local.save_settings(radio_source=src)
+    if src != "lan":
+        icom_lan.release()
+    elif not sets.get("radio_lan_off"):
+        icom_lan.allow()
+    S.pop("rad_state", None)
+
+
+def _lan_link(on: bool):
+    """«Ricollega» / «Disconnetti»: the choice is saved, it holds for every window and after a restart."""
+    from emelab import icom_lan
+    openems_local.save_settings(radio_lan_off=not on)
+    icom_lan.allow() if on else icom_lan.release()
+    S.pop("rad_state", None)
+
+
 def _connection(sets):
     with st.expander("🔌 Collegamento con l'IC-9700", expanded=not sets.get("radio_source")):
         st.caption("WSJT-X tiene aperta la porta USB della radio e Windows la dà a un solo programma alla volta. "
                    "Scegli come EMELab legge la radio:")
         cur = sets.get("radio_source", "wsjtx")
-        src = st.radio("Sorgente", list(SOURCES), index=list(SOURCES).index(cur) if cur in SOURCES else 0,
-                       format_func=lambda k: i18n.tr(SOURCES[k]), key="rad_src", horizontal=True)
+        S["rad_src"] = cur if cur in SOURCES else "wsjtx"      # also when it was changed in another window
+        src = st.radio("Sorgente", list(SOURCES), format_func=lambda k: i18n.tr(SOURCES[k]), key="rad_src",
+                       horizontal=True, on_change=_pick_source)
         c = st.columns(4)
         if src == "lan":
             host = c[0].text_input("Indirizzo IP della radio", sets.get("radio_lan_host") or "192.168.178.117",
@@ -456,18 +485,21 @@ def _connection(sets):
                        "(chiudi RS-BA1 o wfview). WSJT-X resta sulla USB, CAT e audio, senza conflitti.")
             from emelab import icom_lan
             ses = icom_lan.current()
-            c = st.columns([2, 5])
-            if c[0].button("🔄 Ricollega", key="rad_lan_re", help="chiude la sessione di rete e la riapre"):
-                icom_lan.stop()
-                icom_lan._LAST_FAIL = None
-                S.pop("rad_state", None)
-                ses = None
-            if ses:
-                c[1].success(i18n.tr("Collegato in rete a") + f" {ses.radio_name or 'IC-9700'} · {ses.host}")
+            off = bool(sets.get("radio_lan_off"))
+            c = st.columns([2, 2, 5])
+            c[0].button("🔄 Ricollega", key="rad_lan_re", help="chiude la sessione di rete e la riapre",
+                        on_click=_lan_link, args=(True,))
+            c[1].button("⏏️ Disconnetti", key="rad_lan_off", disabled=off, on_click=_lan_link, args=(False,),
+                        help="libera la rete della radio per un altro programma; resta scollegato finché non premi "
+                             "Ricollega")
+            if off:
+                c[2].info("Scollegato: la rete della radio è libera. Premi Ricollega per tornare a usarla.")
+            elif ses:
+                c[2].success(i18n.tr("Collegato in rete a") + f" {ses.radio_name or 'IC-9700'} · {ses.host}")
             elif S.get("rad_state", {}).get("error"):
-                c[1].error(i18n.tr(S["rad_state"]["error"]))
+                c[2].error(i18n.tr(S["rad_state"]["error"]))
             else:
-                c[1].info("Non ancora collegato: il collegamento parte alla prima lettura.")
+                c[2].info("Non ancora collegato: il collegamento parte alla prima lettura.")
         elif src == "serial":
             try:
                 from emelab import gpsdo
@@ -525,7 +557,8 @@ def _connection(sets):
             new = {}
             st.caption("Frequenza, modo e TX/RX arrivano dai messaggi UDP di WSJT-X: nessun conflitto, ma le altre "
                        "impostazioni della radio non si vedono.")
-        new["radio_source"] = src
+        if "radio_source" not in sets:
+            new["radio_source"] = src
         if any(sets.get(k) != v for k, v in new.items()):
             openems_local.save_settings(**new)
             sets.update(new)
@@ -754,7 +787,10 @@ def tab(D=None):
 
     @_frag(REFRESH_S if live else None)
     def _panel():
-        state = _read(openems_local.load_settings())
+        now = openems_local.load_settings()
+        if any(now.get(k) != sets.get(k) for k in ("radio_source", "radio_lan_off")):
+            _st.rerun()                      # changed in another window: this one follows
+        state = _read(now)
         h = render_panel(state, scope=_scope_frame())
         st.html(h) if hasattr(_st, "html") else _st.markdown(h, unsafe_allow_html=True)
         if state.get("error"):

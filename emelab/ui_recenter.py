@@ -66,10 +66,24 @@ def _y_default(kind: str, f_ghz: float) -> float:
     return rc.moon_y_db(f_ghz) if kind == "moon" else SUN_Y_DEFAULT
 
 
+def _radio_missing(rad) -> str:
+    """What the radiometer is waiting for, in plain words."""
+    if rad is None or not rad.alive:
+        return "avvia prima il radiometro: SDRconnect aperto, IQ in arrivo"
+    if not rad.connected:
+        if rad.error:
+            return "⚠️ Apri SDRconnect. Se è già aperto, accendi il server WebSocket (Preferences → Connections)."
+    elif str(rad.props.get("started", "")).lower() == "false":
+        return "⚠️ SDRconnect è aperto ma fermo: premi ▶ in SDRconnect."
+    elif rad.iq_asks >= 2:
+        return "⚠️ SDRconnect non manda i dati IQ: chiudi EMELab e SDRconnect, riapri SDRconnect, premi ▶, riapri EMELab."
+    return "radiometro in avvio: aspetto i campioni da SDRconnect…"
+
+
 def _why_not(get_status, rad) -> str | None:
     from emelab import dish
-    if rad is None or not rad.alive or not rad.frames:
-        return "avvia prima il radiometro: SDRconnect aperto, IQ in arrivo"
+    if rad is None or not rad.receiving:
+        return _radio_missing(rad)
     if get_status is None or not get_status():
         return "collega il Controller nella scheda 🎯 Tracking"
     if not dish.get().armed:
@@ -89,6 +103,11 @@ def _run(cls, hp, y, get_status, rad):
 
 def _busy(J) -> bool:
     return any(x is not None and x.state == "in corso" for x in (J["job"], J["verify"]))
+
+
+def busy() -> bool:
+    """True while a map, a mesh, a cross or its correction is at work: the offset is theirs."""
+    return _busy(_jobs())
 
 
 def showing() -> bool:
@@ -119,16 +138,22 @@ def _panel(D, hp, kind):
     busy = _busy(J)
     watch.every_s = 60.0 * int(openems_local.load_settings().get("rc_every_min", 10))
     y = float(_y_default(kind, active.band_ghz(D)))
-    on = rad is not None and rad.alive and rad.frames > 0
-    c = st.columns([1.9, 1], vertical_alignment="center")
-    c[0].markdown(f"**🎯 {i18n.tr('Centra col rumore')} · {i18n.tr(SRC[kind]).split(' ')[-1]}**")
+    on = rad is not None and rad.receiving
+    w = rad.window(5) if on else None
+    st.markdown(f"**🎯 {i18n.tr('Centra col rumore')} · {i18n.tr(SRC[kind]).split(' ')[-1]}" +
+                (f" · {w['db']:.2f} dB".replace("-", "−") if w else "") + "**")
     if not on:
-        if c[1].button("📡 " + i18n.tr("Avvia radiometro"), key="rc_rad", width="stretch"):
+        if st.button("📡 " + i18n.tr("Avvia radiometro"), key="rc_rad", width="stretch"):
             cfg = ui_noise.load_cfg()
-            sc.radiometer(cfg["host"], int(cfg["port"]), sc.Params.from_dict(cfg["params"]), cfg["source"] == "demo")
+            sc.stop(3.0)                                         # pressed again: a new connection
+            rad = sc.radiometer(cfg["host"], int(cfg["port"]), sc.Params.from_dict(cfg["params"]), cfg["source"] == "demo")
+            t0 = time.monotonic()                                # the answer of this press is in this page already
+            while time.monotonic() - t0 < 2.5 and not (rad.receiving or rad.error):
+                time.sleep(0.1)
+            ui_noise.fit_to_if(D, rad)
+            _st.rerun()
     else:
-        w = rad.window(5)
-        c[1].markdown(f"**{w['db']:.2f} dB**".replace("-", "−") if w else "")
+        ui_noise.fit_to_if(D, rad)
     why = _why_not(get_status, rad)
     b = st.columns(4)
     for col, name, cls, key in ((b[0], i18n.tr("Mappa"), rc.Raster, "rc_raster"), (b[1], "Mesh", rc.Mesh, "rc_mesh"),
@@ -143,24 +168,34 @@ def _panel(D, hp, kind):
     else:
         b[3].button(i18n.tr("Chiudi"), key="rc_shut", width="stretch", disabled=not showing(), on_click=lambda: J.update(shut=True))
     _watch(watch, rad, hp, y, busy)
+    if why and why.startswith("⚠️"):
+        st.warning(why)
+        why = ""
     if not showing():
+        if why == "":
+            return
         st.caption(why or "ogni pulsante approva solo i suoi movimenti; la correzione parte con «Applica»")
         return
     st.markdown(_state_line(job))
     draw = _heatmap if isinstance(job, rc.Raster) else _cross_table
     with st.container(key="rc_map"):
-        draw(job, 310)
+        said = job.state == "fatta" and job.result           # the proposal needs its place below
+        short = said and (not said.get("ok") or (ver is not None and ver.state != "fatta"))
+        draw(job, 150 if short else 215 if said else 310)
         # a click on the picture opens it large; not a dialog: that would cover the STOP
         st.button("🔍", key="rc_open", on_click=lambda: S.update(rc_big=True), help=i18n.tr("premi per ingrandire"))
     if S.get("rc_big"):
         with st.container(key="rc_big"):
-            c = st.columns([5, 1], vertical_alignment="center")
-            c[0].markdown(_state_line(job))
-            c[1].button("✕ " + i18n.tr("Chiudi"), key="rc_big_x", width="stretch", on_click=lambda: S.update(rc_big=False))
-            draw(job, 740, "_big")
+            c = st.columns([170, 550], gap="small")
+            with c[0]:
+                st.button("✕ " + i18n.tr("Chiudi"), key="rc_big_x", width="stretch", on_click=lambda: S.update(rc_big=False))
+                st.markdown(_state_line(job))
+            with c[1]:
+                draw(job, 480, "_big")
     _note_time(job)
     if job.state == "fatta" and job.result:
-        _proposal(job, ver, get_status, watch, D if kind == "moon" else None)
+        with st.container(key="rc_said"):
+            _proposal(job, ver, get_status, watch, D if kind == "moon" else None)
 
 
 def _note_time(job):
@@ -207,11 +242,14 @@ def _heatmap(job, height=360, big=""):
     m = max(vals) * 1.05
     tick = 0.5 if max(vals) > 1 else round(max(vals) / 2, 3)
     mesh = isinstance(job, rc.Mesh)
-    fig.update_layout(height=height, margin=dict(l=50, r=10, t=40, b=40), showlegend=False, plot_bgcolor="#fff",
-                      xaxis=dict(title=i18n.tr("Offset AZ dal centro (°)" if mesh else "Offset AZ (°)"), dtick=tick, zeroline=False,
+    fig.update_layout(height=height, margin=dict(l=66 if mesh else 50, r=10, t=36, b=36), showlegend=False, plot_bgcolor="#fff",
+                      xaxis=dict(title=i18n.tr("Offset AZ dal centro (°)" if mesh else "Offset AZ (°)"), zeroline=False,
+                                 dtick=tick if height >= 360 else 2 * tick, tickangle=0,     # few labels where it is narrow
                                  range=[-m, m]),
                       yaxis=dict(title=i18n.tr("Offset EL dal centro (°)" if mesh else "Offset EL (°)"), dtick=tick, zeroline=False,
                                  range=[-m, m]))
+    if big:                                              # same scale in AZ and EL
+        fig.update_layout(xaxis_constrain="domain", yaxis=dict(scaleanchor="x", constrain="domain"))
     st.plotly_chart(fig, width="stretch", key="rc_heat" + big, theme=None)
 
 
@@ -230,8 +268,9 @@ def _cross_table(job, height=360, big=""):
             ys.append(se * rc.step_deg(job.hpbw_deg))
             zs.append(job.points[k]["db"] - ref)
     fig = go.Figure(go.Scatter(x=xs, y=ys, mode="markers+text", text=[f"{z:+.2f} dB" for z in zs],
-                               textposition="top center", hoverinfo="skip",
-                               marker=dict(size=26, color=zs, colorscale=SCALE, cmin=min(zs + [-0.5]), cmax=0.05,
+                               textposition=["bottom left" if not x and not y else "middle right" if not x else "top center"
+                                             for x, y in zip(xs, ys, strict=True)], hoverinfo="skip",      # never on a line or a point
+                               marker=dict(size=26 if height > 200 else 16, color=zs, colorscale=SCALE, cmin=min(zs + [-0.5]), cmax=0.05,
                                            line=dict(width=1, color="#495057"))))
     r = job.result
     if r:
@@ -239,9 +278,11 @@ def _cross_table(job, height=360, big=""):
         fig.add_trace(go.Scatter(x=[r["az"] * c], y=[r["el"]], mode="markers", hoverinfo="skip",
                                  marker=dict(symbol="x-thin", size=20, line=dict(width=3, color="#40c057"))))
     m = rc.step_deg(job.hpbw_deg) * 1.6
-    fig.update_layout(height=height, margin=dict(l=50, r=10, t=40, b=40), showlegend=False, plot_bgcolor="#fff",
+    fig.update_layout(height=height, margin=dict(l=50, r=10, t=36, b=36), showlegend=False, plot_bgcolor="#fff",
                       xaxis=dict(title=i18n.tr("Offset AZ sul cielo (°)"), range=[-m, m], zeroline=True),
                       yaxis=dict(title=i18n.tr("Offset EL (°)"), range=[-m, m], zeroline=True))
+    if big:
+        fig.update_layout(xaxis_constrain="domain", yaxis=dict(scaleanchor="x", constrain="domain"))
     st.plotly_chart(fig, width="stretch", key="rc_cross_fig" + big, theme=None)
 
 
@@ -261,6 +302,9 @@ def _thermal(D, job) -> tuple[float, float] | None:
 def _proposal(job, ver, get_status, watch, D=None):
     r = job.result
     J = _jobs()
+    if ver is not None and ver.state == "fatta":             # corrected: only how it went
+        _verdict(job, ver, watch)
+        return
     extra = None
     if D is not None and not (isinstance(job, rc.Raster) and not isinstance(job, rc.Mesh)):
         try:
@@ -283,13 +327,12 @@ def _proposal(job, ver, get_status, watch, D=None):
         pass
     else:
         txt += f" · {i18n.tr('deriva')} {r['drift_db']:+.3f} dB"
-    txt += " · " + i18n.tr("la correzione parte solo se premi qui sotto")
     c[0].markdown(txt)
     if not r.get("ok"):
         c[0].warning(r.get("why") or (r.get("az_info") or {}).get("why") or (r.get("el_info") or {}).get("why"))
     busy = ver is not None and ver.state == "in corso"
     if c[1].button("✅ " + i18n.tr("Applica la correzione"), key="rc_apply", type="primary",
-                   disabled=busy or (ver is not None and ver.state == "fatta"), help=i18n.tr("Manda la correzione alla parabola, poi misura di nuovo il rumore")):
+                   disabled=busy, help=i18n.tr("Manda la correzione alla parabola, poi misura di nuovo il rumore")):
         J["verify"] = rc.Verify(job, extra if use else None)
         J["verify"].start()
     ver = J["verify"]
@@ -299,17 +342,23 @@ def _proposal(job, ver, get_status, watch, D=None):
         c[2].markdown("⏳ " + i18n.tr("correzione mandata, misuro di nuovo…"))
     elif ver.state == "errore":
         c[2].error(ver.error)
-    elif ver.verdict:
-        (c[2].success if ver.verdict["ok"] else c[2].warning)(ver.verdict["msg"])
-        if ver.extra_done:
-            c[2].info("🌡️ " + i18n.tr("Poi spostata della correzione termica") +
-                      f": AZ {ver.extra[0]:+.3f}°, EL {ver.extra[1]:+.3f}° " + i18n.tr("(centro del disco)"))
-        if ver.verdict["ok"] and raster:
-            J["centred"] = True
-        fine = not raster or isinstance(job, rc.Mesh)
-        if ver.verdict["ok"] and fine and watch.ref_t != getattr(ver, "_ref_set", None):
-            watch.set_ref(ver.after["db"])
-            ver._ref_set = watch.ref_t
+
+
+def _verdict(job, ver, watch):
+    """After the correction: how the noise is now, in place of the proposal."""
+    if not ver.verdict:
+        return
+    (st.success if ver.verdict["ok"] else st.warning)(ver.verdict["msg"])
+    if ver.extra_done:
+        st.info("🌡️ " + i18n.tr("Poi spostata della correzione termica") +
+                f": AZ {ver.extra[0]:+.3f}°, EL {ver.extra[1]:+.3f}° " + i18n.tr("(centro del disco)"))
+    raster = isinstance(job, rc.Raster)
+    if ver.verdict["ok"] and raster:
+        _jobs()["centred"] = True
+    fine = not raster or isinstance(job, rc.Mesh)
+    if ver.verdict["ok"] and fine and watch.ref_t != getattr(ver, "_ref_set", None):
+        watch.set_ref(ver.after["db"])
+        ver._ref_set = watch.ref_t
 
 
 def _watch(watch, rad, hp, y, busy):

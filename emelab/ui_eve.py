@@ -153,7 +153,7 @@ def _fmt_t(s: float) -> str:
 # ---------------------------------------------------------------- page
 def tab(D):
     pos = _station(D)
-    st.markdown("### ♀ EVE · Venus Noise (VN)")
+    st.markdown(f"### <img src='{venus.icon_uri()}' style='height:1.05em;vertical-align:-.15em'> EVE · Venus Noise (VN)", unsafe_allow_html=True)
     if not pos:
         st.info("Inserisci nominativo e locator nella scheda 🏠 Stazione: la scheda EVE parte dalla tua posizione.")
         return
@@ -436,7 +436,7 @@ def _save_scans(sc_list: list[dict]):
     settings.save_settings(eve_scans=sc_list[-200:])
 
 
-TARGETS = {"venus": "♀ Venere", "moon": "🌙 Luna", "taua": "Tau A", "casa": "Cas A", "cyga": "Cyg A"}
+TARGETS = {"venus": "🟡 Venere", "moon": "🌙 Luna", "taua": "Tau A", "casa": "Cas A", "cyga": "Cyg A"}
 TARGET_HELP = {"venus": "il bersaglio vero", "moon": "circa 2,4 dB: controlla che la catena funzioni",
                "taua": "3–4 volte Venere: la prima prova", "casa": "poco più di Venere, sempre sopra l'orizzonte",
                "cyga": "debole come Venere: la prova generale"}

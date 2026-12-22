@@ -43,5 +43,7 @@ with st.sidebar:
         if st.button("⏻ " + i18n.tr("Chiudi"), help="ferma il programma"):
             from emelab import dish
             dish.shutdown()
+            from emelab import sdrconnect
+            sdrconnect.stop(3.0)
             os._exit(0)
 ui_noise.tab(D)

@@ -194,3 +194,19 @@ def t_to_snr(dt_k: float, t_sys_k: float, bw_hz: float, snr: float = 5.0, switch
         return float("inf")
     k = 2.0 if switched else 1.0
     return (snr * k * t_sys_k / dt_k) ** 2 / bw_hz
+
+
+# ---------------------------------------------------------------- her sign in the menu and in the titles
+_DISC = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64"><defs>'
+         '<radialGradient id="g" cx=".36" cy=".32" r=".78"><stop offset="0" stop-color="#fff3c9"/><stop offset=".35" stop-color="#f6cf6c"/>'
+         '<stop offset=".72" stop-color="#d99a2b"/><stop offset="1" stop-color="#94590f"/></radialGradient>'
+         '<clipPath id="c"><circle cx="32" cy="32" r="29"/></clipPath></defs><circle cx="32" cy="32" r="29" fill="url(#g)"/>'
+         '<g clip-path="url(#c)" fill="none" stroke="#fff6dc" stroke-opacity=".5" stroke-linecap="round">'
+         '<path d="M2 22Q24 12 36 20T64 14" stroke-width="4"/><path d="M0 36Q20 27 34 35T66 29" stroke-width="5"/>'
+         '<path d="M4 50Q24 41 38 48T64 44" stroke="#a8671a" stroke-width="4"/></g></svg>')
+
+
+def icon_uri() -> str:
+    """Venus as a small golden planet (Ivan, 22/12: not the ♀ sign), like the Moon and the Sun of the other tabs."""
+    import base64
+    return "data:image/svg+xml;base64," + base64.b64encode(_DISC.encode()).decode()
