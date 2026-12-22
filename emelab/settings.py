@@ -6,6 +6,8 @@ from __future__ import annotations
 
 import json
 import os
+import threading
+import time
 from pathlib import Path
 
 
@@ -23,7 +25,21 @@ def load_settings() -> dict:
         return {}
 
 
+_lock = threading.RLock()
+
+
 def save_settings(**kw) -> dict:
-    s = {**load_settings(), **kw}
-    (config_dir() / "settings.json").write_text(json.dumps(s, indent=1), encoding="utf-8")
-    return s
+    """Several windows save at the same time: one at a time, and nobody ever reads a half-written file."""
+    with _lock:
+        s = {**load_settings(), **kw}
+        path = config_dir() / "settings.json"
+        tmp = path.with_name("settings.json.tmp")
+        tmp.write_text(json.dumps(s, indent=1), encoding="utf-8")
+        for i in range(20):
+            try:
+                os.replace(tmp, path)
+                return s
+            except PermissionError:                      # Windows: somebody is reading it just now
+                time.sleep(0.02)
+        path.write_text(json.dumps(s, indent=1), encoding="utf-8")
+        return s
