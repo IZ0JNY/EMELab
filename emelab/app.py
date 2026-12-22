@@ -10,7 +10,7 @@ import sys
 import streamlit as _st
 
 import emelab
-from emelab import coach, i18n, nav, tab_order, ui, ui_backup, ui_camera, ui_chain, ui_cw, ui_freqerr, ui_gpsdo, ui_dish, ui_dpol, ui_eve, ui_live, ui_lna_market, ui_horizon, ui_meteo, ui_moon, ui_mycat, ui_nanoham, ui_noise, ui_q65lab, ui_radio, ui_skydome, ui_wsjtx_panel
+from emelab import coach, i18n, nav, tab_order, ui, ui_backup, ui_camera, ui_chain, ui_cw, ui_freqerr, ui_gpsdo, ui_dish, ui_dpol, ui_eve, ui_live, ui_lna_market, ui_horizon, ui_meteo, ui_moon, ui_mycat, ui_nanoham, ui_noise, ui_q65lab, ui_radio, ui_skydome, ui_wsjtx_panel, wsjtx_update
 from emelab import settings as openems_local
 from emelab import charts, dismiss, parent, session, stallwatch, windows, wsqueue
 
@@ -56,6 +56,7 @@ def _biblio_dialog():
 parent.watch()
 D = ui._db()
 ui._wsjtx_autostart()                # keeps listening to WSJT-X in the background if it was switched on
+_own_notice = False                                # EMELab's own new-version pop-up is opening in this run
 if _extra:
     pass                                           # said once, in the main window
 elif "update_info" not in S:                       # new version on GitHub: checked once per launch (as in FeedLab)
@@ -64,7 +65,7 @@ elif "update_info" not in S:                       # new version on GitHub: chec
     if S["update_info"]:
         _upd = S["update_info"]
 
-        @_st.dialog(i18n.tr("🆕 Nuova versione disponibile"), width="large")
+        @_st.dialog(i18n.tr("🆕 Nuova versione disponibile"), width="large", on_dismiss="rerun")
         def _update_popup():
             st.markdown(i18n.tr("**EMELab {new}** è disponibile (stai usando la {cur}).").format(
                 new=_upd["version"], cur=emelab.__version__))
@@ -73,7 +74,7 @@ elif "update_info" not in S:                       # new version on GitHub: chec
             st.link_button("⬇️ Scarica la nuova versione", _upd["url"])
 
         _update_popup()
-        S["_update_dialog"] = True                 # one dialog per run: the alarm pop-ups wait for the next run
+        _own_notice = S["_update_dialog"] = True   # one dialog per run: the alarm pop-ups wait for the next run
 elif "coach_seen" not in S:                        # invitations to measure, once per launch
     S["coach_seen"] = True
     try:
@@ -82,6 +83,32 @@ elif "coach_seen" not in S:                        # invitations to measure, onc
             _st.toast(i18n.tr(_sug[0]["text"]), icon="🧪", duration=12)
     except Exception:
         pass
+
+
+
+@_st.dialog(i18n.tr("🆕 Nuova versione di WSJT-X"))
+def _wsjtx_update_popup(new):
+    st.markdown(i18n.tr("**WSJT-X {new}** è disponibile (stai usando la {cur}).").format(
+        new=new["version"], cur=new["installed"]))
+    st.link_button("⬇️ Scarica l'installer di WSJT-X", new["url"])
+
+
+def _wsjtx_update_wait():
+    if wsjtx_update.notice(ui._wsjtx_service().version):
+        _st.rerun()                                # GitHub has answered: the page runs again and shows the notice
+
+
+if not _extra and "wsjtx_update_told" not in S:    # new WSJT-X on GitHub: said once per launch, asked in the background
+    wsjtx_update.start()
+    _wj_new = wsjtx_update.notice(ui._wsjtx_service().version)
+    if _own_notice:
+        pass                                       # one dialog per run: closing EMELab's own runs the page again
+    elif _wj_new:
+        S["wsjtx_update_told"] = S["_update_dialog"] = True
+        _wsjtx_update_popup(_wj_new)
+    elif wsjtx_update.pending():
+        with _st.sidebar:
+            _st.fragment(_wsjtx_update_wait, run_every=2)()
 
 with st.sidebar:
     st.title("🌕 EMELab")

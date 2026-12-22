@@ -4514,4 +4514,7 @@ ENTRIES = [
     ('⚠️ Apri SDRconnect. Se è già aperto, accendi il server WebSocket (Preferences → Connections).', '⚠️ Open SDRconnect. If it is already open, turn on the WebSocket server (Preferences → Connections).'),
     ('⚠️ SDRconnect è aperto ma fermo: premi ▶ in SDRconnect.', '⚠️ SDRconnect is open but stopped: press ▶ in SDRconnect.'),
     ('⚠️ SDRconnect non manda i dati IQ: chiudi EMELab e SDRconnect, riapri SDRconnect, premi ▶, riapri EMELab.', '⚠️ SDRconnect sends no IQ data: close EMELab and SDRconnect, open SDRconnect, press ▶, open EMELab.'),
+    ('🆕 Nuova versione di WSJT-X', '🆕 New WSJT-X version'),
+    ('**WSJT-X {new}** è disponibile (stai usando la {cur}).', '**WSJT-X {new}** is available (you are using {cur}).'),
+    ("⬇️ Scarica l'installer di WSJT-X", '⬇️ Download the WSJT-X installer'),
 ]

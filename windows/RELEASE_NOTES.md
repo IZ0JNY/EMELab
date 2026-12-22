@@ -1,3 +1,25 @@
+## EMELab 0.2.8 BETA TEST per Windows / for Windows
+
+**Installazione / Installation:** `EMELab-Setup-0.2.8.exe` (senza diritti di amministratore / no admin rights) oppure / or `EMELab-0.2.8-portable.zip` → `EMELab.bat`. Controllo del file scaricato / check the download: `SHA256SUMS.txt`.
+
+### 🇮🇹 Novità
+- **🎯 Tracking in una sola schermata:** AZ ed EL affiancati e uguali, posizione e bersaglio grandi con la Luna o il Sole, protezioni una per riga (quella che scatta diventa rossa), pulsanti allineati, scritte ferme mentre i numeri cambiano. Dei motori resta solo la corrente.
+- **🔍 Fascio e bersaglio:** un clic lo apre grande, con lo STOP sempre libero.
+- **📡 Avvia radiometro:** se non parte dice perché: SDRconnect chiuso, fermo, o che non manda i dati IQ. EMELab lascia SDRconnect in modo regolare quando si chiude.
+- **🖥️ Finestra:** EMELab si riapre sullo stesso monitor, nello stesso punto e a schermo intero se lo era. «Apri in un'altra finestra» è nella barra laterale.
+- **🟡 EVE:** nuovo simbolo, il disco dorato di Venere.
+- **📟 Radio, rete libera:** cambiando Sorgente, o con il nuovo «Disconnetti», EMELab lascia subito la rete dell'IC-9700 agli altri programmi.
+- **📻 Nuove versioni di WSJT-X:** quando apri EMELab ti dice se è uscita una versione più nuova di quella installata, beta comprese, con il link all'installer.
+
+### 🇬🇧 What's new
+- **🎯 Tracking on one screen:** AZ and EL side by side and the same size, large position and target with the Moon or the Sun, protections one per line (the one that trips turns red), aligned buttons, labels that stay still while the numbers change. For the motors only the current is left.
+- **🔍 Beam and target:** a click opens it large, with STOP always free.
+- **📡 Start radiometer:** if it does not start it tells you why: SDRconnect closed, stopped, or not sending the IQ data. EMELab leaves SDRconnect cleanly when it closes.
+- **🖥️ Window:** EMELab opens again on the same monitor, in the same place, and full screen if it was. «Open in another window» is in the sidebar.
+- **🟡 EVE:** new symbol, the golden disc of Venus.
+- **📟 Radio, network free:** by changing Source, or with the new «Disconnect», EMELab lets other programs use the IC-9700's network at once.
+- **📻 New WSJT-X versions:** when you open EMELab it tells you if there is a version newer than the installed one, betas included, with the link to the installer.
+
 ## EMELab 0.2.7 BETA TEST per Windows / for Windows
 
 **Installazione / Installation:** `EMELab-Setup-0.2.7.exe` (senza diritti di amministratore / no admin rights) oppure / or `EMELab-0.2.7-portable.zip` → `EMELab.bat`. Controllo del file scaricato / check the download: `SHA256SUMS.txt`.
