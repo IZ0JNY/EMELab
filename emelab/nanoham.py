@@ -16,7 +16,7 @@ import dataclasses
 import threading
 import time
 
-from emelab import nanoham_pc
+from emelab import comports, nanoham_pc
 from emelab.nanoham_pc import analysis  # noqa: F401  (the 🔎 Analisi page)
 from emelab.nanoham_pc import link as _pc
 
@@ -27,14 +27,35 @@ BAUD, STALE_S, HISTORY_S, DEMO_PORT = _pc.BAUD, _pc.STALE_S, _pc.HISTORY_S, _pc.
 TCP_PREFIX, TCP_PORT, WIFI_HOST, WIFI_MODES = _pc.TCP_PREFIX, _pc.TCP_PORT, _pc.WIFI_HOST, _pc.WIFI_MODES
 OUT_STATE_CH = _pc.OUT_STATE_CH
 Channel, Output, Board, Reader, CsvLog, AlarmArm = _pc.Channel, _pc.Output, _pc.Board, _pc.Reader, _pc.CsvLog, _pc.AlarmArm
-parse_line, link_state, alarm_of = _pc.parse_line, _pc.link_state, _pc.alarm_of
+parse_line, alarm_of = _pc.parse_line, _pc.alarm_of
 serial_ports, guess_fiber_port, nanoham_outputs = _pc.serial_ports, _pc.guess_fiber_port, _pc.nanoham_outputs
-reader, stop_reader, active_ports, logger = _pc.reader, _pc.stop_reader, _pc.active_ports, _pc.logger
+stop_reader, active_ports, logger = _pc.stop_reader, _pc.active_ports, _pc.logger
 wifi_value_ok, label_ok, signal_bars = _pc.wifi_value_ok, _pc.label_ok, _pc.signal_bars
 
 BANDS = ("10GHz", "24GHz", "47GHz", "76GHz", "134GHz")   # one NanoHam per setup, all EMELab bands
 BANDS_ON = ("10GHz", "24GHz", "47GHz")    # Ivan's setups today: the 76 and 134 GHz boards start OFF
 LIVE_DEFAULT = (1, 5, 6, 7)               # shown in the 🔴 Live strip until chosen: V Helix, T box, T heatsink, PTT
+
+
+def reader(port: str, baud: int = BAUD):
+    """The reader of one port; None while the dish controller holds it."""
+    return None if comports.is_dish(port) else _pc.reader(port, baud)
+
+
+def link_state(b, rd, now: float | None = None) -> str:
+    """As nanoHam Console; a board whose COM port is held by the dish controller counts as without a port."""
+    return "NO PORTA" if b.enabled and comports.is_dish(b.link) else _pc.link_state(b, rd, now)
+
+
+def release_port(port: str, wait_s: float = 2.0) -> str:
+    """Closes the reader of this port, if any, and waits until the port is free. Returns the name of its board."""
+    k, who = port.strip().upper(), ""
+    for p, r in list(_pc._READERS.items()):
+        if p.strip().upper() == k:
+            who = "nanoHam " + next((b.name for b in SERVICE.boards if b.enabled and b.link.upper() == k), "")
+            stop_reader(p)
+            r._thread.join(wait_s)
+    return who.strip()
 
 
 def current_logger():
@@ -94,7 +115,7 @@ def new_board(name: str):
 
 
 def default_boards() -> list:
-    """One board per band, each waiting for its COM port (found by itself for the setup in use); 76/134 GHz OFF."""
+    """One board per band, each waiting for its COM port; 76/134 GHz OFF."""
     out = [new_board(b) for b in BANDS]
     for b in out:
         b.enabled = b.name in BANDS_ON
@@ -114,19 +135,6 @@ def load_boards(d: dict | None) -> list:
             nb.enabled = False
             boards.append(nb)
     return boards
-
-
-def auto_port(boards: list, band: str, ports=None) -> bool:
-    """As nanoHam Console: the board of the setup in use, reading the fiber with no COM port chosen yet, gets the
-    port of the fiber's USB-serial cable (FTDI) if one is plugged in and no other board uses it. True if set."""
-    b = board_for_band(boards, band)
-    if b is None or b.port.strip() or b.mode == "WIFI" or not b.enabled:
-        return False
-    p = guess_fiber_port(ports)
-    if not p or any(x.port == p and x.enabled for x in boards if x is not b):
-        return False
-    b.port = p
-    return True
 
 
 _ARMS: dict[str, tuple[str, AlarmArm]] = {}
@@ -255,7 +263,7 @@ class Service:
             if b.enabled and b.configured:
                 self.guards.setdefault(b.name, Guard()).step(b, now)
                 eff.append(self.effective(b))
-        want = {b.link for b in eff}
+        want = {b.link for b in eff if not comports.is_dish(b.link)}
         for p in active_ports():
             if p not in want:
                 stop_reader(p)

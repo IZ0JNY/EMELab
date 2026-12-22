@@ -21,6 +21,8 @@ from datetime import datetime, timedelta, timezone
 
 import numpy as np
 
+from emelab import comports
+
 OFFSETS = (1, 10, 100, 1_000, 10_000, 100_000)            # Hz, the phase-noise columns
 BAND_MHZ = {"10G": 10_368.1, "24G": 24_048.1, "47G": 47_088.1, "76G": 76_032.1, "122G": 122_250.1, "134G": 134_928.1}
 Q65_BAUD_60 = 1.0 / 0.6                                     # Hz: tone spacing of Q65-60A
@@ -283,6 +285,8 @@ def read_serial(port: str, seconds: float = 3.0, baud: int = 9600) -> dict:
         import serial
     except ImportError:
         return {"error": "pyserial non installato"}
+    if comports.is_dish(port):
+        return {"error": comports.RESERVED}
     lines = []
     try:
         with serial.Serial(port, baud, timeout=0.5) as s:

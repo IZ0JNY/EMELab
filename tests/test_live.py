@@ -1,4 +1,4 @@
-"""🔴 Live tab, rotor corrections through DriverDish offsets (limits) and watchdogs."""
+"""🔴 Live tab, rotor corrections through the dish offsets (limits) and watchdogs."""
 import json
 import os
 from datetime import datetime, timedelta, timezone
@@ -131,3 +131,12 @@ def test_sdrconnect_live_state_closed_port():
     from emelab import sdrconnect
     s = sdrconnect.live_state("127.0.0.1", 1)
     assert s["open"] is False and s["measuring"] is False
+
+
+def test_corrections_never_go_to_driverdish(cfg, monkeypatch):
+    """Without the controller connected in the Tracking tab no correction goes out, whatever the settings say."""
+    import socket
+    (cfg / "settings.json").write_text(json.dumps({"rotor_enabled": True, "dish_native": False}))
+    monkeypatch.setattr(socket, "create_connection", lambda *a, **k: pytest.fail("no telnet"))
+    r = rotor.apply(0.01, 0.0, DD)
+    assert not r["ok"] and "Controller" in r["error"]

@@ -1,3 +1,29 @@
+## EMELab 0.2.6 BETA TEST per Windows / for Windows
+
+**Installazione / Installation:** `EMELab-Setup-0.2.6.exe` (senza diritti di amministratore / no admin rights) oppure / or `EMELab-0.2.6-portable.zip` → `EMELab.bat`. Controllo del file scaricato / check the download: `SHA256SUMS.txt`.
+
+### 🇮🇹 Novità
+- **🔌 Corretto, porta COM della parabola occupata da EMELab stesso:** se una scheda nanoHam era impostata sulla stessa porta (per esempio COM6), il Tracking non riusciva a collegarsi e diceva di chiudere DriverDish. Ora quando premi «Collega» l'altra scheda lascia la porta da sola, EMELab te lo dice, e il resto continua a funzionare. Le porte le scegli solo tu: nessuna è più assegnata in automatico. Se la tiene un altro programma, EMELab elenca quelli aperti che possono usarla.
+- **🎯 Tracking, ritocchi:** caselle RA/Dec e AZ/EL leggibili per intero, «Stella (coordinate RA/Dec)» tra i bersagli, «Distanza» al posto di «Errore» finché la parabola non insegue, finestra utile e grafico sempre del bersaglio scelto. Il registro scrive dove si trova la parabola allo STOP e dove si ferma. All'avvio del tracking il passo dell'offset torna a 0,01°.
+- **📷 Correzioni di puntamento** (telecamera e centratura col rumore): passano solo dal nuovo Tracking, niente viene più mandato a DriverDish.
+- **⚠️ Comando dei motori appena nato:** collegamento, passi a mano, STOP e un primo tracking sono riusciti su una parabola vera (24GHz, 2,4 m), ma le protezioni contro i guasti sono state provate solo con un Controller simulato. I motori partono sempre bloccati e si muovono solo dopo che li abiliti tu. Alla prima prova: collega in sola lettura e confronta AZ ed EL con la posizione vera, conferma i limiti, fai un movimento piccolo e prova lo STOP. Tieni a portata di mano l'interruttore che toglie corrente ai motori: con il cavo staccato lo STOP non può arrivare al Controller.
+- **🎯 Tracking, EMELab comanda direttamente la parabola:** si collega alla scheda ControllerDish (USB/seriale o rete) senza DriverDish, che va chiuso perché usa la stessa porta COM. Bersagli Luna, Sole, Venere, Tau A, Cas A, Cyg A, RA/Dec e AZ/EL a mano; parcheggio, posizione vento, spostamenti a passi, errore di tracking e fascio in scala.
+- **🛑 STOP e protezioni:** un grande pulsante rosso toglie subito il comando. I motori si bloccano anche da soli se si perde il collegamento, l'encoder salta o resta fermo, la parabola va dalla parte sbagliata o si muove senza richiesta, scatta un finecorsa, o il PC va in sospensione. Ripartono solo quando li riabiliti tu.
+- **📐 Limiti AZ ed EL:** li fissi tu (elevazione mai oltre 90°), EMELab li scrive anche nel Controller dopo averne salvato una copia e non manda mai la parabola fuori. La finestra utile mostra per 7 giorni quando il bersaglio sta dentro i limiti.
+- **🧭 Encoder e assi:** lettura dal vivo degli encoder, taratura dello zero, limiti, parcheggio e velocità, con copia di sicurezza, scrittura e rilettura di controllo.
+- **🛒 Mercato componenti:** 9 prodotti nuovi.
+
+### 🇬🇧 What's new
+- **🔌 Fixed, the dish COM port held by EMELab itself:** when a nanoHam board was set to the same port (COM6 for example), Tracking could not connect and asked to close DriverDish. Now when you press «Connect» the other tab lets go of the port by itself, EMELab tells you, and everything else goes on working. You alone choose the ports: none is assigned automatically any more. If another program holds it, EMELab lists the open ones that may be using it.
+- **🎯 Tracking, touches:** RA/Dec and AZ/EL boxes fully readable, «Star (RA/Dec coordinates)» among the targets, «Distance» instead of «Error» until the dish tracks, useful window and chart always of the chosen target. The log records where the dish is at STOP and where it comes to rest. When tracking starts the offset step goes back to 0.01°.
+- **📷 Pointing corrections** (camera and noise centring): they go only through the new Tracking, nothing is sent to DriverDish any more.
+- **⚠️ Motor control is brand new:** connection, steps by hand, STOP and a first tracking worked on a real dish (24GHz, 2.4 m), but the protections against faults have only been tested with a simulated controller. The motors always start locked and move only after you enable them. First try: connect read-only and compare AZ and EL with the real position, confirm the limits, make a small move and try STOP. Keep the switch that cuts power to the motors within reach: with the cable unplugged STOP cannot reach the controller.
+- **🎯 Tracking, EMELab drives the dish directly:** it connects to the ControllerDish board (USB/serial or network) without DriverDish, which must be closed because it uses the same COM port. Targets Moon, Sun, Venus, Tau A, Cas A, Cyg A, RA/Dec and AZ/EL by hand; parking, wind position, step moves, tracking error and beam to scale.
+- **🛑 STOP and protections:** a large red button removes control at once. The motors also lock by themselves if the link is lost, the encoder jumps or stalls, the dish goes the wrong way or moves unasked, a limit switch trips, or the PC goes to sleep. They restart only when you enable them again.
+- **📐 AZ and EL limits:** you set them (elevation never above 90°), EMELab also writes them to the controller after saving a copy and never sends the dish outside. The useful window shows for 7 days when the target is inside the limits.
+- **🧭 Encoders and axes:** live encoder reading, zero calibration, limits, parking and speeds, with backup, write and read-back check.
+- **🛒 Components market:** 9 new products.
+
 ## EMELab 0.2.5 BETA TEST per Windows / for Windows
 
 **Installazione / Installation:** `EMELab-Setup-0.2.5.exe` (senza diritti di amministratore / no admin rights) oppure / or `EMELab-0.2.5-portable.zip` → `EMELab.bat`. Controllo del file scaricato / check the download: `SHA256SUMS.txt`.

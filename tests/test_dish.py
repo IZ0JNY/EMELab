@@ -261,6 +261,16 @@ def test_stop_is_repeated_while_the_dish_still_turns(rig):
     assert "togli corrente" in d.message or "senza comando" in d.message
 
 
+def test_log_says_where_the_dish_stopped(rig):
+    d, f = rig(speed=3)
+    d.goto(az=200)
+    time.sleep(0.4)
+    d.stop()
+    what = lambda n: [e[2] for e in d.events if e[0:2][1] == n]
+    assert "AZ 1" in what("STOP")[-1] and "EL " in what("STOP")[-1]
+    assert until(lambda: what("ferma"), 6) and what("ferma")[-1].startswith("AZ 1")
+
+
 def test_clock_jump_no_page_and_closing_stop(rig, monkeypatch):
     monkeypatch.setattr(dish, "NO_PAGE_S", 0.3)
     d, f = rig(speed=60)

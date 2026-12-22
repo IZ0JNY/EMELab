@@ -1,36 +1,29 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Ivan De Cesaris, IZ0JNY
-"""Rotor corrections from the camera, through DriverDish's offsets (the ONLY place where EMELab moves the dish).
+"""Pointing corrections from the camera and the noise centring: small changes to EMELab's own dish offsets (🎯 Tracking
+tab, emelab/dish.py). Nothing is ever sent to DriverDish (Ivan, 22/12/2026).
 
-Asked by Ivan IZ0JNY (25-11-2026) for the 📷 camera and 🔴 Live tabs. DriverDish keeps tracking the Moon; EMELab
-only adds small amounts to its offsets with the telnet commands «ao+xx», «ao-xx», «eo+xx», «eo-xx» (DriverDishServer
-2.022 help: «[ao][eo]+xx = Add +xx degrees to offset»). Absolute moves («az+xx», «el-xx»), «tracking on/off» and
-«stop» are never sent from here.
-
-Safeguards (all checked before every command, whatever the caller asks):
+Safeguards (all checked before every correction, whatever the caller asks), besides those of emelab/dish.py:
 * off unless enabled in the settings (``rotor_enabled``); manual only («Applica queste correzioni»), no automatic loop;
-* at most MAX_STEP_DEG per command, and the resulting DriverDish offset must stay within ±OFFSET_LIMIT_DEG
-  (Ivan's limit, AZ and EL, read from DriverDish's «status» just before sending);
-* at least MIN_INTERVAL_S between two commands;
-* DriverDish must answer, be in TRACKING ON and not already moving;
-* every command is written to rotor_log.csv in EMELab's settings folder.
+* the controller must be connected, with the motors enabled and the tracking running, and not already moving;
+* at most MAX_STEP_DEG per correction, and the resulting offset must stay within ±OFFSET_LIMIT_DEG (Ivan's limit);
+* at least MIN_INTERVAL_S between two corrections;
+* every correction is written to rotor_log.csv in EMELab's settings folder.
 
 The camera measures offsets on the sky (cross-elevation); the azimuth offset of the dish is that divided by
-cos(elevation)."""
+cos(elevation). Corrections are written «ao±x.xxx» (azimuth) and «eo±x.xxx» (elevation)."""
 from __future__ import annotations
 
 import math
 import re
-import socket
 import threading
 import time
 from datetime import datetime, timezone
 
-from emelab import ea3hmj
 from emelab import settings as openems_local
 
 MAX_STEP_DEG = 0.25              # per press of «Applica queste correzioni»
-OFFSET_LIMIT_DEG = 0.5           # Ivan: DriverDish offsets must stay within −0.5° … +0.5° on AZ and EL
+OFFSET_LIMIT_DEG = 0.5           # Ivan: the offsets must stay within −0.5° … +0.5° on AZ and EL
 MIN_INTERVAL_S = 3.0
 MIN_STEP_DEG = 0.001
 STEPS = (0.005, 0.01, 0.02, 0.05)
@@ -79,7 +72,7 @@ def reset_totals():
 
 
 def stop():
-    """⏹️ STOP: corrections off at once (DriverDish keeps tracking as it is)."""
+    """⏹️ STOP: corrections off at once (the tracking goes on as it is)."""
     openems_local.save_settings(rotor_enabled=False)
     reset_totals()
 
@@ -106,8 +99,8 @@ def preflight(status: dict | None, now: float | None = None) -> str | None:
 
 def apply(daz: float, d_el: float, status: dict | None, host: str = "127.0.0.1", port: int = 9999,
           reason: str = "manuale", send=None, limit: float = OFFSET_LIMIT_DEG) -> dict:
-    """Send the offset changes (axis degrees). Returns {"ok", "sent": [...], "error"}. `send` replaces the telnet
-    connection in tests. `limit` widens ±OFFSET_LIMIT_DEG only for the 🎯 raster scan (Ivan's choice), which always
+    """Send the offset changes (axis degrees). Returns {"ok", "sent": [...], "error"}. `send` replaces the dish in the
+    tests. `limit` widens ±OFFSET_LIMIT_DEG only for the 🎯 raster scan (Ivan's choice), which always
     returns to where it started."""
     with _lock:
         why = preflight(status)
@@ -120,9 +113,9 @@ def apply(daz: float, d_el: float, status: dict | None, host: str = "127.0.0.1",
                 continue
             cur = status.get("off_" + axis)
             if cur is None:
-                return {"ok": False, "sent": [], "error": f"offset {axis.upper()} di DriverDish non letto"}
+                return {"ok": False, "sent": [], "error": f"offset {axis.upper()} della parabola non letto"}
             if abs(cur + d) > limit + 1e-9:
-                return {"ok": False, "sent": [], "error": f"l'offset {axis.upper()} di DriverDish andrebbe a {cur + d:+.3f}°, "
+                return {"ok": False, "sent": [], "error": f"l'offset {axis.upper()} della parabola andrebbe a {cur + d:+.3f}°, "
                                                             f"oltre ±{limit}°: controlla puntamento e allineamento "
                                                             "della telecamera"}
             cmds.append((axis, d, key, check_command(command(axis, d))))
@@ -131,7 +124,7 @@ def apply(daz: float, d_el: float, status: dict | None, host: str = "127.0.0.1",
         try:
             answers = (send or _send)([c[3] for c in cmds], host, port)
         except OSError as e:
-            return {"ok": False, "sent": [], "error": f"DriverDish non raggiungibile: {e}"}
+            return {"ok": False, "sent": [], "error": str(e)}
         now = time.time()
         _state["last_t"] = now
         for axis, d, key, cmd in cmds:
@@ -146,30 +139,20 @@ def apply(daz: float, d_el: float, status: dict | None, host: str = "127.0.0.1",
 
 def _send(cmds: list[str], host: str, port: int) -> list[str]:
     from emelab import dish
-    if dish.native():                                    # EMELab drives the dish: its own offsets, its own protections
-        d = dish.get()
-        if not d.armed or not d.motion:
-            raise OSError("motori bloccati")
-        step = {"ao": 0.0, "eo": 0.0}
-        for c in cmds:
-            m = _CMD_RX.match(check_command(c))
-            step[m.group(1)] += float(m.group(2) + m.group(3))
-        try:
-            d.add_offset(az=step["ao"], el=step["eo"])
-        except dish.DishError as e:
-            raise OSError(str(e)) from e
-        return ["ok"] * len(cmds)
-    out = []
-    with socket.create_connection((host, port), timeout=4.0) as s:
-        ea3hmj._read_until_quiet(s, quiet=0.3, total=1.5)           # banner
-        for c in cmds:
-            s.sendall((check_command(c) + "\r\n").encode())
-            out.append(ea3hmj._read_until_quiet(s, quiet=0.25, total=2.0).decode("utf-8", "replace").strip())
-        try:
-            s.sendall(b"exit\r\n")
-        except OSError:
-            pass
-    return out
+    d = dish.get()                                       # its own offsets, its own protections
+    if not d.open:
+        raise OSError("collega il Controller nella scheda 🎯 Tracking")
+    if not d.armed or not d.motion:
+        raise OSError("motori bloccati")
+    step = {"ao": 0.0, "eo": 0.0}
+    for c in cmds:
+        m = _CMD_RX.match(check_command(c))
+        step[m.group(1)] += float(m.group(2) + m.group(3))
+    try:
+        d.add_offset(az=step["ao"], el=step["eo"])
+    except dish.DishError as e:
+        raise OSError(str(e)) from e
+    return ["ok"] * len(cmds)
 
 
 def _log(entry: dict):

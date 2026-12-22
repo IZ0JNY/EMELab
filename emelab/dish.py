@@ -28,6 +28,7 @@ import threading
 import time
 from datetime import datetime, timedelta, timezone
 
+from emelab import comports
 from emelab import dish_bus as bus
 from emelab import settings as openems_local
 
@@ -48,7 +49,7 @@ EL_TOP = 90.0                    # Ivan: «elevazione si deve fermare a 90 massi
 ENCODER_KEYS = {"EncoderType", "EncoderBits", "EncoderMulti", "Turn", *bus.CUSTOM_REGS}
 AXES = (("az", bus.AZ), ("el", bus.EL))
 TARGETS = {"moon": "🌕 Luna", "sun": "☀️ Sole", "venus": "♀️ Venere", "taua": "Tau A", "casa": "Cas A", "cyga": "Cyg A",
-           "radec": "⭐ AR / Dec"}
+           "radec": "⭐ Stella (coordinate RA/Dec)"}
 STATUS_NAME = {"moon": "Moon", "sun": "Sun", "venus": "Venus", "taua": "TauA", "casa": "CasA", "cyga": "CygA",
                "radec": "RA/Dec", "point": "AZ/EL"}
 FAULTS = {1: "encoder senza letture recenti", 2: "motore alimentato ma asse fermo", 3: "finecorsa minimo", 4: "finecorsa massimo",
@@ -79,8 +80,8 @@ def target_azel(key: str, when: datetime, station: dict, radec: tuple[float, flo
     from emelab import radio_sources as rs
     if key == "radec":
         if not radec:
-            raise DishError("scrivi AR e Dec")
-        src = rs.Source("radec", "AR / Dec", float(radec[0]), float(radec[1]), 0.0)
+            raise DishError("scrivi RA e Dec")
+        src = rs.Source("radec", "RA / Dec", float(radec[0]), float(radec[1]), 0.0)
     else:
         src = rs.SOURCES[key]
     az, _, el = rs.altaz(src, when, lat, lon, h)
@@ -140,6 +141,7 @@ class DishControl:
         self._clock = clock or (lambda: datetime.now(timezone.utc))
         self.bus = None
         self.link = ""
+        self.freed = ""                      # the tab that had the port and let go of it at the last connection
         self.params: dict = {"az": None, "el": None}
         self.general: dict = {}
         self.coils: list[bool] = []
@@ -161,6 +163,7 @@ class DishControl:
         self._thread = None
         self._t_read = 0.0
         self.host, self.port = "emelab", 0
+        self._log_rest = 0.0             # when to write in the log where the dish stopped
         self._written = 0                # parameter writings so far
         self._rest: dict = {}            # where each axis was left still
         self._settle, self._hold_stop, self._owed = 0.0, False, False
@@ -178,9 +181,19 @@ class DishControl:
 
     def connect(self, port: str = "", baud: int = bus.BAUD, host: str = "", tcp_port: int = bus.TCP_PORT):
         self.disconnect()
+        self.freed = comports.dish_takes("" if host else port)    # nanoHam, Radio and GPSDO let go of this port
+        try:
+            self._connect(port, baud, host, tcp_port)
+        except BaseException:
+            comports.dish_leaves()                               # they can use it again
+            raise
+        if self.freed:
+            self.log("porta liberata", f"{port}: {self.freed}")
+
+    def _connect(self, port, baud, host, tcp_port):
         b = self._make_bus(port=port, baud=baud, host=host, tcp_port=tcp_port)
         try:
-            b.open()
+            self._open_port(b)
             self.bus = b
             self.has_custom = self.has_track = False
             self._probe()
@@ -202,6 +215,18 @@ class DishControl:
         self._thread.start()
         self.log("collegata", self.link)
 
+    @staticmethod
+    def _open_port(b, wait_s: float = 2.0):
+        """Opens the port; if it is busy, tries again for a moment (another tab may be ending a short reading)."""
+        end = time.monotonic() + wait_s
+        while True:
+            try:
+                return b.open()
+            except OSError as e:
+                if not _busy(e) or time.monotonic() > end:
+                    raise
+                time.sleep(0.2)
+
     def disconnect(self):
         if self.motion is not None:
             self.stop("scollegamento")
@@ -213,6 +238,7 @@ class DishControl:
         if self.bus is not None:
             self.bus.close()
         self.bus, self.connected, self.last = None, False, None
+        comports.dish_leaves()
 
     def _probe(self):
         self.general = {}
@@ -322,6 +348,9 @@ class DishControl:
                 self._supervise()
                 self._watch_rest()
                 self._drive()
+                if self._log_rest and time.monotonic() > self._log_rest:
+                    self._log_rest = 0.0
+                    self.log("ferma", self._where().strip(" ·"))
             except bus.BusError as e:
                 self._note_error(e)
                 if self.motion and time.monotonic() - self._t_read > LOST_S:
@@ -535,6 +564,7 @@ class DishControl:
     def stop(self, why: str = "STOP") -> bool:
         """Stops both axes and takes the control away: nothing is sent any more until arm(). True when the controller has
         confirmed the order."""
+        moving = self.motion is not None
         self.message = why
         self.armed = False                                    # before anything else: writes still to come are refused
         self.motion = None
@@ -543,11 +573,17 @@ class DishControl:
             self.motion = None
             self.message = why
         ok = self._order_stop() or first                      # again: a position already on its way may have come after
-        self.log("STOP" if ok else "STOP senza conferma", why)
+        self.log("STOP" if ok else "STOP senza conferma", why + (self._where() if moving else ""))
+        if moving:
+            self._log_rest = time.monotonic() + 3.0           # and where the dish really came to rest
         if self.last and self.params["az"]:
             with self._lk:
                 self._publish()
         return ok
+
+    def _where(self) -> str:
+        p = [(self.params[ax] or {}).get("Position") for ax, _ in AXES]
+        return "" if None in p else f" · AZ {p[0]:.3f}° EL {p[1]:.3f}°"
 
     def _order_stop(self) -> bool:
         b, ok = self.bus, False
@@ -822,13 +858,21 @@ def driverdish_config(app_xml: str = "", driver_xml: str = "") -> dict:
     return out
 
 
+def _busy(e: Exception) -> bool:
+    low = str(e).lower()
+    return isinstance(e, PermissionError) or "access" in low and "denied" in low or "permission" in low or "negato" in low
+
+
 def _open_error(e: Exception, name: str) -> str:
     t = str(e)
     low = t.lower()
     if isinstance(e, ImportError):
         return "manca pyserial"
-    if "access" in low and "denied" in low or "permission" in low or "negato" in low:
-        return f"{name} è già in uso: chiudi DriverDish e riprova"
+    if _busy(e):
+        who = comports.running_programs()                      # not EMELab: its other tabs have let go of the port
+        if who:
+            return f"{name} è occupata da un altro programma. Aperti adesso: {', '.join(who)}"
+        return f"{name} è occupata da un altro programma o da una seconda finestra di EMELab"
     if "could not open" in low or "filenotfound" in low:
         return f"{name} non trovata: controlla il cavo e la porta"
     return f"{name}: {t}"

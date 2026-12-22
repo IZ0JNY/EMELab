@@ -13,6 +13,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import numpy as np
+import pandas  # noqa: F401  (loaded before the charts: plotly fails if another thread is still importing it)
 import plotly.graph_objects as go
 import streamlit as _st
 
@@ -46,6 +47,7 @@ table.dtab td:first-child,table.dtab th:first-child{text-align:left}
 .st-key-dish_estop button{height:180px;border-radius:50%!important;width:180px!important;margin:6px auto;display:flex;border:9px solid #8d0f12!important;
  color:#fff!important;background:radial-gradient(circle at 38% 30%,#ff6a5e,#e0201b 45%,#b30f12)!important;box-shadow:0 4px 12px rgba(0,0,0,.35)}
 .st-key-dish_estop button p{font-size:3rem!important;font-weight:900;line-height:1;white-space:nowrap;text-shadow:0 2px 2px rgba(0,0,0,.4)}
+.st-key-dish_ra button[data-testid^=stNumberInputStep],.st-key-dish_dec button[data-testid^=stNumberInputStep],.st-key-dish_maz button[data-testid^=stNumberInputStep],.st-key-dish_mel button[data-testid^=stNumberInputStep]{display:none}
 .st-key-dish_estop_bar button,.st-key-dish_estop_side button{background:#d3201c!important;color:#fff!important;border:none!important}
 .st-key-dish_estop_bar button p,.st-key-dish_estop_side button p{font-weight:900!important}
 </style>"""
@@ -117,6 +119,8 @@ def tab(D, errors_page):
     if not d.open:
         _connect_box(D, d)
     else:
+        if note := _st.session_state.pop("dish_note", None):
+            _st.toast(note, icon="🔌", duration="long")
         c = st.columns([8.4, 1], vertical_alignment="center")
         with c[0]:
             _frag(1)(_status_bar)(D)
@@ -157,6 +161,8 @@ def _connect_box(D, d):
                     openems_local.save_settings(dish_host=str(port).strip(), dish_tcp=int(baud), dish_link=how)
                 openems_local.save_settings(dish_native=True, dd_live=True)
                 _st.session_state.pop("dish_no", None)
+                if d.freed:
+                    _st.session_state["dish_note"] = f"{port} · {T('porta liberata, la usava')} {d.freed}"
                 _st.rerun()
             except dish.DishError as e:
                 _st.session_state["dish_no"] = str(e)
@@ -217,6 +223,12 @@ def _target() -> str:
     return _st.session_state.get("dish_target") or "moon"
 
 
+def _shown(d) -> str:
+    """The target the charts and the table are about: the one being tracked, else the one chosen (not a step by hand)."""
+    m = d.motion
+    return m["key"] if m and m["kind"] == "track" else _target()
+
+
 def _track_page(D, d):
     if d.open:
         _limits_box(d)
@@ -233,8 +245,10 @@ def _track_page(D, d):
             a[1].number_input("EL (°)", -90.0, 200.0, float(round(r.get("dish_el", 45.0), 2)), 0.1, key="dish_mel")
         elif _target() == "radec":
             a = st.columns(2)
-            a[0].number_input("AR (ore)", 0.0, 24.0, 5.5755, 0.01, format="%.4f", key="dish_ra")
-            a[1].number_input("Dec (°)", -90.0, 90.0, 22.0145, 0.1, format="%.4f", key="dish_dec")
+            a[0].number_input("RA (ore)", 0.0, 24.0, 5.5755, 0.01, format="%.4f", key="dish_ra",
+                              help="ascensione retta della stella in ore, dal catalogo (J2000)")
+            a[1].number_input("Dec (°)", -90.0, 90.0, 22.0145, 0.1, format="%.4f", key="dish_dec",
+                              help="declinazione della stella in gradi, dal catalogo (J2000)")
         _frag(1.5)(_controls)(D)
     with c[1]:
         _frag(1)(_dials)(D)
@@ -257,6 +271,7 @@ def _start(D):
     if k == MANUAL:
         _say(d.goto, _st.session_state.get("dish_maz"), _st.session_state.get("dish_mel"))
     else:
+        _st.session_state["dish_step"] = STEPS[0]             # while tracking the step moves the offset: start small
         _say(d.track, k, D.station() or {}, _radec() if k == "radec" else None)
 
 
@@ -394,7 +409,7 @@ def _dials(D):
         col.html(f"<div class='dcard'><h5>{head}</h5>{dial(v, t, lim, ax == 'el')}<div style='display:flex;justify-content:space-between;"
                  f"align-items:end'><div><div style='color:{BLUE};font-size:.8rem'>{T('Parabola')}</div><div class='dbig' style='color:{BLUE}'>"
                  f"{num(v)}{'°' if v is not None else ''}</div></div><div class='dkv'><span>🟡 {T('Bersaglio')}</span><span>{num(t)}°</span>"
-                 f"<span>{T('Errore')}</span><span style='color:{GREEN if trk and e is not None and abs(e) < .05 else 'inherit'}'>{num(e, 3, True)}°</span>"
+                 f"<span>{T('Errore' if trk else 'Distanza')}</span><span style='color:{GREEN if trk and e is not None and abs(e) < .05 else 'inherit'}'>{num(e, 3, True)}°</span>"
                  f"<span>Offset</span><span>{num(d.off[ax], 3, True)}°</span></div></div></div>")
     c[1].html(f"<div class='dcard'><h5>🛡️ {T('Protezioni')} <span>· {T('se una scatta: STOP e motori bloccati')}</span></h5>"
              "<div class='dprot'>" + "".join(f"<span>{ {True: '✅', False: '❌', None: '➖'}[ok]} {T(x)}</span>" for ok, x in protections(d)) + "</div></div>")
@@ -472,7 +487,7 @@ def _windows(key, lat, lon, h, az, el, off, radec, start, days=7.0):
 
 
 def _windows_now(D, d, days=7.0):
-    k = (d.motion or {}).get("key") or _target()
+    k = _shown(d)
     stn, lim = D.station() or {}, _useful_limits(d)
     if k not in dish.TARGETS or stn.get("lat") is None or stn.get("lon") is None or not lim["az"] or not lim["el"]:
         return []
@@ -494,7 +509,7 @@ def _why_no_window(D, d) -> str:
 
 def _pass_chart(D):
     d = dish.get()
-    k = (d.motion or {}).get("key") or _target()
+    k = _shown(d)
     k = k if k in dish.TARGETS else "moon"
     stn = D.station() or {}
     if stn.get("lat") is None:
@@ -518,7 +533,7 @@ def _pass_chart(D):
 
 def _window_table(D):
     d = dish.get()
-    k = (d.motion or {}).get("key") or _target()
+    k = _shown(d)
     w = _windows_now(D, d)
     name = T(dish.TARGETS.get(k, "✍️ AZ / EL a mano"))
     head = f"<h5>{T('Finestra utile')} · {name} <span>· {T('dentro i limiti, ora locale')}</span></h5>"
