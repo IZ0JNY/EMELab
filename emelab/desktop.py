@@ -189,7 +189,10 @@ class Windows:
     def add(self, tab: str, place: dict | None = None):
         if self.ending:
             return
-        spot = None if place else free_monitor(win_monitors(), [r for r in map(win_rect, self._all()) if r])
+        spot = None
+        if not place:                                        # full screen on a free monitor, else on the last one
+            screens = win_monitors()
+            spot = free_monitor(screens, [r for r in map(win_rect, self._all()) if r]) or (screens or [None])[-1]
         if spot:
             x0, y0, x1, y1 = spot
             dx, dy = (x1 - x0) // 10, (y1 - y0) // 10
