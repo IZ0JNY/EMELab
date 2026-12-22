@@ -116,9 +116,9 @@ def read_weather(lat: float, lon: float, dt: datetime, station_url: str = "", st
             w = station_fn(station_url)
             if any(w.get(k) is not None for k in ("t_c", "rh", "p_hpa")):
                 return dict(w, tried=tried)
-            tried.append(("station", "nessun dato"))
+            tried.append(("stazione", "nessun dato"))
         except Exception as e:
-            tried.append(("station", _why(e)))
+            tried.append(("stazione", _why(e)))
     try:
         return dict(open_meteo_fn(lat, lon, dt), tried=tried)
     except Exception as e:

@@ -103,7 +103,7 @@ def _peak(D, *_):
         sk = "sa_rows_" + i18n.get_lang()
         base = S.get(sk) or [{ka: a, ke: e, kd: None} for a, e in ((-0.4, 0), (-0.2, 0), (0, 0), (0.2, 0), (0.4, 0),
                                                                    (0, -0.4), (0, -0.2), (0, 0.2), (0, 0.4))]
-        ed = _st.data_editor(pd.DataFrame(base, columns=[ka, ke, kd]), num_rows="dynamic", hide_index=True,
+        ed = _st.data_editor(pd.DataFrame(base, columns=[ka, ke, kd]), num_rows="dynamic", hide_index=True, placeholder="",
                              key="sa_editor_" + i18n.get_lang(), width="stretch")
         S[sk] = ed.to_dict("records")
         rows = [r for r in S[sk] if all(isinstance(r.get(k), (int, float)) and r.get(k) == r.get(k) for k in (ka, ke, kd))]

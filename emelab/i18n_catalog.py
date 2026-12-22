@@ -749,6 +749,8 @@ ENTRIES = [
     ('soglie di decodifica Q65 (60D, 60E, 120E) in funzione del mutual spread, dalle curve usate nel calcolatore di OE2IGL/DF3GJ', 'Q65 decoding thresholds (60D, 60E, 120E) as a function of the mutual spread, from the curves used in the OE2IGL/DF3GJ calculator'),
     ('sono le', 'it is'),
     ('sopra HPBW/10: aggiungi misure a elevazioni diverse e controlla gioco e vento', 'above HPBW/10: add measurements at different elevations and check backlash and wind'),
+    ('stazione: nessuna risposta', 'station: no answer'),
+    ('stazione: nessun dato', 'station: no data'),
     ('stazione → Luna → stazione in quel momento', 'station → Moon → station at that moment'),
     ('termine in tan(EL): il supporto non è in bolla', 'tan(EL) term: the mount is not level'),
     ('una direzione', 'one way'),

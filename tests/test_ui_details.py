@@ -41,6 +41,27 @@ def test_empty_cells_have_no_none():
     assert seen["placeholder"] == ""
     i18n._call(lambda *a, **k: seen.update(k), "data_editor", [{"a": None}], placeholder="x")
     assert seen["placeholder"] == "x"
+    assert "data_editor" in i18n._HANDLED                    # the pages really go through that call
+
+
+def test_names_on_the_moon_map_never_cover_each_other():
+    """The Moon turns with the hour: the names that were apart at nine were one over the other at eleven."""
+    from datetime import timezone
+
+    from emelab import moon_map, ui_moon
+    n = 640
+    for h in range(0, 24 * 28, 31):
+        t = datetime(2026, 12, 1, tzinfo=timezone.utc) + timedelta(hours=h)
+        feats = moon_map.render(t, 41.525, 13.274, 100.0, size=n)[1]["features"]
+        box = []
+        for f, s in zip(feats, ui_moon._name_sides(feats, n)):
+            w, x, y = 6.2 * len(f["name"]), f["x"], f["y"]
+            x0 = x - w / 2 if s.endswith("center") else x if s.endswith("right") else x - w
+            y0 = y - 19 if s.startswith("top") else y + 4 if s.startswith("bottom") else y - 7
+            for name, bx, by, bw in box:
+                ox, oy = min(x0 + w, bx + bw) - max(x0, bx), min(y0 + 13, by + 13) - max(y0, by)
+                assert ox <= 2 or oy <= 4, (t, f["name"], name)
+            box.append((f["name"], x0, y0, w))
 
 
 def test_italian_dates_only_on_time_axes():

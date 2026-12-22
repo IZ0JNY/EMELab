@@ -210,8 +210,8 @@ _ARG0 = {"title", "header", "subheader", "markdown", "caption", "text", "info", 
 _CHOICE = {"selectbox", "radio", "multiselect", "select_slider", "pills", "segmented_control"}
 _CONTAINERS = {"columns", "tabs", "expander", "popover", "container", "empty", "form"}
 _KW = ("help", "label", "text", "placeholder", "caption")
-_HANDLED = _ARG0 | _CHOICE | _CONTAINERS | {"metric", "write", "tabs", "dataframe", "table", "plotly_chart", "progress",
-                                            "set_page_config"}
+_HANDLED = _ARG0 | _CHOICE | _CONTAINERS | {"metric", "write", "tabs", "dataframe", "data_editor", "table", "plotly_chart",
+                                            "progress", "set_page_config"}
 
 
 def _tr_data(data):
