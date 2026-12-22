@@ -132,6 +132,9 @@ def _wait(what, s=10, show=lambda: ""):
 def test_windows_come_back_unless_closed_by_hand(tmp_path, monkeypatch):
     monkeypatch.setattr(desktop, "win_place", lambda w: {"rect": [1, 2, 3, 4], "max": False})
     monkeypatch.setattr(desktop, "win_set_place", lambda w, p: None)
+    monkeypatch.setattr(desktop, "win_rect", lambda w: [0, 0, 100, 100])
+    monkeypatch.setattr(desktop, "win_monitors", lambda: [[0, 0, 1000, 800]])
+    monkeypatch.setattr(desktop, "win_set_icon", lambda t: None)
 
     def start():
         made = []
