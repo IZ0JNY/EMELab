@@ -475,3 +475,114 @@ def test_settings_are_never_read_half_written(tmp_path, monkeypatch):
     finally:
         halt.set()
         t.join()
+
+
+def _place(f):
+    """Where the dish really points, whatever the zero is."""
+    return [f.pos[u] - f.param(u, "OffSet") for u in (2, 3)]
+
+
+@pytest.mark.parametrize("az,el", [(0.3, 0.0), (-0.25, 0.4), (0.0, -0.2), (0.45, -0.45)])
+@pytest.mark.parametrize("tracking", [True, False])
+def test_apply_offset_changes_the_zero_and_not_the_place(rig, az, el, tracking):
+    d, f = rig(az=115.3, el=62.8, speed=20)
+    zero = [f.param(2, "OffSet"), f.param(3, "OffSet")]
+    d.set_offset(az, el)
+    if tracking:
+        d.track("moon", ST)
+        assert until(lambda: abs(d.last["err_az"]) < .01 and abs(d.last["err_el"]) < .01)
+    here, stops = _place(f), f.stops
+    d.apply_offset()
+    far = []
+    assert until(lambda: far.append(max(abs(a - b) for a, b in zip(_place(f), here))) or not d.applying, 10)
+    assert max(far) < 0.03 and f.stops > stops                    # the Moon itself moves a little
+    assert [f.param(2, "OffSet"), f.param(3, "OffSet")] == pytest.approx([zero[0] - az, zero[1] - el], abs=1e-3)
+    assert d.off == {"az": 0.0, "el": 0.0} and settings_off() == [0.0, 0.0]
+    assert d.applied == "offset applicato"
+    assert bool(d.motion) == tracking and d.armed == tracking     # what he had asked for goes on, nothing else starts
+    if tracking:
+        time.sleep(0.6)
+        assert d.motion and abs(d.last["err_az"]) < .05 and abs(d.last["err_el"]) < .05
+        assert max(abs(a - b) for a, b in zip(_place(f), here)) < 0.05
+
+
+def settings_off():
+    s = dish.openems_local.load_settings()
+    return [s["dish_off_az"], s["dish_off_el"]]
+
+
+@pytest.mark.parametrize("fault", ["refuse_write", "deaf_write"])
+@pytest.mark.parametrize("tracking", [True, False])
+def test_apply_offset_that_is_not_written_changes_nothing(rig, fault, tracking):
+    d, f = rig(az=115.3, el=62.8, speed=20)
+    d.set_offset(0.3, -0.2)
+    if tracking:
+        d.track("moon", ST)
+        assert until(lambda: abs(d.last["err_az"]) < .01)
+    zero, here = f.param(2, "OffSet"), _place(f)
+    f.faults.add(fault)
+    d.apply_offset()
+    assert until(lambda: not d.applying, 10)
+    assert d.off == {"az": 0.3, "el": -0.2} and f.param(2, "OffSet") == zero
+    assert not d.armed and not d.motion and d.message.startswith("offset non applicato")
+    assert max(abs(a - b) for a, b in zip(_place(f), here)) < 0.03
+
+
+def test_apply_offset_when_only_one_axis_is_written(rig):
+    d, f = rig(az=115.3, el=62.8, speed=20)
+    d.set_offset(0.3, -0.2)
+    d.track("moon", ST)
+    assert until(lambda: abs(d.last["err_az"]) < .01)
+    f.faults.add("refuse_el")
+    d.apply_offset()
+    assert until(lambda: not d.applying, 10)
+    assert d.off == {"az": 0.0, "el": -0.2} and not d.armed and not d.motion and "AZ" in d.message
+
+
+def test_stop_ends_apply_offset(rig):
+    d, f = rig(az=115.3, el=62.8, speed=20)
+    d.set_offset(0.3, 0.0)
+    d.track("moon", ST)
+    assert until(lambda: abs(d.last["err_az"]) < .01)
+    zero, n = f.param(2, "OffSet"), len(f.positions)
+    d.apply_offset()
+    time.sleep(0.1)
+    n = len(f.positions)
+    d.stop()
+    assert until(lambda: not d.applying, 10)
+    assert f.param(2, "OffSet") == zero and d.off["az"] == 0.3 and len(f.positions) == n and not d.armed and not d.motion
+
+
+def test_apply_offset_refused_before_writing(rig):
+    d, f = rig(az=81.0, el=40.0)
+    with pytest.raises(dish.DishError, match="già zero"):
+        d.apply_offset()
+    d.set_offset(1.5, 0.0)
+    with pytest.raises(dish.DishError, match="fuori dai limiti"):
+        d.apply_offset()                                          # 79.5°: the dish would be outside
+    assert not [w for w in f.writes if w[1] == bus.ALL_REGS["OffSet"][0]] and not d.applying
+
+
+def test_large_apply_asks_the_limits_again(rig):
+    d, f = rig(az=115.3, el=62.8, speed=20)
+    d.set_offset(1.5, 0.0)
+    d.track("moon", ST)
+    assert until(lambda: abs(d.last["err_az"]) < .01)
+    d.apply_offset()
+    assert until(lambda: not d.applying, 10)
+    assert d.off["az"] == 0.0 and not d.armed and not d.motion and "conferma" in d.message and "limiti" in d.message
+
+
+def test_slow_reading_is_not_a_jump(rig, monkeypatch):
+    """A PC under load: the axis was asked long before, so it had the time to turn that much."""
+    d, f = rig(az=100.0, el=50.0, speed=2)
+    ask = d.bus.read_block
+
+    def slow(unit, regs):
+        time.sleep(0.7 if f.goal[2] and len(d.history) % 2 else 0)
+        return ask(unit, regs)
+    monkeypatch.setattr(d.bus, "read_block", slow)
+    monkeypatch.setattr(dish, "JUMP_DEG_S", 3.0)
+    d.goto(az=108.0)
+    time.sleep(3)
+    assert "salto" not in d.message

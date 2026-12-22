@@ -296,7 +296,7 @@ def test_the_window_closing_asks_the_reader_to_leave(monkeypatch):
     assert _until(lambda: f.left == [(1, "closed")]) and _until(lambda: not r.alive)
 
 
-@pytest.mark.parametrize("how,text", [("closed", "Apri SDRconnect"), ("stopped", "premi ▶"), ("silent", "non manda i campioni IQ")])
+@pytest.mark.parametrize("how,text", [("closed", "Apri SDRconnect"), ("stopped", "premi ▶"), ("silent", "non manda i dati IQ")])
 def test_tracking_says_what_the_radiometer_is_missing(monkeypatch, how, text):
     from emelab import ui_recenter as ur
     monkeypatch.setattr(sc, "IQ_RETRY_S", 0.2)

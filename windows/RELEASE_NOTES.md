@@ -3,8 +3,9 @@
 **Installazione / Installation:** `EMELab-Setup-0.2.8.exe` (senza diritti di amministratore / no admin rights) oppure / or `EMELab-0.2.8-portable.zip` → `EMELab.bat`. Controllo del file scaricato / check the download: `SHA256SUMS.txt`.
 
 ### 🇮🇹 Novità
-- **🎯 Tracking in una sola schermata:** AZ ed EL affiancati e uguali, posizione e bersaglio grandi con la Luna o il Sole, protezioni una per riga (quella che scatta diventa rossa), pulsanti allineati, scritte ferme mentre i numeri cambiano. Dei motori resta solo la corrente.
-- **🔍 Fascio e bersaglio:** un clic lo apre grande, con lo STOP sempre libero.
+- **🎯 Tracking in una sola schermata:** quadranti AZ ed EL nuovi, affiancati e uguali, con la parabola disegnata; posizione e bersaglio grandi, protezioni una per riga (quella che scatta diventa rossa), pulsanti allineati, scritte ferme mentre i numeri cambiano. Dei motori resta solo la corrente.
+- **👁 Dove guardi:** in AZIMUTH, «In alto» gira il disegno secondo la direzione in cui guardi davanti allo schermo (guardi a sud, sud in alto). Gira solo il disegno: numeri, limiti, offset e comandi restano quelli.
+- **🎮 Applica offset:** porta l'offset nello zero degli encoder del Controller e lo rimette a 0. La parabola si ferma, resta dov'è, e il tracking riprende da solo. Provato solo con un Controller simulato.
 - **📡 Avvia radiometro:** se non parte dice perché: SDRconnect chiuso, fermo, o che non manda i dati IQ. EMELab lascia SDRconnect in modo regolare quando si chiude.
 - **🖥️ Finestra:** EMELab si riapre sullo stesso monitor, nello stesso punto e a schermo intero se lo era. «Apri in un'altra finestra» è nella barra laterale.
 - **🟡 EVE:** nuovo simbolo, il disco dorato di Venere.
@@ -12,8 +13,9 @@
 - **📻 Nuove versioni di WSJT-X:** quando apri EMELab ti dice se è uscita una versione più nuova di quella installata, beta comprese, con il link all'installer.
 
 ### 🇬🇧 What's new
-- **🎯 Tracking on one screen:** AZ and EL side by side and the same size, large position and target with the Moon or the Sun, protections one per line (the one that trips turns red), aligned buttons, labels that stay still while the numbers change. For the motors only the current is left.
-- **🔍 Beam and target:** a click opens it large, with STOP always free.
+- **🎯 Tracking on one screen:** new AZ and EL dials, side by side and the same size, with the dish drawn inside; large position and target, protections one per line (the one that trips turns red), aligned buttons, labels that stay still while the numbers change. For the motors only the current is left.
+- **👁 Where you look:** in AZIMUTH, «Up» turns the drawing to the direction you face in front of the screen (facing south, south is at the top). Only the drawing turns: numbers, limits, offset and commands stay the same.
+- **🎮 Apply offset:** moves the offset into the zero of the Controller encoders and sets it back to 0. The dish stops, stays where it is, and the tracking goes on by itself. Tested only with a simulated controller.
 - **📡 Start radiometer:** if it does not start it tells you why: SDRconnect closed, stopped, or not sending the IQ data. EMELab leaves SDRconnect cleanly when it closes.
 - **🖥️ Window:** EMELab opens again on the same monitor, in the same place, and full screen if it was. «Open in another window» is in the sidebar.
 - **🟡 EVE:** new symbol, the golden disc of Venus.

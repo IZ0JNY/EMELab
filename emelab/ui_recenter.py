@@ -105,6 +105,11 @@ def _busy(J) -> bool:
     return any(x is not None and x.state == "in corso" for x in (J["job"], J["verify"]))
 
 
+def busy() -> bool:
+    """True while a map, a mesh, a cross or its correction is at work: the offset is theirs."""
+    return _busy(_jobs())
+
+
 def showing() -> bool:
     """True while the map or the cross takes the place of the beam drawing in 🎯 Tracking."""
     J = _jobs()
@@ -174,7 +179,9 @@ def _panel(D, hp, kind):
     st.markdown(_state_line(job))
     draw = _heatmap if isinstance(job, rc.Raster) else _cross_table
     with st.container(key="rc_map"):
-        draw(job, 215 if job.state == "fatta" and job.result else 310)      # the proposal needs its place below
+        said = job.state == "fatta" and job.result           # the proposal needs its place below
+        short = said and (not said.get("ok") or (ver is not None and ver.state != "fatta"))
+        draw(job, 150 if short else 215 if said else 310)
         # a click on the picture opens it large; not a dialog: that would cover the STOP
         st.button("🔍", key="rc_open", on_click=lambda: S.update(rc_big=True), help=i18n.tr("premi per ingrandire"))
     if S.get("rc_big"):
@@ -287,6 +294,9 @@ def _thermal(D, job) -> tuple[float, float] | None:
 def _proposal(job, ver, get_status, watch, D=None):
     r = job.result
     J = _jobs()
+    if ver is not None and ver.state == "fatta":             # corrected: only how it went
+        _verdict(job, ver, watch)
+        return
     extra = None
     if D is not None and not (isinstance(job, rc.Raster) and not isinstance(job, rc.Mesh)):
         try:
@@ -314,7 +324,7 @@ def _proposal(job, ver, get_status, watch, D=None):
         c[0].warning(r.get("why") or (r.get("az_info") or {}).get("why") or (r.get("el_info") or {}).get("why"))
     busy = ver is not None and ver.state == "in corso"
     if c[1].button("✅ " + i18n.tr("Applica la correzione"), key="rc_apply", type="primary",
-                   disabled=busy or (ver is not None and ver.state == "fatta"), help=i18n.tr("Manda la correzione alla parabola, poi misura di nuovo il rumore")):
+                   disabled=busy, help=i18n.tr("Manda la correzione alla parabola, poi misura di nuovo il rumore")):
         J["verify"] = rc.Verify(job, extra if use else None)
         J["verify"].start()
     ver = J["verify"]
@@ -324,17 +334,23 @@ def _proposal(job, ver, get_status, watch, D=None):
         c[2].markdown("⏳ " + i18n.tr("correzione mandata, misuro di nuovo…"))
     elif ver.state == "errore":
         c[2].error(ver.error)
-    elif ver.verdict:
-        (c[2].success if ver.verdict["ok"] else c[2].warning)(ver.verdict["msg"])
-        if ver.extra_done:
-            c[2].info("🌡️ " + i18n.tr("Poi spostata della correzione termica") +
-                      f": AZ {ver.extra[0]:+.3f}°, EL {ver.extra[1]:+.3f}° " + i18n.tr("(centro del disco)"))
-        if ver.verdict["ok"] and raster:
-            J["centred"] = True
-        fine = not raster or isinstance(job, rc.Mesh)
-        if ver.verdict["ok"] and fine and watch.ref_t != getattr(ver, "_ref_set", None):
-            watch.set_ref(ver.after["db"])
-            ver._ref_set = watch.ref_t
+
+
+def _verdict(job, ver, watch):
+    """After the correction: how the noise is now, in place of the proposal."""
+    if not ver.verdict:
+        return
+    (st.success if ver.verdict["ok"] else st.warning)(ver.verdict["msg"])
+    if ver.extra_done:
+        st.info("🌡️ " + i18n.tr("Poi spostata della correzione termica") +
+                f": AZ {ver.extra[0]:+.3f}°, EL {ver.extra[1]:+.3f}° " + i18n.tr("(centro del disco)"))
+    raster = isinstance(job, rc.Raster)
+    if ver.verdict["ok"] and raster:
+        _jobs()["centred"] = True
+    fine = not raster or isinstance(job, rc.Mesh)
+    if ver.verdict["ok"] and fine and watch.ref_t != getattr(ver, "_ref_set", None):
+        watch.set_ref(ver.after["db"])
+        ver._ref_set = watch.ref_t
 
 
 def _watch(watch, rad, hp, y, busy):

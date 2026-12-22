@@ -99,3 +99,52 @@ def test_charts_are_about_the_chosen_target_during_a_step_by_hand(env):
         assert ui_dish._shown(SimpleNamespace(motion={"kind": "track", "key": "sun"})) == "sun"
     finally:
         del ui_dish._st.session_state["dish_target"]
+
+
+def _svg(img):
+    import base64
+    import re
+    return base64.b64decode(re.search(r"base64,([^\"]+)", img)[1]).decode()
+
+
+def test_azimuth_drawing_turned_to_where_one_looks():
+    import re
+
+    from emelab import dials
+
+    def seen(up):
+        s = _svg(dials.dial(100., (80., 210.), up=up))
+        at = {n: (float(x), float(y)) for x, y, n in re.findall(r'<text x="([\d.]+)" y="([\d.]+)"[^>]*>(\w+)</text>', s)}
+        return at, float(re.search(r"rotate\((-?[\d.]+)\)", s)[1])
+    n, rn = seen(0)
+    assert n["N"][1] < n["S"][1] and n["E"][0] > n["W"][0] and rn == 10
+    s, rs = seen(180)
+    assert s["S"][1] < s["N"][1] and s["E"][0] < s["W"][0] and rs == -170
+    e, _ = seen(90)
+    assert e["E"][1] < e["W"][1] and e["S"][0] > e["N"][0]
+
+
+def test_view_turns_only_the_drawing(env):
+    from emelab import settings
+    f = FakeController(speed=20)
+    try:
+        env.connect(host="127.0.0.1", tcp_port=f.port)
+        at = _run()
+
+        def state():
+            return dict(env.off), env.own_limits(), env.armed, list(f.positions), list(f.writes)
+
+        def saved():
+            return settings.load_settings()["dish_view_up"]
+        before = state()
+        next(x for x in at.button if x.key == "dish_view_l").click()
+        at.run()
+        assert not at.exception and saved() == 345
+        next(x for x in at.number_input if x.key == "dish_view").set_value(180)
+        at.run()
+        assert saved() == 180
+        next(x for x in at.button if x.key == "dish_view_n").click()
+        at.run()
+        assert saved() == 0 and state() == before
+    finally:
+        f.close()
