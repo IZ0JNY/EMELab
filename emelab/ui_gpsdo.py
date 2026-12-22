@@ -8,7 +8,7 @@ import html
 
 import streamlit as _st
 
-from emelab import comports, gpsdo, i18n, stations
+from emelab import gpsdo, i18n, stations
 from emelab import settings as openems_local
 
 st = i18n.wrap(_st)
@@ -64,7 +64,7 @@ def _status_box(sets):
             with st.expander(i18n.tr("Dati grezzi dal GPSDO")):
                 st.code(r.get("raw", ""))
     with st.expander(i18n.tr("Altri GPSDO: porta seriale con NMEA (LBE-142x, Thunderbolt con convertitore…)")):
-        ports = [p for p in gpsdo.serial_ports() if not comports.is_dish(p[0])]
+        ports = gpsdo.serial_ports()
         c = st.columns([3, 1, 1])
         port = c[0].selectbox("Porta", [p for p, _ in ports] or ["—"], key="gp_port",
                               format_func=lambda p: next((f"{p} · {d}" for pp, d in ports if pp == p), p))

@@ -1,18 +1,17 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Ivan De Cesaris, IZ0JNY
-"""The COM port of the dish controller belongs to the dish only: nanoHam, Radio and GPSDO never open it. (22/12/2026: the
-24GHz nanoHam board had been given the controller's port and kept it open, so the dish could not connect.)"""
+"""COM ports shared by the tabs of EMELab. The user chooses every port freely (Ivan, 22/12/2026); if the dish connects on
+a port another tab is using, that tab lets go of it and keeps away while the dish is connected; everything else goes on.
+(The 24GHz nanoHam board was set to the controller's port and kept it open, so the dish could not connect.)"""
 from __future__ import annotations
 
-import contextlib
 import csv
 import io
 import subprocess
 import sys
 
-RESERVED = "porta riservata al Controller della parabola"
-_saved = ""                # the port that answered as the dish controller (settings «dish_port»)
-_trying = ""               # the port the dish is being connected to right now
+RESERVED = "porta in uso dal Controller della parabola (scheda Tracking)"
+_dish = ""                 # the port the dish is connecting or connected to ("" = none)
 
 # programs that can hold a serial port on an EME PC: start of the process name → name shown
 PROGRAMS = {"driverdish": "DriverDish", "controllerdish": "ControllerDishTool", "nanoham": "nanoHam Console",
@@ -25,28 +24,23 @@ def _key(port) -> str:
     return str(port or "").strip().upper()
 
 
-def set_dish(port: str = ""):
-    global _saved
-    _saved = _key(port)
-
-
 def is_dish(port) -> bool:
-    k = _key(port)
-    return bool(k) and k in (_saved, _trying)
+    return bool(_dish) and _key(port) == _dish
 
 
-@contextlib.contextmanager
-def dish_claims(port: str):
-    """While the dish connects: the other tabs of EMELab let go of this port and stay away from it."""
-    global _trying
-    _trying = _key(port)
-    try:
-        if _trying:
-            from emelab import nanoham
-            nanoham.release_port(port)
-        yield
-    finally:
-        _trying = ""
+def dish_takes(port: str) -> str:
+    """The dish connects on this port: the other tabs let go of it. Returns who had it («nanoHam 24GHz»), or ""."""
+    global _dish
+    _dish = _key(port)
+    if not _dish:
+        return ""
+    from emelab import nanoham
+    return nanoham.release_port(port)
+
+
+def dish_leaves():
+    global _dish
+    _dish = ""
 
 
 def running_programs(listing: str | None = None) -> list[str]:

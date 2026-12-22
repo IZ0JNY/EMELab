@@ -10,9 +10,9 @@ from tests.fake_dish import FakeController
 @pytest.fixture(autouse=True)
 def clean(tmp_path, monkeypatch):
     monkeypatch.setenv("EMELAB_CONFIG", str(tmp_path))
-    comports.set_dish("")
+    comports.dish_leaves()
     yield
-    comports.set_dish("")
+    comports.dish_leaves()
     for p in nh.active_ports():
         nh.stop_reader(p)
 
@@ -40,6 +40,7 @@ def test_connecting_the_dish_takes_the_port_back_from_nanoham(monkeypatch):
     b = nh.new_board("24GHz")
     b.port = "COM6"
     srv = nh.Service()
+    monkeypatch.setattr(nh, "SERVICE", srv)
     srv.configure([b], start=False)
     for _ in range(50):
         if Port.owner:
@@ -60,31 +61,33 @@ def test_connecting_the_dish_takes_the_port_back_from_nanoham(monkeypatch):
     try:
         d.connect(port="com6")
         assert seen == ["dish"] and "COM6" not in nh.active_ports()
-        assert not d.armed
+        assert not d.armed and d.freed == "nanoHam 24GHz"
+        assert nh.link_state(b, None) == "NO PORTA"
     finally:
         d.disconnect()
+    assert nh.reader("COM6") is not None                 # the dish is off: nanoHam can use its port again
 
 
-def test_reserved_port_is_never_given_or_opened():
-    comports.set_dish("COM6")
-    boards = nh.default_boards()
-    ports = [("COM6", "USB Serial Port", 0x0403), ("COM7", "USB Serial Port", 0x0403)]
-    assert not nh.auto_port(boards, "24G", ports[:1]) and boards[1].port == ""
-    assert nh.auto_port(boards, "24G", ports) and boards[1].port == "COM7"
-    assert nh.reader("COM6") is None
+def test_failed_connection_gives_the_port_back():
+    def make(**kw):
+        raise OSError("could not open port 'COM6': FileNotFoundError")
+
+    class Bad:
+        open = staticmethod(lambda: make())
+        close = staticmethod(lambda: None)
+    d = dish.DishControl(make_bus=lambda **kw: Bad)
+    with pytest.raises(dish.DishError, match="non trovata"):
+        d.connect(port="COM6")
+    assert not comports.is_dish("COM6")
+
+
+def test_port_held_by_the_dish_is_not_opened_by_the_other_tabs():
+    comports.dish_takes("COM6")
+    assert nh.reader("com6") is None and comports.is_dish("com6") and not comports.is_dish("COM7")
     assert gpsdo.read_serial("COM6", 0.1)["error"] == comports.RESERVED
     assert icom.start_rigctld("none", "COM6", tcp=1)[1] == comports.RESERVED
-    with pytest.raises(IOError, match="riservata"):
-        icom.CivSerial("com6").__enter__()
-
-
-def test_saved_nanoham_board_loses_the_dish_port():
-    from emelab import settings, ui_dish, ui_nanoham
-    b = nh.new_board("24GHz")
-    b.port = "COM6"
-    settings.save_settings(nanoham={"boards": [nh.board_to_dict(b)]}, dish_port="COM6", dish_link="serial")
-    ui_dish.startup()
-    assert next(x for x in ui_nanoham.load_cfg()["boards"] if x.name == "24GHz").port == ""
+    st = icom.read({"radio_source": "serial", "radio_port": "COM6"})
+    assert st["error"] == comports.RESERVED              # an error to show, not an exception
 
 
 def test_busy_message_names_the_program(monkeypatch):

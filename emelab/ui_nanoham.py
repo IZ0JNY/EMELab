@@ -74,9 +74,6 @@ def load_cfg(sets: dict | None = None) -> dict:
         for b in d["boards"]:                   # Ivan: no DEMO board in EMELab (the simulator is for the tests only)
             if b.demo:
                 b.port = ""
-    for b in d["boards"]:                       # the dish controller's COM port is never a nanoHam's
-        if comports.is_dish(b.port):
-            b.port = ""
     graphs = d.get("graphs") if isinstance(d.get("graphs"), dict) else {}
     d["graphs"] = {k: g for k, v in graphs.items() if (g := nh.clean_graphs(v)) is not None}
     d.setdefault("log_on", False)
@@ -93,19 +90,9 @@ def save_cfg(cfg: dict):
     apply(cfg)
 
 
-def _active_band() -> str:
-    try:
-        from emelab import active
-        return active.live_band(None, S.get("_D"))[0]
-    except Exception:
-        return ""
-
-
 def apply(cfg: dict):
-    """Hands the boards to the background service (readers, CSV log, fiber/Wi-Fi guard). The board of the setup in
-    use gets the fiber cable's COM port by itself, as in nanoHam Console."""
-    if nh.auto_port(cfg["boards"], _active_band()):
-        openems_local.save_settings(nanoham={**cfg, "boards": [nh.board_to_dict(b) for b in cfg["boards"]]})
+    """Hands the boards to the background service (readers, CSV log, fiber/Wi-Fi guard). COM ports are chosen
+    by the user only (Ivan, 22/12/2026): none is assigned by itself."""
     nh.SERVICE.configure(cfg["boards"], cfg["log_dir"] if cfg.get("log_on") else None, cfg["log_every_s"])
 
 
@@ -148,7 +135,7 @@ def _link_box(b, now: float) -> str:
     saved, b = b, nh.effective(b)
     stt = nh.link_state(b, rd, now)
     color = LINK_COLOR.get(stt, BAD)
-    info = i18n.tr((LINK_TEXT_WIFI if b.wifi else LINK_TEXT).get(stt, ""))
+    info = i18n.tr(comports.RESERVED if comports.is_dish(b.link) and b.enabled else (LINK_TEXT_WIFI if b.wifi else LINK_TEXT).get(stt, ""))
     if rd is not None and stt == "ERRORE" and rd.error:
         info += f": {rd.error} · " + i18n.tr("riprovo ogni 2 s")
     elif rd is not None and stt == "LINK":
@@ -385,7 +372,7 @@ def _measures(cfg: dict):
                 st.caption("Allarmi spenti finché non arrivano i dati (qualche secondo dopo l'avvio o il collegamento).")
             _outputs(b, now)
         if not any(b.enabled and b.configured for b in all_boards):
-            st.info("Nessuna NanoHam collegata: collega il cavo della fibra (la porta COM si trova da sola) oppure "
+            st.info("Nessuna NanoHam collegata: collega il cavo della fibra e scegli la porta COM, oppure "
                     "scegli fibra o Wi-Fi di ogni setup in ⚙️ Configurazione.")
 
     _live()
@@ -583,7 +570,7 @@ def outputs_from_rows(rows) -> list:
 
 
 def _port_options(b) -> tuple[list[str], dict]:
-    ports = [p for p in nh.serial_ports() if not comports.is_dish(p[0])]
+    ports = nh.serial_ports()
     fiber = nh.guess_fiber_port()
     names = [""] + [p for p, _ in ports] + ([nh.DEMO_PORT] if demo_allowed() else [])
     if b.port not in names:
@@ -664,8 +651,8 @@ def _link_editor(cfg: dict, i: int, b):
         names, o = _port_options(b)
         c = st.columns([3, 2])
         port = c[0].selectbox("Porta COM", names, index=names.index(b.port), key=f"nh_port_{i}", format_func=o["fmt"],
-                              help="la porta del cavo USB-TTL (FTDI) del modulo in fibra: si trova da sola, "
-                                   "quella del cavo della fibra è indicata")
+                              help="la porta del cavo USB-TTL (FTDI) del modulo in fibra: quella del cavo "
+                                   "della fibra è indicata")
         c[1].markdown(f"<div style='padding-top:2.1rem;opacity:.75'>{nh.BAUD} baud · "
                       f"{html.escape(i18n.tr('fisso'))}</div>", unsafe_allow_html=True)
     ssid, pw, wname, host = b.wifi_ssid, "", b.wifi_name, b.host
@@ -826,7 +813,7 @@ def _board_editor(cfg: dict, i: int, b):
 
 def _config(cfg: dict):
     st.caption("Una NanoHam per setup (10GHz, 24GHz, 47GHz, 76GHz, 134GHz). In fibra: NanoHam → TEL0153 → fibra → TEL0153 → cavo "
-               "USB-TTL 3,3 V (FTDI) → PC, 115200 baud; la porta COM del cavo si trova da sola per il setup in uso. "
+               "USB-TTL 3,3 V (FTDI) → PC, 115200 baud; la porta COM del cavo la scegli tu in ⚙️ Configurazione. "
                "In Wi-Fi: <nome in rete>.local, porta 4000. Chiudi nanoHam Console se legge la stessa NanoHam.")
     if S.get("nh_msg"):
         st.success(S.pop("nh_msg"))

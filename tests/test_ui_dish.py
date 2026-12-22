@@ -87,3 +87,15 @@ def test_page_with_controller(env, lang):
     finally:
         env.disconnect()
         f.close()
+
+
+def test_charts_are_about_the_chosen_target_during_a_step_by_hand(env):
+    from types import SimpleNamespace
+    from emelab import ui_dish
+    ui_dish._st.session_state["dish_target"] = "radec"
+    try:
+        assert ui_dish._shown(SimpleNamespace(motion={"kind": "goto", "key": "point"})) == "radec"
+        assert ui_dish._shown(SimpleNamespace(motion=None)) == "radec"
+        assert ui_dish._shown(SimpleNamespace(motion={"kind": "track", "key": "sun"})) == "sun"
+    finally:
+        del ui_dish._st.session_state["dish_target"]

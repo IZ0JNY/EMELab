@@ -265,13 +265,14 @@ def test_live_choice_saved_with_the_board(tmp_path, monkeypatch):
     nh.SERVICE.configure([], start=False)
 
 
-def test_auto_port_for_the_setup_in_use():
-    from emelab import nanoham as nh
-    boards = nh.default_boards()
-    ports = [("COM3", "Arduino", 0x2341), ("COM7", "USB Serial Port", 0x0403)]
-    assert nh.auto_port(boards, "24G", ports) and boards[1].port == "COM7"
-    assert not nh.auto_port(boards, "10G", ports)              # the cable is already the 24GHz board's
-    assert boards[0].port == ""
+def test_no_port_is_assigned_by_itself(tmp_path, monkeypatch):
+    monkeypatch.setenv("EMELAB_CONFIG", str(tmp_path))
+    from emelab import nanoham as nh, ui_nanoham
+    monkeypatch.setattr(nh._pc, "_ports", lambda: [("COM7", "USB Serial Port", 0x0403)])
+    cfg = ui_nanoham.load_cfg()
+    monkeypatch.setattr(nh.SERVICE, "configure", lambda *a, **k: None)
+    ui_nanoham.apply(cfg)
+    assert all(b.port == "" for b in cfg["boards"])
 
 
 def test_link_labels():
