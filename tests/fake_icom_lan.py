@@ -127,6 +127,7 @@ class FakeRadio:
             else:
                 self._send(sock, self._hdr(sock, 0x15, 7, struct.unpack("<H", d[6:8])[0]) + b"\x01" + d[17:21])
         elif sock is self.ctrl and len(d) == 0x80:
+            self.token_magics.clear()            # a new login
             ok = d[64:80] == passcode(self.user) and d[80:96] == passcode(self.password)
             p = bytearray(96)
             p[:16] = self._hdr(sock, 0x60)

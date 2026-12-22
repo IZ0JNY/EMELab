@@ -395,6 +395,8 @@ def from_wsjtx(status: dict | None) -> dict:
 def _lan(sets: dict):
     """The open network session with the radio (IP, network user and password from the tab's settings)."""
     from emelab import icom_lan
+    if sets.get("radio_lan_off"):                  # «Disconnetti»: stays so until «Ricollega»
+        raise IOError(icom_lan.RELEASED_MSG)
     if not sets.get("radio_lan_host") or not sets.get("radio_lan_user"):
         raise IOError("indirizzo IP o utente di rete della radio non impostati")
     return icom_lan.get(sets["radio_lan_host"], sets["radio_lan_user"], sets.get("radio_lan_password") or "",
@@ -413,7 +415,7 @@ def read(sets: dict, wsjtx_status: dict | None = None) -> dict:
         elif src == "rigctld":
             with Rigctld(sets.get("radio_host", "127.0.0.1"), sets.get("radio_rport", 4532)) as r:
                 st = r.read_state()
-        elif src == "lan":
+        elif src == "lan" and not sets.get("radio_lan_off"):
             st = _lan(sets).read_state()
         else:
             st = None

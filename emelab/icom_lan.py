@@ -544,6 +544,8 @@ class IcomLan:
 _lock = threading.Lock()
 _SESSION: IcomLan | None = None
 _LAST_FAIL: tuple[tuple, float, str] | None = None
+_RELEASED = False      # the user let go of the radio: no reading, of any window, may log in again until allow()
+RELEASED_MSG = "radio scollegata: premi Ricollega"
 
 
 def get(host: str, user: str, password: str, port: int = CONTROL_PORT, civ_port: int = CIV_PORT) -> IcomLan:
@@ -551,6 +553,8 @@ def get(host: str, user: str, password: str, port: int = CONTROL_PORT, civ_port:
     global _SESSION, _LAST_FAIL
     key = (host, user, password, int(port), int(civ_port))
     with _lock:
+        if _RELEASED:
+            raise LanError(RELEASED_MSG)
         s = _SESSION
         if s is not None and (s.host, s.user, s.password, s.port, s.civ_port) == key and s.alive:
             return s
@@ -579,6 +583,21 @@ def stop() -> None:
         if _SESSION is not None:
             _SESSION.close()
         _SESSION = None
+
+
+def release() -> None:
+    """Closes the session and keeps it closed: a reading already under way in another window cannot reopen it."""
+    global _RELEASED
+    _RELEASED = True
+    stop()
+
+
+def allow() -> None:
+    """The user wants the network again: a new session, at once."""
+    global _RELEASED, _LAST_FAIL
+    stop()
+    _LAST_FAIL = None
+    _RELEASED = False
 
 
 atexit.register(stop)
