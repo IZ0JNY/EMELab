@@ -159,7 +159,7 @@ def _osm_map(D, lat, lon):
                     key="em_osm", on_change=_osm_cb)
     st.caption("Clic sul punto della parabola: latitudine, longitudine, locator e quota si aggiornano. In alto a destra "
                "scegli Mappa (OpenStreetMap), Terreno (OpenTopoMap) o Satellite (Esri World Imagery) e, se vuoi, la griglia "
-               "del locator. Rotellina per lo zoom, trascina per spostare.")
+               "del locator. Pulsanti + e − per lo zoom, trascina per spostare.")
 
 
 def _station(D):
@@ -187,8 +187,8 @@ def _station(D):
                                 on_change=_latlon_cb)
         lon = c[1].number_input("Longitudine (°, est +)", -180.0, 180.0, step=0.0001, format="%.6f", key="em_lon",
                                 on_change=_latlon_cb)
-        st.markdown(i18n.tr("Locator preciso") + f": **{astro.latlon_to_locator(lat, lon, 10)}**" +
-                    f" · {astro.latlon_to_locator(lat, lon, 6)}")
+        st.markdown(i18n.tr("Locator preciso") + f": **{astro.latlon_to_locator(lat, lon, 10).upper()}**" +
+                    f" · {astro.latlon_to_locator(lat, lon, 6).upper()}")
         with st.container(border=True):
             st.markdown("**" + i18n.tr("📍 Posizione da Google Maps") + "**")
             g = st.columns([1, 2])
@@ -204,7 +204,7 @@ def _station(D):
                 (st.success if kind == "ok" else st.warning if kind == "warn" else st.error)(msg)
     with right:
         _osm_map(D, lat, lon)
-    c = st.columns(4)
+    c = st.columns(4, vertical_alignment="bottom")
     ss.setdefault("em_h", float(stn.get("height_m") or 0.0))
     if not ss["em_h"] and (lat or lon) and not ss.get("em_h_auto"):
         ss["em_h_auto"] = True                   # height still 0 with a known position: ask once per session
@@ -217,9 +217,6 @@ def _station(D):
                                "da Open-Meteo, modello Copernicus a 90 m): correggila se serve")
     c[0].button("⛰️ Quota dal punto", key="em_h_get", on_click=_height_cb, args=(lat, lon), disabled=not (lat or lon),
                 help="chiede a Open-Meteo la quota del terreno nel punto di latitudine e longitudine qui sopra")
-    if ss.get("em_h_msg"):
-        kind, msg = ss["em_h_msg"]
-        (c[0].success if kind == "ok" else c[0].warning)(msg)
     sets = openems_local.load_settings()
     url = c[1].text_input("Stazione meteo personale (facoltativa)", sets.get("emelab_wx_url", ""), key="em_wxurl",
                           help="indirizzo del tuo sito Meteotemplate / Cumulus / Weather Display, oppure del file dati. "
@@ -232,6 +229,9 @@ def _station(D):
     c[2].button("📡 Prendi da NOAA", key="em_noaa", on_click=_noaa_cb, args=(lon,),
                 help="valore di oggi a 15.4 GHz dall'osservatorio RSTN più vicino in longitudine (San Vito per l'Europa) "
                      "e stato dei brillamenti GOES")
+    if ss.get("em_h_msg"):
+        kind, msg = ss["em_h_msg"]
+        (st.success if kind == "ok" else st.warning)(msg)
     if _st.session_state.get("em_noaa_msg"):
         kind, msg = _st.session_state["em_noaa_msg"]
         (st.success if kind == "ok" else st.warning if kind == "warn" else st.error)(msg)
@@ -271,7 +271,7 @@ def _setups(D):
     hp = c[2].number_input("Larghezza del fascio misurata (°, 0 = calcolata)", 0.0, 5.0, 0.0, 0.01, key="em_hpbw",
                            help="dal transito del sole: durata a −3 dB × 0.25°/min × cos(dec)")
     extra = {"nf_db": nf, "line_loss_db": line, "tx_w": txw, "rms_mm": rms, "hpbw_deg": hp or None}
-    b = st.columns(3)
+    b = st.columns(3, vertical_alignment="bottom")
     up = b[0].file_uploader("📂 Carica file di progetto FeedLab", type=["json"], key="em_proj_up",
                             help="il file .feedlab.json salvato da FeedLab (scheda 📦 Output di progetto): parabola, feed e "
                                  "risultati già calcolati per la sua banda")
@@ -381,6 +381,8 @@ def _history_editor(D):
                       or [{"Dal (data)": "", "Parabola (m)": None, "Tipo": "offset", "Efficienza (%)": None,
                            "Potenza al feed (W)": None, "NF ricevitore (dB)": None, "Perdite prima dell'LNA (dB)": None,
                            "Polarizzazione": "V", "Note": ""}])
+    nums = ["Parabola (m)", "Efficienza (%)", "Potenza al feed (W)", "NF ricevitore (dB)", "Perdite prima dell'LNA (dB)"]
+    df[nums] = df[nums].astype(float)                        # an empty number is an empty cell, not «None»
     names = {c: i18n.tr(c) for c in df.columns}              # headers in the current language, read back in Italian
     prime = i18n.tr("fuoco primario")
     if i18n.get_lang() != "it":
@@ -518,6 +520,11 @@ def _autofill_box(D, dt, setup):
     return dict(x, age_s=round(a, 1) if a is not None else None)
 
 
+def _utc_txt(t) -> str:
+    """2026-12-22T21:16:00Z → 2026-12-22 21:16 UTC; «—» when there is no time."""
+    return f"{str(t)[:16].replace('T', ' ')} UTC" if t else "—"
+
+
 def _extra_with_y(auto_x):
     x = dict(auto_x or {})
     cold, hot = _st.session_state.get("em_y_cold"), _st.session_state.get("em_y_hot")
@@ -557,7 +564,7 @@ def _y_capture_box(kind):
         return None
     ss = _st.session_state
     st.markdown("**" + i18n.tr("📶 Y in due clic: cielo freddo → sorgente") + "**")
-    c = st.columns([1.3, 1.3, 1.6, 1.4])
+    c = st.columns([1.3, 1.3, 1.6, 1.4], vertical_alignment="bottom")
     c[0].number_input("Livello letto (dB)", -200.0, 200.0, None, 0.01, key="em_y_level",
                       help="RMS del ricevitore (SpectraVue, SigDigger, radiometro…) nel momento del clic")
     c[1].button("❄️ Questo è cielo freddo", key="em_y_cold_btn", on_click=_y_click_cb, args=("cold", kind))
@@ -641,7 +648,7 @@ def _sdrc_box(kind):
         st.caption("In SDR Console: View → Spectrum → Signal History (o il modo Continuum), pulsante «…», esporta in CSV. "
                    "Registra cielo freddo e sorgente nella stessa esportazione. EMELab legge solo il file.")
         ss.setdefault("em_sdrc_dir", openems_local.load_settings().get("sdrc_dir", ""))
-        c = st.columns([3, 1.4])
+        c = st.columns([3, 1.4], vertical_alignment="bottom")
         c[0].text_input("Cartella dei CSV di SDR Console", key="em_sdrc_dir", help="es. C:\\Claude.ai\\SDR Console")
         c[1].button("📥 Carica l'ultimo CSV", key="em_sdrc_latest", on_click=_sdrc_latest_cb)
         up = st.file_uploader("oppure scegli il file", type=["csv"], key="em_sdrc_up")
@@ -734,14 +741,14 @@ def _new(D, tab_open: bool | None = None):
     setup = next(s for s in sets if s["id"] == sid)
     _st.session_state.setdefault("em_n_date", now.date())          # set by ⚡ too: no default value on the widgets
     _st.session_state.setdefault("em_n_time", now.time().replace(second=0, microsecond=0))
-    d0 = c[1].date_input("Data (UTC)", key="em_n_date")
+    d0 = c[1].date_input("Data (UTC)", key="em_n_date", format="DD/MM/YYYY")
     t0 = c[2].time_input("Ora (UTC)", key="em_n_time", step=60)
     if "em_n_kind" not in _st.session_state:          # by night the Moon is the natural default
         _now = astro.sky(now, stn["lat"], stn["lon"], stn.get("height_m") or 0.0)
         _st.session_state["em_n_kind"] = "sun" if _now.sun.el > 3 else "moon" if _now.moon.el > 3 else "cold_sky"
     kind = c[3].selectbox("Tipo di misura", list(edb.KINDS), key="em_n_kind", format_func=lambda k: edb.KINDS[k])
     dt = datetime.combine(d0, t0).replace(tzinfo=timezone.utc)
-    st.caption(f"⏱️ {edb.iso_utc(dt)} UTC")
+    st.caption(f"⏱️ {dt:%Y-%m-%d %H:%M} UTC")
     auto_x = _autofill_box(D, dt, setup)
     _y_capture_box(kind)
     c = st.columns(4)
@@ -758,13 +765,13 @@ def _new(D, tab_open: bool | None = None):
     elo = c[3].number_input("Correzione EL al picco (°)", -10.0, 10.0, None, 0.005, key="em_n_elo")
     partner = c[4].text_input("Stazione corrispondente", "", key="em_n_partner", help="nominativo e locator, per eco/QSO")
     st.markdown("**Meteo al momento della misura**")
-    b = st.columns(3)
+    b = st.columns(3, vertical_alignment="center")
     if b[0].button("🌡️ Dalla mia stazione", key="em_wx_st"):
         _wx_fetch("station", stn, dt)
     if b[1].button("🌍 Da Open-Meteo", key="em_wx_om"):
         _wx_fetch("om", stn, dt)
-    b[2].caption((i18n.tr("Fonte") + f": {_st.session_state.get('em_wx_src') or i18n.tr('manuale')} · "
-                  f"{_st.session_state.get('em_wx_utc') or '—'} UTC"))
+    b[2].caption((i18n.tr("Fonte") + f": {i18n.tr(_st.session_state.get('em_wx_src') or 'manuale')} · "
+                  f"{_utc_txt(_st.session_state.get('em_wx_utc'))}"))
     c = st.columns(6)
     t_c = c[0].number_input("Temperatura (°C)", -40.0, 50.0, None, 0.1, key="em_wx_t_c")
     rh = c[1].number_input("Umidità (%)", 0.0, 100.0, None, 1.0, key="em_wx_rh")
@@ -798,7 +805,7 @@ def _show_snapshot(c, kind):
     cols = st.columns(4)
     cols[0].metric("Sole AZ / EL", f"{s['az']:.2f}° / {s['el']:.2f}°")
     cols[1].metric("Luna AZ / EL", f"{m['az']:.2f}° / {m['el']:.2f}°")
-    cols[2].metric("Distanza Luna", f"{m['dist_km']:.0f} km")
+    cols[2].metric("Distanza Luna", f"{m['dist_km']:,.0f} km")
     cols[3].metric("Angolo Sole–Luna", f"{c['sun_moon_deg']:.1f}°")
     cols = st.columns(4)
     cols[0].metric("Attenuazione allo zenit", f"{c['a_zen_db']:.2f} dB", help=f"O₂ {c['a_zen_o2']:.2f} + H₂O {c['a_zen_h2o']:.2f} dB, "
@@ -1046,7 +1053,7 @@ def stn_loc_ok(loc: str) -> bool:
 
 def _planner(D, stn, setup, pcall, ploc, use_fc):
     """The Moon windows of the next days, with the other station chosen at the top."""
-    c = st.columns(3)
+    c = st.columns(3, vertical_alignment="bottom")
     days = c[0].number_input("Giorni", 1, 60, 14, key="em_p_days")
     min_el = c[1].number_input("Elevazione minima (°)", 0.0, 60.0, 10.0, 1.0, key="em_p_minel",
                                help="sotto i 10–15° a 24/47 GHz l'atmosfera e il rumore di terra pesano molto")
@@ -1527,7 +1534,7 @@ def world_fig(paths: list[tuple], points: list[tuple] = (), sublunar: tuple | No
                                  marker=dict(size=14, color="#f4efd8", line=dict(color="#555", width=1)),
                                  name=i18n.tr("punto sub-lunare")))
     fig.update_layout(height=height, margin=dict(l=0, r=0, t=10, b=0), plot_bgcolor="#dfeaf3",
-                      xaxis=dict(range=[-180, 180], showgrid=True, gridcolor="#c9d6e2", zeroline=False, title=""),
+                      xaxis=dict(range=[-180, 180], constrain="domain", tickvals=list(range(-180, 181, 30)), showgrid=True, gridcolor="#c9d6e2", zeroline=False, title=""),
                       yaxis=dict(range=[-90, 90], showgrid=True, gridcolor="#c9d6e2", zeroline=False, scaleanchor="x", title=""),
                       legend=dict(orientation="h"))
     return fig
@@ -1931,7 +1938,7 @@ def _qrz_box(D, calls, rows=None):
     with st.expander("🔎 QRZ.com: nome, indirizzo e QTH per le etichette QSL"):
         st.caption("Usa il tuo account QRZ.com (servizio XML; per l'indirizzo completo serve l'abbonamento XML Logbook Data). "
                    "Utente e password restano salvati solo su questo PC.")
-        c = st.columns(3)
+        c = st.columns(3, vertical_alignment="bottom")
         user = c[0].text_input("Utente QRZ.com", sets.get("qrz_user", ""), key="qrz_user")
         pw = c[1].text_input("Password QRZ.com", sets.get("qrz_pw", ""), type="password", key="qrz_pw")
         if c[2].button("💾 Salva accesso", key="qrz_save"):
@@ -2025,7 +2032,7 @@ def _logbook_tab(D):
     with st.expander("➕ Nuovo QSO", expanded=not auto_on):
         now = datetime.now(timezone.utc)
         c = st.columns(4)
-        d0 = c[0].date_input("Data (UTC)", now.date(), key="q_date")
+        d0 = c[0].date_input("Data (UTC)", now.date(), key="q_date", format="DD/MM/YYYY")
         t0 = c[1].time_input("Ora (UTC)", now.time().replace(second=0, microsecond=0), key="q_time", step=60)
         call = c[2].text_input("Nominativo", "", key="q_call").strip().upper()
         known = D.station_of(call) if call else None
@@ -2148,7 +2155,7 @@ def _logbook_tab(D):
     paths = [(*lb.latlon(q["my_locator"] or my_loc), *lb.latlon(q["locator"]), cols.get(q.get("band"), "#555"),
               f"{q['call']} {_bl(q.get('band'))}") for q in qs if q.get("locator") and lb.latlon(q["locator"])]
     st.plotly_chart(world_fig(paths[-300:], height=460), width="stretch")
-    c = st.columns(3)
+    c = st.columns(3, vertical_alignment="bottom")
     c[0].download_button("⬇️ Esporta ADIF", lb.to_adif(qs, stn.get("callsign") or ""), file_name="emelab_log.adi",
                          mime="text/plain")
     dl = c[1].selectbox("Elimina QSO (ID)", [None] + [q["id"] for q in qs], key="q_del",
@@ -2218,7 +2225,7 @@ def _qso_qrz_fill(D, calls):
         if not (user and pw):     # 0.1.13: the QRZ.com login can be saved here too (Ivan looked for it in the Log)
             st.caption("Usa il tuo account QRZ.com (servizio XML; per l'indirizzo completo serve l'abbonamento XML Logbook Data). "
                        "Utente e password restano salvati solo su questo PC.")
-            c = st.columns(3)
+            c = st.columns(3, vertical_alignment="bottom")
             u = c[0].text_input("Utente QRZ.com", user, key="q_qrz_user")
             p = c[1].text_input("Password QRZ.com", pw, type="password", key="q_qrz_pw")
             if c[2].button("💾 Salva accesso", key="q_qrz_save", disabled=not (u and p)):
@@ -2364,9 +2371,11 @@ def _qso_stats_charts(qs, lb):
     def name(b):
         return f"{b[:-1]} GHz" if b.endswith("G") and b[:-1].isdigit() else b
 
-    def layout(fig, title):
+    def layout(fig, title, top):
         fig.update_layout(title=title, height=300, margin=dict(l=10, r=10, t=40, b=10), barmode="stack",
                           showlegend=many, legend=dict(orientation="h", y=1.12, x=1, xanchor="right", traceorder="normal"))
+        if top <= 5:
+            fig.update_yaxes(dtick=1)                                    # QSOs are counted in whole numbers
         return fig
 
     def of(b):
@@ -2377,19 +2386,21 @@ def _qso_stats_charts(qs, lb):
         return t if isinstance(t, datetime) else datetime.strptime(t.replace("Z", ""), "%Y-%m-%dT%H:%M:%S")
 
     months = [i18n.tr(m) for m in planner.MONTHS_IT]
-    cc = st.columns(2)
+    cc = st.columns(2, vertical_alignment="bottom")
     fig, fig2 = go.Figure(), go.Figure()
+    h_tot, m_tot = [0] * 24, [0] * 12
     for b in bands:
         h, m = [0] * 24, [0] * 12
         for q in of(b):
             t = utc(q)
             h[t.hour] += 1
             m[t.month - 1] += 1
+        h_tot, m_tot = [a + x for a, x in zip(h_tot, h)], [a + x for a, x in zip(m_tot, m)]
         color = lb.BAND_COLORS.get(b, "#777")
         fig.add_bar(x=list(range(24)), y=h, name=name(b), marker_color=color)
         fig2.add_bar(x=months, y=m, name=name(b), marker_color=color)
-    cc[0].plotly_chart(layout(fig, "QSO per ora UTC"), width="stretch")
-    cc[1].plotly_chart(layout(fig2, "QSO per mese"), width="stretch")
+    cc[0].plotly_chart(layout(fig, "QSO per ora UTC", max(h_tot)), width="stretch")
+    cc[1].plotly_chart(layout(fig2, "QSO per mese", max(m_tot)), width="stretch")
     cc = st.columns(2)
     for col, k, title in ((cc[0], "moon_el", "Elevazione della Luna ai QSO (°)"), (cc[1], "mutual_spread_hz", "Spread mutuo ai QSO (Hz)")):
         val = {b: [q["calc"].get(k) for q in of(b) if q.get("calc") and q["calc"].get(k) is not None] for b in bands}
@@ -2398,12 +2409,16 @@ def _qso_stats_charts(qs, lb):
             continue
         lo, hi = min(allv), max(allv)
         size = (hi - lo) / 20 or 1                       # same 20 bins for every band, so the pieces stack
-        fig = go.Figure()
-        for b in bands:
+        fig, tot = go.Figure(), [0] * 20
+        for b in bands:                                  # counted here: plotly left out the QSO with the highest value
             if val[b]:
-                fig.add_histogram(x=val[b], name=name(b), marker_color=lb.BAND_COLORS.get(b, "#777"),
-                                  xbins=dict(start=lo, end=hi + size * 1e-6, size=size))
-        col.plotly_chart(layout(fig, title), width="stretch")
+                n = [0] * 20
+                for x in val[b]:
+                    n[min(19, int((x - lo) / size))] += 1
+                tot = [a + x for a, x in zip(tot, n)]
+                fig.add_bar(x=[lo + size * (i + 0.5) for i in range(20)], y=n, width=size, name=name(b),
+                            marker_color=lb.BAND_COLORS.get(b, "#777"))
+        col.plotly_chart(layout(fig, title, max(tot)), width="stretch")
 
 
 # ------------------------------------------------------------------ prints and database
@@ -2477,6 +2492,7 @@ def _mouser_box(D):
     with st.expander("🔎 Cerca nel catalogo Mouser (chiave API personale)"):
         sets = openems_local.load_settings()
         c = st.columns(3)
+        c[2].markdown("<div style='height:1.75rem'></div>", unsafe_allow_html=True)      # the button level with the fields
         key = c[0].text_input("Chiave API Mouser (Search API)", sets.get("mouser_key", ""), type="password", key="ms_key",
                               help="gratuita su mouser.com (API Hub); resta salvata solo su questo PC")
         if c[0].button("💾 Salva chiave", key="ms_save"):
@@ -2519,7 +2535,7 @@ def _charts_tab(D):
     dates = [r["utc"] for r in rows if r.get("utc")]
     if dates:
         d0, d1 = min(dates).date(), max(dates).date()
-        rng = c[2].date_input("Periodo", (d0, d1), min_value=d0, max_value=d1, key="pl_dates")
+        rng = c[2].date_input("Periodo", (d0, d1), min_value=d0, max_value=d1, key="pl_dates", format="DD/MM/YYYY")
         if isinstance(rng, (list, tuple)) and len(rng) == 2:
             rows = [r for r in rows if r.get("utc") and rng[0] <= r["utc"].date() <= rng[1]]
     kind = c[3].selectbox("Tipo di grafico", ["Dispersione", "Serie nel tempo", "Istogramma", "Correlazioni"], key="pl_kind")
@@ -2664,7 +2680,7 @@ def _pointing_errors(D):
     fig = go.Figure(go.Scatter(x=th, y=-12 * (th / hp) ** 2, name="una direzione"))
     fig.add_trace(go.Scatter(x=th, y=-24 * (th / hp) ** 2, name="eco proprie"))
     fig.add_vline(x=b["rss_deg"], line_dash="dot")
-    fig.update_layout(title="Perdita contro errore di puntamento", xaxis_title="°", yaxis_title="dB", height=320,
+    fig.update_layout(title="Perdita contro errore di puntamento", xaxis_title="Errore (°)", yaxis_title="dB", height=320,
                       margin=dict(l=10, r=10, t=40, b=10))
     st.plotly_chart(fig, width="stretch")
     _sunscan_box(D, s, f, Dm, hp)
@@ -2982,7 +2998,8 @@ def _twt_tab(D):
     fig.add_trace(go.Scatter(x=x, y=[p for _, p in y], name="AM/PM (°)", yaxis="y2"))
     fig.add_vline(x=pin, line_dash="dot")
     fig.update_layout(title="Caratteristica del tubo (Saleh)", xaxis_title="Pin (dBm)", yaxis_title="Pout (dBm)",
-                      yaxis2=dict(overlaying="y", side="right", title="°"), height=340, margin=dict(l=10, r=10, t=40, b=10))
+                      yaxis2=dict(overlaying="y", side="right", title="AM/PM (°)", tickmode="auto", nticks=7, showgrid=False),
+                      height=340, margin=dict(l=10, r=10, t=40, b=10), legend=dict(orientation="h", y=1.12, x=1, xanchor="right"))
     st.plotly_chart(fig, width="stretch")
     _catalog_box(D, ("TWT",), "tw")
     with st.expander("🔧 Buone pratiche con i TWT"):
@@ -3182,7 +3199,7 @@ def _signal_view(D, stn, setup, band, q65, dxs, use_fc):
     model, assumed = _planner_dx_model(D, band, call, dxs["locator"])
     k = call or dxs["locator"]
     c = st.columns(3)
-    d0 = c[0].date_input("Giorno (UTC)", datetime.now(timezone.utc).date(), key="sg_day")
+    d0 = c[0].date_input("Giorno (UTC)", datetime.now(timezone.utc).date(), key="sg_day", format="DD/MM/YYYY")
     pw = c[1].number_input("Sua potenza (W)", 0.1, 2000.0, float(model["power_w"]), key=f"sg_pw_{k}_{band}")
     dd = c[2].number_input("Sua parabola (m)", 0.3, 20.0, float(model["D_m"]), 0.1, key=f"sg_dd_{k}_{band}")
     POLS = {"V": "Verticale", "H": "Orizzontale", "HV": "Commutabile H/V"}
@@ -3998,8 +4015,9 @@ def _wizard(D):
         try:
             S["wz_fc"] = weather.open_meteo_series(stn["lat"], stn["lon"], now["now"], 16)
         except Exception as e:
+            from emelab import autofill
             S["wz_fc"] = []
-            S["wz_fc_err"] = str(e)
+            S["wz_fc_err"] = autofill._why(e)
     fc = S["wz_fc"]
     nowh = now["now"].replace(minute=0, second=0, microsecond=0)
     cur = next((x for x in fc if x["utc"] == nowh), None)
@@ -4015,7 +4033,7 @@ def _wizard(D):
                             f" {max((x.get('gust_ms') or 0) for x in nxt):.0f} m/s, " + i18n.tr("umidità") +
                             f" {min(x['rh'] for x in nxt):.0f}–{max(x['rh'] for x in nxt):.0f} %")
         else:
-            st.caption(i18n.tr("Previsioni meteo non disponibili") + (f": {S.get('wz_fc_err')}" if S.get("wz_fc_err") else ""))
+            st.caption(i18n.tr("Previsioni meteo non disponibili") + (": " + i18n.tr(S["wz_fc_err"]) if S.get("wz_fc_err") else ""))
     with c[1]:
         vis = i18n.tr("visibile dal tuo orizzonte") if now["visible"] else i18n.tr("non visibile adesso")
         st.markdown(f"**{i18n.tr('Luna')}:** AZ {now['moon_az']:.0f}° EL {now['moon_el']:.0f}° — {vis}; " +
@@ -4208,7 +4226,7 @@ def _wsjtx_file_box(svc, sets):
     found = wsjtx_logfile.find_default()
     if not (_st.session_state.get("wj_file") or "").strip():          # empty box: fill it with the file found on this PC
         _st.session_state["wj_file"] = sets.get("wsjtx_file") or (str(found) if found else "")
-    c = st.columns([4, 2])
+    c = st.columns([4, 2], vertical_alignment="bottom")
     path = c[0].text_input("Percorso di wsjtx_log.adi", key="wj_file",
                            help="incolla il percorso del file o della cartella che WSJT-X apre con File → Open log directory")
     from pathlib import Path
@@ -4286,7 +4304,7 @@ def _wsjtx_tab(D):
     ui_alltxt.file_box(D, svc, sets)
     _wsjtx_logged_table(svc)
     st.markdown("#### " + i18n.tr("📡 UDP (decodifiche, colori, sottomodo Q65)"))
-    c = st.columns(4)
+    c = st.columns(4, vertical_alignment="bottom")
     host = c[0].text_input("Indirizzo", sets.get("wsjtx_host", "127.0.0.1"), key="wj_host")
     port = c[1].number_input("Porta UDP", 1024, 65535, int(sets.get("wsjtx_port", 2237)), key="wj_port")
     mcast = c[2].text_input("Gruppo multicast (facoltativo)", sets.get("wsjtx_mcast", ""), key="wj_mcast")
@@ -4429,7 +4447,7 @@ def _sunscan_box(D, setup, f, Dm, hp_expected):
     fig = go.Figure(go.Scatter(x=x, y=p_lin, mode="markers", name="misura"))
     fig.add_trace(go.Scatter(x=xs, y=fit["baseline"] + fit["amplitude"] * mod / mod.max(), name="modello disco ⊗ fascio"))
     fig.add_vline(x=fit["offset_deg"], line_dash="dot")
-    fig.update_layout(title="Scansione del Sole e modello", xaxis_title="°", yaxis_title=i18n.tr("livello (lineare)"), height=320,
+    fig.update_layout(title="Scansione del Sole e modello", xaxis_title="Distanza dal centro (°)", yaxis_title=i18n.tr("livello (lineare)"), height=320,
                       margin=dict(l=10, r=10, t=40, b=10))
     st.plotly_chart(fig, width="stretch")
     if fit["rms"] > 0.1 * fit["amplitude"]:
@@ -4469,6 +4487,6 @@ def _pointing_model_box(D, hp):
     fig = go.Figure()
     fig.add_trace(go.Scatter(x=el, y=pm["az_zero"] + pm["az_tilt"] * _np.tan(_np.radians(el)), name="errore AZ·cos(EL)"))
     fig.add_trace(go.Scatter(x=el, y=pm["el_zero"] + pm["el_sag"] * _np.cos(_np.radians(el)), name="errore EL"))
-    fig.update_layout(title="Errore previsto contro elevazione", xaxis_title="EL (°)", yaxis_title="°", height=300,
+    fig.update_layout(title="Errore previsto contro elevazione", xaxis_title="EL (°)", yaxis_title="Errore (°)", height=300,
                       margin=dict(l=10, r=10, t=40, b=10))
     st.plotly_chart(fig, width="stretch")

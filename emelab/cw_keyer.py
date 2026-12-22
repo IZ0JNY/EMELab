@@ -38,7 +38,7 @@ DEFAULT_SHIFT = [
     ("QRT", "QRT DE {MYCALL} |SK|"),
     ("QSY +5", "QSY 5 KHZ UP"),
     ("Mio call", "{MYCALL} {MYCALL}"),
-    ("Locatore", "{MYLOC} {MYLOC}"),
+    ("Locator", "{MYLOC} {MYLOC}"),
     ("YES", "YES YES"),
     ("NO", "NO NO"),
 ]

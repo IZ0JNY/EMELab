@@ -167,7 +167,7 @@ def _partner(D, sets, band, f_ghz, moon, dx_call, dx, dx_loc, me=None, on=False)
         st.markdown("**👤 " + i18n.tr("Corrispondente") + "**")
         c = st.columns(2)
         call = c[0].text_input("Nominativo", value=dx_call, key="cw_dx_call").strip().upper()
-        loc = c[1].text_input("Locatore", value=(dx or {}).get("locator") or "", key="cw_dx_loc",
+        loc = c[1].text_input("Locator", value=(dx or {}).get("locator") or "", key="cw_dx_loc",
                               help="dalla scheda 👥 Stazioni EME se il nominativo c'è; altrimenti scrivilo").strip().upper()
         if call != sets.get("cw_dx_call", ""):
             openems_local.save_settings(cw_dx_call=call)
@@ -216,7 +216,7 @@ def _partner(D, sets, band, f_ghz, moon, dx_call, dx, dx_loc, me=None, on=False)
         cells = [cell(i18n.tr("Doppler proprio eco"), f"{d0 / 1000:+.2f} kHz"),
                  cell(i18n.tr("Doppler verso il corrispondente"),
                       f"{d / 1000:+.2f} kHz" if d is not None else "n.d.",
-                      "" if d is not None else html.escape(i18n.tr("serve il locatore del corrispondente"))),
+                      "" if d is not None else html.escape(i18n.tr("serve il locator del corrispondente"))),
                  cell("RX · IF", hz(icom.rf_to_if(int(f + rx), trvs)), f"{rx:+.0f} Hz · RF {hz(f + rx)}"),
                  cell("TX · IF", hz(icom.rf_to_if(int(f + tx), trvs)), f"{tx:+.0f} Hz · RF {hz(f + tx)}")]
         h = '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px 14px">' + "".join(cells) + "</div>"
@@ -295,8 +295,8 @@ def _keyer(sets, me, call, loc, kmac, kshift, on):
         st.caption("⌨️ " + i18n.tr("F1–F8 macro · Shift+F1–F8 seconda fila · Esc ferma subito · le macro premute nel "
                                    "suo periodo partono all'inizio del mio."))
     with st.expander("✏️ " + i18n.tr("Modifica le macro")):
-        st.caption("{CALL} = corrispondente · {MYCALL} = il mio nominativo · {MYLOC} = il mio locatore · "
-                   "{CALLLOC} = il suo locatore · |SK| = segno unito")
+        st.caption("{CALL} = corrispondente · {MYCALL} = il mio nominativo · {MYLOC} = il mio locator · "
+                   "{CALLLOC} = il suo locator · |SK| = segno unito")
         out = {}
         for key, bank, pre in (("cw_macros", kmac, "F"), ("cw_shift", kshift, "⇧F")):
             rows = []

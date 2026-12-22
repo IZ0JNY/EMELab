@@ -421,6 +421,23 @@ def test_stop_ends_the_noise_map_and_nothing_moves_after(rig, monkeypatch):
     assert d.off["az"] == pytest.approx(0.1, abs=2e-3) and d.off["el"] == pytest.approx(0.05, abs=2e-3)
 
 
+def test_offset_refused_by_a_stop_in_the_same_instant_is_not_kept(rig, monkeypatch):
+    d, f = rig(az=115.0, el=63.0, speed=20)
+    d.track("moon", ST)
+    d.set_offset(0.1, 0.05)
+    assert until(lambda: not d.last["moving"])
+    write = d._write
+
+    def stopped(cmd):
+        d.armed = False                                      # the STOP comes between the check and the command
+        write(cmd)
+    monkeypatch.setattr(d, "_write", stopped)
+    with pytest.raises(dish.DishError):
+        d.add_offset(az=0.25)
+    assert d.off == {"az": 0.1, "el": 0.05} and not d.armed
+    assert dish.openems_local.load_settings()["dish_off_az"] == 0.1
+
+
 def test_map_that_leaves_the_limits_is_refused_by_the_dish(rig, monkeypatch):
     monkeypatch.setattr(rotor, "MIN_INTERVAL_S", 0.0)
     d, f = rig(az=115.0, el=63.0, speed=20, confirm=False, arm=False)

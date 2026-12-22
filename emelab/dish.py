@@ -566,9 +566,13 @@ class DishControl:
                 t = target_azel(m["key"], self._clock(), self.station, self.radec)
                 cmd = {"az": t[0] + new["az"], "el": t[1] + new["el"]}
                 self._check(cmd["az"], cmd["el"])
-                self.off = new
+                old, self.off = self.off, new
                 m.update(cmd=cmd, best={}, t={}, errs=[])
-                self._send_first(cmd)
+                try:
+                    self._send_first(cmd)
+                except DishError:                             # a STOP in this very instant: the dish did not get it
+                    self.off = old
+                    raise
             else:
                 self.off = new
                 if self.params["az"] and self.last:

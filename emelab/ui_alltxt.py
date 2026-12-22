@@ -42,7 +42,7 @@ def file_box(D, svc, sets):
     found = alltxt.find_default()
     if not (_st.session_state.get("wj_all") or "").strip():
         _st.session_state["wj_all"] = sets.get("wsjtx_all") or (str(found) if found else "")
-    c = st.columns([4, 2])
+    c = st.columns([3, 1.2, 1.2], vertical_alignment="bottom")
     path = c[0].text_input("Percorso di ALL.TXT", key="wj_all",
                            help="il file o la cartella che WSJT-X apre con File → Open log directory")
     clean = alltxt.clean_path(path)
@@ -65,7 +65,7 @@ def file_box(D, svc, sets):
         svc.stop_alltxt()
         openems_local.save_settings(wsjtx_all_on=False)
         st.rerun()
-    if c[1].button("🔁 Rileggi ALL.TXT da capo", key="wj_all_again",
+    if c[2].button("🔁 Rileggi ALL.TXT da capo", key="wj_all_again",
                    help="legge di nuovo tutto il file: le righe già nel database vengono saltate"):
         svc.start_alltxt(str(svc.all_tail.path), 0)
         st.rerun()

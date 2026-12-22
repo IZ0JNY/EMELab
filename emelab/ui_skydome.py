@@ -100,13 +100,29 @@ def _split(pts):
     return xs, ys
 
 
-def _glow(fig, x, y, color, sizes, opac, name=None, text=None, hover=None, symbol="circle", line=None):
+def _label_sides(pts) -> dict:
+    """{name: textposition}: the name above its body, or on the first free side when it would cover another name.
+    pts: [(name, az, el)], the most important first (degrees; a letter is about 1.6° × 5° on the page)."""
+    boxes, out = [(az - 2.0, el - 1.5, 4.0) for _, az, el in pts], {}       # the bodies themselves are not covered
+    for name, az, el in pts:
+        w = 1.6 * (len(name) + 1)
+        for side, x0, y0 in (("top center", az - w / 2, el + 3.6), ("bottom center", az - w / 2, el - 8.6),
+                             ("middle right", az + 2.1, el - 2.5), ("middle left", az - 2.1 - w, el - 2.5),
+                             ("top left", az - w, el + 3.6), ("top right", az, el + 3.6)):
+            if y0 >= 0 and not any(x0 < b[0] + b[2] and b[0] < x0 + w and y0 < b[1] + 5 and b[1] < y0 + 5 for b in boxes):
+                break
+        boxes.append((x0, y0, w))
+        out[name] = side
+    return out
+
+
+def _glow(fig, x, y, color, sizes, opac, name=None, text=None, hover=None, symbol="circle", line=None, side="top center"):
     for i, (sz, op) in enumerate(zip(sizes, opac)):
         last = i == len(sizes) - 1
         fig.add_trace(go.Scatter(x=x, y=y, mode="markers+text" if (last and text) else "markers",
                                  marker=dict(size=sz, color=color, opacity=op, symbol=symbol,
                                              line=line if last and line else dict(width=0)),
-                                 text=text if last else None, textposition="top center",
+                                 text=text if last else None, textposition=side,
                                  textfont=dict(color=FG, size=11), name=name, showlegend=bool(last and name),
                                  hovertext=hover if last else None, hoverinfo="text" if (last and hover) else "skip"))
 
@@ -154,7 +170,8 @@ def _dome(bl, f, wx, tracks, hz, tgt, hp, mw, stars, ecl, point=None, degrees=Fa
                                      hoverinfo="skip", showlegend=False))
             fig.add_trace(go.Scatter(x=xs, y=ys, mode="lines", line=dict(color=col.format(alpha), width=1.6),
                                      name=f"{ICON[name]} " + i18n.tr(label), hoverinfo="skip", legendgroup=name + label))
-        marks = [(t, a, e) for t, a, e in tr if e > 0 and t.minute < 10 and t.hour % 3 == 0]
+        marks = [(t, a, e) for t, a, e in tr if e > 0 and t.minute < 10 and t.hour % 3 == 0          # not under a name
+                 and not any(b["el"] > 0 and abs(b["az"] - a) < 12 and -4 < e - b["el"] < 12 for b in bl)]
         fig.add_trace(go.Scatter(x=[a for _, a, _ in marks], y=[e for _, _, e in marks], mode="text", showlegend=False,
                                  text=[f"{t.astimezone(tz):%H}" for t, _, _ in marks], textposition="bottom center",
                                  textfont=dict(color=col.format(0.8), size=9), hoverinfo="skip"))
@@ -166,28 +183,32 @@ def _dome(bl, f, wx, tracks, hz, tgt, hp, mw, stars, ecl, point=None, degrees=Fa
                                  line=dict(color="#6d4c41", width=1.5), fillcolor=f"rgba({rgb},{0.85 * night + 0.22 * day:.2f})",
                                  name=i18n.tr("Orizzonte libero"), hoverinfo="skip"))
     vis = [b for b in bl if b["el"] > 0]
+    rank = {"sun": 0, "moon": 1, "planet": 2}
+    near = [("🎯 " + "x" * len(point[2]), point[0], point[1])] if point and point[1] > -1 else []      # the dish first
+    side = _label_sides(near + [(b["name"], b["az"], b["el"]) for b in
+                                sorted(vis, key=lambda b: (rank.get(b["kind"], 3), -(b.get("flux_jy") or 0)))])
     for b in vis:
         hov = f"{_icon(b)} {i18n.tr(b['name'])}<br>AZ {b['az']:.1f}° · EL {b['el']:.1f}°"
         if b["kind"] == "sun":
             _glow(fig, [b["az"]], [b["el"]], "#ffb300", [70, 44, 26], [0.10, 0.25, 1.0], i18n.tr("Sole"),
-                  ["☀️ " + i18n.tr("Sole")], hov)
+                  ["☀️ " + i18n.tr("Sole")], hov, side=side[b["name"]])
         elif b["kind"] == "moon":
             _glow(fig, [b["az"]], [b["el"]], "#f2efe2", [56, 34, 22], [0.08, 0.22, 1.0], i18n.tr("Luna"),
-                  ["🌙 " + i18n.tr("Luna")], hov, line=dict(color="#bdbdbd", width=1))
+                  ["🌙 " + i18n.tr("Luna")], hov, line=dict(color="#bdbdbd", width=1), side=side[b["name"]])
         elif b["kind"] == "planet":
             _glow(fig, [b["az"]], [b["el"]], PLANET_COL.get(b["name"], "#26a69a"), [22, 9], [0.25, 1.0], None,
-                  [i18n.tr(b["name"])], hov)
+                  [i18n.tr(b["name"])], hov, side=side[b["name"]])
         elif b.get("bh"):
             _glow(fig, [b["az"]], [b["el"]], "#ff8c1a", [30, 20], [0.12, 0.28], None, None, None)
             _glow(fig, [b["az"]], [b["el"]], "#000000", [12], [1.0], None, [b["name"]],
-                  hov + "<br>" + i18n.tr(b.get("bh_note", "")), line=dict(color="#ffb347", width=2.5))
+                  hov + "<br>" + i18n.tr(b.get("bh_note", "")), line=dict(color="#ffb347", width=2.5), side=side[b["name"]])
         else:
             _glow(fig, [b["az"]], [b["el"]], "#c77dff", [22, 10], [0.25, 1.0], None, [b["name"]],
-                  hov + f"<br>{b['flux_jy']:.0f} Jy", symbol="diamond")
+                  hov + f"<br>{b['flux_jy']:.0f} Jy", symbol="diamond", side=side[b["name"]])
     if point and point[1] > -1:                       # the dish: crosshair and beam ring (×3 so that it shows)
         _glow(fig, [point[0]], [point[1]], "#00e5ff", [34], [0.18], None)
         fig.add_trace(go.Scatter(x=[point[0]], y=[point[1]], mode="markers+text", text=[point[2]],
-                                 textposition="bottom center", textfont=dict(color="#00e5ff" if day < 0.5 else "#00566b", size=12),
+                                 textposition=side[near[0][0]], textfont=dict(color="#00e5ff" if day < 0.5 else "#00566b", size=12),
                                  marker=dict(size=22, symbol="circle-open", color="#00e5ff", line=dict(width=2)),
                                  name=point[2], hovertext=f"{point[2]} AZ {point[0]:.2f}° · EL {point[1]:.2f}°",
                                  hoverinfo="text"))
@@ -209,10 +230,10 @@ def _dome(bl, f, wx, tracks, hz, tgt, hp, mw, stars, ecl, point=None, degrees=Fa
                       xaxis=dict(range=[0, 360], tickvals=list(range(0, 361, 15 if degrees else 45)),
                                  ticktext=[f"{a}°" for a in range(0, 361, 15)] if degrees else _compass(),
                                  title="Azimut (°)" if degrees else "Azimut",
-                                 showgrid=True, gridcolor="rgba(255,255,255,0.06)", zeroline=False),
-                      yaxis=dict(range=[0, 90], title="Elevazione (°)", showgrid=True,
+                                 showgrid=True, gridcolor="rgba(255,255,255,0.06)", zeroline=False, automargin=True),
+                      yaxis=dict(range=[0, 90], automargin=True, title="Elevazione (°)", showgrid=True,
                                  gridcolor="rgba(255,255,255,0.06)", zeroline=False),
-                      legend=dict(orientation="h", y=-0.2, font=dict(color=FG), bgcolor="rgba(0,0,0,0)"))
+                      legend=dict(orientation="h", y=-0.16, font=dict(color=FG), bgcolor="rgba(0,0,0,0)"))
     if day >= 0.5:                 # light sky: dark text and grid
         fg = DAY_FG
         for tr in fig.data:
@@ -252,9 +273,10 @@ def _zoom(res, bl, span):
                              hovertemplate="%{text}: %{x:+.2f}°, %{y:+.2f}°<extra></extra>"))
     fig.update_layout(height=360, margin=dict(l=10, r=10, t=30, b=10), plot_bgcolor=BG, paper_bgcolor=BG,
                       font=dict(color=FG),
-                      title=dict(text=i18n.tr("Intorno al puntamento") + f" (±{span:.0f}°)", font=dict(color=FG)),
+                      title=dict(text=i18n.tr("Intorno al puntamento") + f" (±{span:.0f}°)", font=dict(color=FG), y=0.97, yanchor="top"),
                       xaxis=dict(range=[-span, span], title="ΔAZ·cos EL (°)", zeroline=False, showgrid=False),
-                      yaxis=dict(range=[-span, span], title="ΔEL (°)", scaleanchor="x", zeroline=False, showgrid=False),
+                      yaxis=dict(range=[-span, span], title="ΔEL (°)", scaleanchor="x", zeroline=False, showgrid=False,
+                                 automargin=True),
                       legend=dict(orientation="h", y=-0.2, font=dict(color=FG)))
     return i18n.translate_plotly(fig)
 
@@ -398,7 +420,7 @@ def _body(D, stn):
     S = _st.session_state
     lat, lon, h = float(stn["lat"]), float(stn["lon"]), float(stn.get("height_m") or 0.0)
     trk_dd = _tracking()
-    c = st.columns([1, 1.3, 2.2])
+    c = st.columns([1.35, 1.25, 1.9])
     bands = {k: f for k, f in moon.BANDS}
     from emelab import active
     active.follow("sd_band", active.nearest(bands, D, bands.get), D)
@@ -468,7 +490,7 @@ def _body(D, stn):
     hz = openems_local.load_settings().get("horizon") or None
     point = (tg["az"], tg["el"], "🎯 " + i18n.tr("Parabola")) if az_el is not None else None
     st.plotly_chart(_dome(bl, f, wx, tracks, hz, tg, res["hpbw"], mw, stars, ecl, point,
-                          degrees=az_el is not None), width="stretch", key="sd_dome")
+                          degrees=az_el is not None), width="stretch", key="sd_dome", theme=None)
 
     tot = sum(r["dt_k"] for r in res["rows"])
     t_atm = _t_atm(f, wx, tg["el"])
@@ -492,7 +514,7 @@ def _body(D, stn):
 
     c = st.columns([1, 1])
     span = max(5.0, min(20.0, 12 * res["hpbw"]))
-    c[0].plotly_chart(_zoom(res, bl, span), width="stretch", key="sd_zoom")
+    c[0].plotly_chart(_zoom(res, bl, span), width="stretch", key="sd_zoom", theme=None)
     by = {b["name"]: b for b in bl}
     rows = [{"Corpo": f"{_icon(by[r['name']])} {i18n.tr(r['name'])}", "Distanza (°)": round(r["sep_deg"], 2),
              "In fasci": round(r["sep_hpbw"], 1), "T se puntato (K)": round(r["t_on_axis_k"], 2),

@@ -24,7 +24,7 @@ def _mine(models, sets):
 
 def _status_box(sets):
     st.markdown("#### " + i18n.tr("📡 Stato del GPSDO"))
-    c = st.columns([2, 2, 2])
+    c = st.columns([2, 2, 2], vertical_alignment="center")
     use = c[0].checkbox("Uso un GPSDO (promemoria prima di operare)", bool(sets.get("gpsdo_use", True)), key="gp_use")
     if use != bool(sets.get("gpsdo_use", True)):
         openems_local.save_settings(gpsdo_use=use)
@@ -65,7 +65,7 @@ def _status_box(sets):
                 st.code(r.get("raw", ""))
     with st.expander(i18n.tr("Altri GPSDO: porta seriale con NMEA (LBE-142x, Thunderbolt con convertitore…)")):
         ports = gpsdo.serial_ports()
-        c = st.columns([3, 1, 1])
+        c = st.columns([3, 1, 1], vertical_alignment="bottom")
         port = c[0].selectbox("Porta", [p for p, _ in ports] or ["—"], key="gp_port",
                               format_func=lambda p: next((f"{p} · {d}" for pp, d in ports if pp == p), p))
         baud = c[1].selectbox("Baud", [9600, 4800, 19200, 38400, 115200], key="gp_baud")

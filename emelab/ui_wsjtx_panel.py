@@ -92,7 +92,7 @@ def clock_alerts(state: dict) -> list[dict]:
 
 def _clock_box():
     st.markdown("#### " + i18n.tr("🕒 Orologio del PC (BktTimeSync)"))
-    c = st.columns([3, 3, 1])
+    c = st.columns([3, 3, 1], vertical_alignment="center")
     measure = c[2].button("🔄 Misura", key="ts_measure", help="Una richiesta SNTP al server NTP (UDP 123). EMELab "
                           "non cambia l'ora del PC né le impostazioni di BktTimeSync.")
     stt = clock_state(measure)
@@ -561,15 +561,15 @@ def _preset_editor(band):
     tx = c[1].number_input("Tx (Hz)", 200, 4000, int(pre["tx_df"]), 10, key=f"wjp_tx_{band}")
     rx = c[2].number_input("Rx (Hz)", 200, 4000, int(pre["rx_df"]), 10, key=f"wjp_rx_{band}")
     ftol = c[3].number_input("F Tol (Hz)", 10, 1000, int(pre["f_tol"]), 10, key=f"wjp_ftol_{band}")
-    c = st.columns(4)
+    c = st.columns([2, 2, 1, 1, 2], vertical_alignment="bottom")
     cfg = c[0].text_input("Configurazione", pre.get("config") or "", key=f"wjp_cfg_{band}")
     dop = c[1].selectbox("Doppler tracking", list(wsjtx_check.DOPPLER), index=list(wsjtx_check.DOPPLER).index(pre.get("doppler", "CFOM"))
                          if pre.get("doppler") in wsjtx_check.DOPPLER else 0, format_func=lambda k: wsjtx_check.DOPPLER[k],
                          key=f"wjp_dop_{band}")
     drift = c[2].number_input("Max Drift", 0, 100, int(pre.get("max_drift") or 0), 1, key=f"wjp_drift_{band}")
-    split = c[2].selectbox("Split Operation", list(wsjtx_check.SPLIT), index=list(wsjtx_check.SPLIT).index(pre.get("split", "Rig"))
+    split = c[3].selectbox("Split Operation", list(wsjtx_check.SPLIT), index=list(wsjtx_check.SPLIT).index(pre.get("split", "Rig"))
                            if pre.get("split") in wsjtx_check.SPLIT else 0, key=f"wjp_split_{band}")
-    c3 = c[3].columns(2)
+    c3 = c[4].columns(2)
     txf = c3[0].checkbox("Tx even/1st", bool(pre.get("tx_first")), key=f"wjp_txf_{band}")
     aseq = c3[1].checkbox("Auto Seq", bool(pre.get("auto_seq")), key=f"wjp_aseq_{band}")
     c = st.columns([1, 1, 2])
@@ -623,7 +623,7 @@ def render(svc, sets):
         st.caption(i18n.tr("Ultima correzione inviata") + f": {f['utc']:%H:%M:%S} UTC, {f['from']} → {f['to']}")
     closed = {k: v for k, v in (sets.get("wsjtx_popup_closed") or {}).items() if int(v) >= 2}
     if closed:
-        c = st.columns([4, 1])
+        c = st.columns([4, 1], vertical_alignment="center")
         c[0].caption(i18n.tr("Avvisi che non compaiono più (chiusi due volte)") + ": " + ", ".join(sorted(closed)))
         if c[1].button("🔔 Riattiva i popup", key="wj_popup_reset"):
             openems_local.save_settings(wsjtx_popup_closed={})

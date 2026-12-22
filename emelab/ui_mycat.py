@@ -227,7 +227,7 @@ def form(D, key: str, init: dict | None = None, kind: str | None = None):
 
     flds = pp.FIELDS[cat]
     vals, any_pdf = {}, cat_from_pdf or any(k in found for k in ("part", "maker", "tech"))
-    per_row = 6
+    per_row = 7 if len(flds) == 7 else 6                     # no field left alone on a second row
     for j in range(0, len(flds), per_row):
         cc = st.columns(per_row)
         for col, k in zip(cc, flds[j:j + per_row]):

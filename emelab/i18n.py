@@ -284,7 +284,31 @@ _PLACEHOLDER = {("selectbox", False): "Scegli un'opzione", ("selectbox", True): 
                 ("multiselect", False): "Scegli le opzioni", ("multiselect", True): "Scegli o aggiungi opzioni"}
 
 
+def _date_ticks(fig) -> None:
+    """Dates of the time axes as numbers (23/12): plotly writes the month names in English («Dec 23»)."""
+    day = 86_400_000
+    stops = [dict(dtickrange=[None, day - 1], value="%H:%M\n%d/%m"), dict(dtickrange=[day, "M1"], value="%d/%m\n%Y"),
+             dict(dtickrange=["M1", "M12"], value="%m/%Y"), dict(dtickrange=["M12", None], value="%Y")]
+    try:
+        import plotly.graph_objects as go
+        from emelab import charts
+        if not isinstance(fig, go.Figure):
+            return
+        x = charts._extent(fig, "x")
+        if x is None or not x[2]:                           # not a time axis
+            return
+        for ax in fig.select_xaxes():
+            if not ax.tickformat and not ax.tickformatstops and ax.tickvals is None:
+                ax.tickformatstops = stops
+    except Exception:                                       # noqa: BLE001 - only how the dates are written
+        pass
+
+
 def _call(fn, name, *args, **kw):
+    if name in ("dataframe", "data_editor"):
+        kw.setdefault("placeholder", "")                    # an empty cell is empty, never "None"
+    if name == "plotly_chart" and args and _lang == "it":
+        _date_ticks(args[0])
     if name in ("dataframe", "table") and (args or "data" in kw):
         data0 = args[0] if args else kw["data"]
         if name == "dataframe":

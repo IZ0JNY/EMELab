@@ -1,0 +1,86 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Ivan De Cesaris, IZ0JNY
+"""Details found by looking at every page (22/12/2026): the menu always at the same height, dates and texts, names that
+do not cover each other, the values that must not get lost."""
+from __future__ import annotations
+
+import re
+from datetime import datetime, timedelta
+from pathlib import Path
+
+import plotly.graph_objects as go
+
+from emelab import autofill, i18n, sdrconnect, ui, ui_live, ui_skydome
+
+SRC = Path(ui.__file__).resolve().parent
+
+
+def test_menu_height_is_set_in_one_place():
+    """A page with its own space at the top moves the menu when you open it."""
+    assert "padding-top:2.1rem!important" in (SRC / "app.py").read_text(encoding="utf-8")
+    assert "scrollbar-gutter:stable" in (SRC / "app.py").read_text(encoding="utf-8")
+    for f in SRC.glob("ui*.py"):
+        assert not re.search(r"MainBlockContainer[^}]*padding-top", f.read_text(encoding="utf-8")), f.name
+
+
+def test_no_rule_hides_the_frames():
+    """The Sun/Moon Noise chart and the CW panel are frames like the 1-pixel scripts: a rule on all of them hid both."""
+    css = (SRC / "app.py").read_text(encoding="utf-8")
+    assert not re.search(r"(stIFrame|iframe)[^{}]*\{[^}]*(opacity|display|visibility)", css)
+
+
+def test_live_values_missing_are_a_dash():
+    p = dict(ui_live.panel_pairs({"az": 12.34}, "22:00", "OK1KIR", None))
+    assert p["Luna Az"] == "12.3°"
+    assert p["Luna El"] == "—" and p["Sole–Luna"] == "—"
+
+
+def test_empty_cells_have_no_none():
+    seen = {}
+    i18n._call(lambda *a, **k: seen.update(k), "dataframe", [{"a": None}])
+    assert seen["placeholder"] == ""
+    i18n._call(lambda *a, **k: seen.update(k), "data_editor", [{"a": None}], placeholder="x")
+    assert seen["placeholder"] == "x"
+
+
+def test_italian_dates_only_on_time_axes():
+    i18n.set_lang("it")
+    t = datetime(2026, 12, 22)
+    f = go.Figure(go.Scatter(x=[t, t + timedelta(days=9)], y=[1, 2]))
+    i18n._date_ticks(f)
+    assert f.layout.xaxis.tickformatstops[1].value == "%d/%m\n%Y"
+    f = go.Figure(go.Scatter(x=[0.05, 0.1, 0.15], y=[1, 2, 3]))
+    i18n._date_ticks(f)
+    assert not f.layout.xaxis.tickformatstops
+
+
+def test_errors_in_plain_words():
+    e = ConnectionRefusedError(111, "Connection refused")
+    assert "Errno" not in sdrconnect.error_text(e) and "SDRconnect" in sdrconnect.error_text(e)
+    assert autofill._why(TimeoutError()) == "nessuna risposta"
+    assert i18n.tr(sdrconnect.error_text(e), "en").startswith("SDRconnect does not answer")
+
+
+def test_utc_text():
+    assert ui._utc_txt("2026-12-22T21:16:00Z") == "2026-12-22 21:16 UTC"
+    assert ui._utc_txt(None) == "—"
+
+
+def test_dome_names_do_not_cover_each_other():
+    pts = [("Cyg A", 323.0, 5.0), ("V404 Cyg", 316.0, 2.5), ("Cyg X-1", 320.0, 0.8), ("Luna", 160.0, 75.0)]
+    side = ui_skydome._label_sides(pts)
+    assert side["Luna"] == "top center" and side["Cyg A"] == "top center"
+    assert side["V404 Cyg"] != "top center"
+    assert len(side) == 4
+
+
+def test_qe_values_survive_the_other_pages():
+    """TQ, TE and the solar flux went to their minimum after Moon or cold sky."""
+    src = (SRC / "ui_noise.py").read_text(encoding="utf-8")
+    assert 'S.setdefault("qe_tq"' not in src and "qe_keep" in src
+
+
+def test_name_at_the_edge_of_the_sky_is_not_cut():
+    """V404 Cyg at 0.1° next to Cyg A: every side was taken and its name went under the axis."""
+    sides = ui_skydome._label_sides([("Cyg A", 326.0, 3.0), ("V404 Cyg", 318.2, 0.1)])
+    assert sides["V404 Cyg"].startswith("top")

@@ -118,12 +118,24 @@ def read_weather(lat: float, lon: float, dt: datetime, station_url: str = "", st
                 return dict(w, tried=tried)
             tried.append(("station", "nessun dato"))
         except Exception as e:
-            tried.append(("station", str(e) or e.__class__.__name__))
+            tried.append(("station", _why(e)))
     try:
         return dict(open_meteo_fn(lat, lon, dt), tried=tried)
     except Exception as e:
-        tried.append(("Open-Meteo", str(e) or e.__class__.__name__))
+        tried.append(("Open-Meteo", _why(e)))
     return {"tried": tried}
+
+
+def _why(e: BaseException) -> str:
+    """Why a source did not answer, in plain words (Italian, translated by the page)."""
+    import urllib.error
+    if isinstance(e, urllib.error.HTTPError):
+        return f"HTTP {e.code}"
+    if isinstance(e, (OSError, TimeoutError)):
+        return "nessuna risposta"
+    if "http" in str(e).lower():                            # the list of the addresses tried: too long for one line
+        return "nessuna risposta"
+    return str(e) or "nessuna risposta"
 
 
 WX_KEYS = ("t_c", "rh", "p_hpa", "wind_ms", "rain_mmh", "cloud_pct")
@@ -156,7 +168,7 @@ def collect(stn: dict, settings: dict, dt: datetime, *, dd_monitor=None, wsjtx_s
         try:
             w = f_wx.result(timeout=15)
         except Exception as e:
-            w = {"tried": [("meteo", str(e) or e.__class__.__name__)]}
+            w = {"tried": [("meteo", _why(e))]}
         if any(w.get(k) is not None for k in WX_KEYS):
             for k in WX_KEYS:
                 if w.get(k) is not None:
@@ -166,7 +178,7 @@ def collect(stn: dict, settings: dict, dt: datetime, *, dd_monitor=None, wsjtx_s
                                                                  "station_file") if w.get(k) is not None}
             report.append(("meteo", True, w.get("wx_source") or ""))
         else:
-            report.append(("meteo", False, "; ".join(f"{s}: {e}" for s, e in w.get("tried", [])) or "nessun dato"))
+            report.append(("meteo", False, "; ".join(f"{s}: {e}" if s != "meteo" else e for s, e in w.get("tried", [])) or "nessun dato"))
     # WSJT-X (already in memory, no waiting)
     wj = from_wsjtx(wsjtx_status, wsjtx_seen, now)
     if wj:

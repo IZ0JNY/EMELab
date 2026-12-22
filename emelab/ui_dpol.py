@@ -12,6 +12,7 @@ from __future__ import annotations
 import base64
 import html
 import io
+import math
 from datetime import datetime, timedelta, timezone
 
 import numpy as np
@@ -166,13 +167,15 @@ def _image(w: dict, mode: str, my_pol: str) -> tuple[str, np.ndarray]:
     return "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode(), a
 
 
-def _isolines(w: dict, a_full: np.ndarray | None = None):
-    """Lines of equal |Dpol| (where the Moon is up), as plotly traces with a label each."""
+def _isolines(w: dict, me: tuple | None = None):
+    """Lines of equal |Dpol| (where the Moon is up), as plotly traces with a label each, away from each other, from
+    your station and from the Moon at the zenith."""
     import contourpy
     z = np.abs(w["dpol"])
     z = np.ma.masked_invalid(z)
     gen = contourpy.contour_generator(w["lon"], w["lat"], z, line_type="SeparateCode")
     tr, labels = [], []
+    busy = [(w["sub"][1] + d, w["sub"][0]) for d in (0, 15, 30)] + ([(me[1] + d, me[0]) for d in (0, 15, 30)] if me else [])
     for lev in ISO_DEG:
         xs, ys = [], []
         best = None
@@ -182,13 +185,20 @@ def _isolines(w: dict, a_full: np.ndarray | None = None):
             xs += seg[:, 0].tolist() + [None]               # tolist: ten times faster than list() of numpy floats
             ys += seg[:, 1].tolist() + [None]
             k = len(seg) // 2
-            if (best is None or len(seg) > best[0]) and LAT_MIN + 5 < seg[k, 1] < LAT_MAX - 5:
-                best = (len(seg), seg[k, 0], seg[k, 1])
+            for j in range(0, len(seg), max(1, len(seg) // 40)):
+                x, y = float(seg[j, 0]), float(seg[j, 1])
+                if not (LAT_MIN + 5 < y < LAT_MAX - 5 and -172 < x < 172):
+                    continue
+                room = min([24.0] + [math.hypot((x - a) * 0.6, y - b) for a, b in busy])     # clear of the other names
+                score = (room, -abs(j - k) / len(seg))
+                if best is None or score > best[0]:
+                    best = (score, x, y)
         if xs:
             tr.append(go.Scatter(x=xs, y=ys, mode="lines", hoverinfo="skip", showlegend=False,
                                  line=dict(color="rgba(255,255,255,0.55)", width=1, dash="dot")))
         if best:
             labels.append((best[1], best[2], f"{lev}°"))
+            busy.append((best[1], best[2]))
     return tr, labels
 
 
@@ -213,7 +223,7 @@ def _map(w: dict, mode: str, my_pol: str, me: tuple, my_loc_txt: str, dxs: list[
         fig.add_trace(go.Scatter(x=[lon, lon], y=[LAT_MIN, LAT_MAX], mode="lines", hoverinfo="skip", showlegend=False,
                                  line=dict(color="rgba(255,255,255,0.07)", width=1)))
     if mode == "dpol":
-        iso, labels = _isolines(w)
+        iso, labels = _isolines(w, me)
         for t in iso:
             fig.add_trace(t)
         for x, y, txt in labels:

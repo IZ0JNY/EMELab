@@ -204,7 +204,7 @@ def tab(D):
 
 
 _PAGE_CSS = """<style>
-.block-container{padding-top:3.9rem !important;padding-bottom:.3rem !important}
+.block-container{padding-bottom:.3rem !important}
 [data-testid='stVerticalBlockBorderWrapper']{padding:.55rem .75rem !important}
 .st-key-lvgrid>div>[data-testid=stHorizontalBlock]>[data-testid=stColumn]>[data-testid=stVerticalBlock]>[data-testid=stLayoutWrapper]:last-child,
 .st-key-lvin [data-testid=stColumn]>[data-testid=stVerticalBlock]>[data-testid=stLayoutWrapper]:last-child{flex-grow:1}
@@ -339,6 +339,9 @@ def corrections(off: dict | None, prefix: str = "live"):
         st.caption("⏸️ " + i18n.tr(why))
 
 
+_TARGET_IT = {"Moon": "Luna", "Sun": "Sole", "Venus": "Venere"}      # the names in the status, as written in the tab
+
+
 def _dish_quadrant(sets):
     _frag(2)(_dish_live)()
 
@@ -353,12 +356,12 @@ def _dish_live():
         st.warning(i18n.tr("La parabola non risponde") + (f": {i18n.tr(err)}" if err else ""))
         return
     tracking = d.get("tracking")
-    badge(f"{d.get('target', '—')} · " + ("TRACKING ON" if tracking else "TRACKING OFF")
+    badge(f"{i18n.tr(_TARGET_IT.get(d.get('target'), d.get('target') or '—'))} · " + ("TRACKING ON" if tracking else "TRACKING OFF")
           + (" · " + i18n.tr("in movimento") if d.get("moving") else ""), "ok" if tracking else "bad")
-    f = lambda k, sg="": f"{d[k]:{sg}.3f}°" if isinstance(d.get(k), (int, float)) else "—"
+    f = lambda k, sg="": f"{d[k]:{sg}.3f}°" if isinstance(d.get(k), (int, float)) and d[k] == d[k] else "—"
     kv([("Antenna Az", f("dish_az")), ("Antenna El", f("dish_el")), ("Errore Az", f("err_az", "+")),
         ("Errore El", f("err_el", "+")), ("Offset Az", f("off_az", "+")), ("Offset El", f("off_el", "+"))])
-    st.caption(i18n.tr("Obiettivo") + f" Az {d.get('target_az', float('nan')):.3f}° El {d.get('target_el', float('nan')):.3f}°"
+    st.caption(i18n.tr("Obiettivo") + f" Az {f('target_az')} El {f('target_el')}"
                + (f" · {d['utc']:%H:%M:%S} UTC" if isinstance(d.get("utc"), datetime) else ""))
 
 
@@ -596,10 +599,12 @@ def _date_it(d: datetime) -> str:
 def panel_pairs(v: dict, local: str, towards: str, wx: dict | None) -> list:
     """The same fields in the same places for both stations (pure): 3 per row, None = empty cell."""
     g = lambda k, fmt: format(v[k], fmt) if isinstance(v.get(k), (int, float)) else "—"
+    def _deg(k, fmt):
+        return g(k, fmt) + ("°" if g(k, fmt) != "—" else "")
     w = weather_pairs(wx) if wx else [("Temperatura", "—"), ("Umidità", "—"), ("Pioggia", "—")]
-    return [("Ora locale", local), ("Luna Az", g("az", ".1f") + "°"), ("Luna El", g("el", ".1f") + "°"),
-            ("Distanza Luna", g("dist_km", ",.0f") + " km"), ("Sole–Luna", g("sun_moon", ".0f") + "°"),
-            (i18n.tr("Dpol verso") + f" {towards}", g("dpol", "+.0f") + "°"),
+    return [("Ora locale", local), ("Luna Az", _deg("az", ".1f")), ("Luna El", _deg("el", ".1f")),
+            ("Distanza Luna", g("dist_km", ",.0f") + " km"), ("Sole–Luna", _deg("sun_moon", ".0f")),
+            (i18n.tr("Dpol verso") + f" {towards}", _deg("dpol", "+.0f")),
             *w]
 
 

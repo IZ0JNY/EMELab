@@ -36,7 +36,7 @@ def _summary(vals: dict, assumed: set, kind: str, role: str) -> str:
     for f in cd.FIELDS[kind][role]:
         t = f"{i18n.tr(cd.LABELS[f])} {_fmt(vals.get(f), f)}"
         parts.append(f'<span style="color:{_orange()}">{html.escape(t)}</span>' if f in assumed else html.escape(t))
-    return '<div style="font-size:0.82rem;line-height:1.25;padding-top:0.35rem">' + " · ".join(parts) + "</div>"
+    return '<div style="font-size:0.82rem;line-height:1.25;position:relative;top:-8px">' + " · ".join(parts) + "</div>"
 
 
 def _targets(D) -> list[dict]:
@@ -78,15 +78,15 @@ def _save():
 def _stage_rows(kind: str, stages: list[dict], band: float, survey: dict):
     """Draw the stages of one chain; returns, per stage, (options, values A, assumed A, values B, assumed B)."""
     roles = cd.RX_ROLES if kind == "rx" else cd.TX_ROLES
-    W = [1.6, 1.4, 2.6, 2.0, 0.7, 2.6, 2.0, 0.7, 0.6, 0.6]
-    h = st.columns(W)
+    W = [1.75, 2.15, 2.25, 1.75, 0.75, 2.25, 1.75, 0.75, 0.6, 0.6]
+    h = st.columns(W, gap="small")
     for c, t in zip(h, ["Stadio", "Tipo", "🅰️ Dispositivo A (in uso)", "Valori A", "", "🅱️ Alternativa B", "Valori B"]):
         if t:
             c.markdown(f"**{i18n.tr(t)}**")
     out, action = [], None
     for i, s in enumerate(stages):
         sid = s["id"]
-        c = st.columns(W, vertical_alignment="top")
+        c = st.columns(W, vertical_alignment="center", gap="small")
         s["name"] = c[0].text_input("Stadio", s["name"], key=f"cd_{sid}_name", label_visibility="collapsed")
         rk = list(roles)
         s["role"] = c[1].selectbox("Tipo", rk, rk.index(s["role"]) if s["role"] in rk else 0, key=f"cd_{sid}_role",
@@ -103,7 +103,7 @@ def _stage_rows(kind: str, stages: list[dict], band: float, survey: dict):
                                        format_func=lambda k: lab.get(k, k), label_visibility="collapsed")
             if side == "b" and s["b"] == cd.SAME:
                 vals, ass = res[0], res[1]
-                c[vcol].markdown('<div style="font-size:0.82rem;padding-top:0.35rem;opacity:0.6">= A</div>',
+                c[vcol].markdown('<div style="font-size:0.82rem;opacity:0.6;position:relative;top:-8px">= A</div>',
                                  unsafe_allow_html=True)
                 res += [vals, ass]
                 continue
@@ -177,7 +177,7 @@ def tab(D):
     from emelab import active                       # starts from the «Configurazione in uso», follows it when it changes
     act = (active.setup(D) or {}).get("id")
     ids = [t["id"] for t in tg]
-    c = st.columns([3, 1.4, 1.4, 4])
+    c = st.columns([3, 1.4, 1.4, 1.9], vertical_alignment="bottom")
     active.follow("cd_target", act if act in ids else ids[0], D)
     if ss.get("cd_target") not in ids:
         ss["cd_target"] = ids[0]
@@ -192,8 +192,8 @@ def tab(D):
                                      help="cielo freddo + spillover al feed; dalla configurazione o da FeedLab")
     cfg["p_in"] = c[2].number_input("Potenza in ingresso TX (dBm)", -30.0, 40.0, float(cfg.get("p_in") or 10.0), 0.5,
                                     key=f"cd_pin_{tid}")
-    c[3].markdown(
-        f'<div style="font-size:0.8rem;padding-top:1.9rem">📚 {i18n.tr("tuoi componenti")} · ✅ {i18n.tr("corretti da te")} · '
+    st.markdown(
+        f'<div style="font-size:0.8rem">📚 {i18n.tr("tuoi componenti")} · ✅ {i18n.tr("corretti da te")} · '
         f'⚠️ {i18n.tr("catalogo EMELab da confermare")} · 🛒 {i18n.tr("rassegna di mercato")} · '
         f'<span style="color:{_orange()}">{i18n.tr("presunto")}</span></div>', unsafe_allow_html=True)
     if c[3].button("↺ Ricomincia dalla configurazione", key=f"cd_reset_{tid}"):
@@ -258,7 +258,7 @@ def tab(D):
             st.plotly_chart(fig, width="stretch", key="cd_tx_chart")
             st.dataframe(pd.DataFrame([{i18n.tr("Stadio"): s["name"], i18n.tr("Ingresso (dBm)"): round(s["p_in_dbm"], 2),
                                         i18n.tr("Uscita (dBm)"): round(s["p_out_dbm"], 2),
-                                        i18n.tr("Margine dal P1dB (dB)"): "" if s["p1db_margin_db"] is None else f"{s['p1db_margin_db']:.1f}",
+                                        i18n.tr("Margine dal P1dB (dB)"): None if s["p1db_margin_db"] is None else round(s["p1db_margin_db"], 1),
                                         i18n.tr("Consumo DC (W)"): round(s["dc_w"])} for s in A["tx"]["stages"]]),
                          hide_index=True, width="stretch")
     with tabs[2]:

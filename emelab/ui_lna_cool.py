@@ -83,7 +83,7 @@ def box(D, nf1: float, g1: float, nf2: float, l_pre: float, t_ant: float, tphys:
                "Pospieszalski): una cella di Peltier toglie qualche decimo di dB, l'azoto liquido o un criocooler molto di "
                "più. Qui scegli come raffreddi e vedi cosa cambia per ogni banda: NF, Tsys, G/T, rumore di Sole e Luna, eco.")
     ss = _st.session_state
-    c = st.columns([2, 1, 1, 1])
+    c = st.columns([2, 0.8, 0.8, 1.4], vertical_alignment="center")
     what = c[0].radio("Cosa vuoi provare", ["Raffreddare il mio LNA", "Un LNA criogenico dal catalogo"], key="lc_what",
                       horizontal=True)
     t_amb = c[1].number_input("Temperatura ambiente (°C)", -30.0, 45.0, 15.0, 1.0, key="lc_tamb",

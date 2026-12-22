@@ -111,6 +111,7 @@ def tab(D):
         views.cold_sky(D)
     if kind in ("sun", "ground"):
         qe_box(D)
+    S["qe_shown"] = kind in ("sun", "ground")
     _log_box(D, kind)
     st.divider()
     st.caption("RSP1A in SDRconnect sull'uscita IF del transverter (con splitter e protezione TX). AGC spento e "
@@ -381,7 +382,7 @@ def _status(rad) -> str:
     pr = rad.props
     ov = str(pr.get("overload", "")).lower() == "true"
     if not rad.connected:
-        color, txt = BAD, i18n.tr("non collegato") + (f": {rad.error}" if rad.error else "") + " · " + i18n.tr("riprovo ogni 2 s")
+        color, txt = BAD, i18n.tr("non collegato") + (f": {i18n.tr(rad.error)}" if rad.error else "") + " · " + i18n.tr("riprovo ogni 2 s")
     elif ov:
         color, txt = BAD, i18n.tr("SOVRACCARICO: abbassa il guadagno in SDRconnect, la misura non è valida")
     elif rad.frames == 0 and rad.iq_asks < 2:
@@ -777,11 +778,11 @@ def qe_box(D):
     tq0 = qe_calc.tq_suggested(f, el)
     flux = float(openems_local.load_settings().get("emelab_flux") or 550.0)
     sfu0 = qe_calc.sfu_at(flux, f)
-    S.setdefault("qe_tq", round(tq0, 1))
-    S.setdefault("qe_te", qe_calc.TE_DEFAULT)
-    S.setdefault("qe_sfu", round(sfu0, 1))
-    S.setdefault("qe_yeq", 0.0)
-    S.setdefault("qe_ysq", 0.0)
+    # Streamlit forgets the fields while Moon or cold sky is shown: the values are kept apart and put back
+    keep = S.setdefault("qe_keep", {})
+    for k, v in (("qe_tq", round(tq0, 1)), ("qe_te", qe_calc.TE_DEFAULT), ("qe_sfu", round(sfu0, 1)),
+                 ("qe_yeq", 0.0), ("qe_ysq", 0.0)):
+        S[k] = S[k] if k in S and S.get("qe_shown") else keep.get(k, v)
     _qe_take()
 
     st.markdown("#### 🧮 " + i18n.tr("Calcolatore QE / SQE di W7PUA") + f" · {stations.band_label(f)}")
@@ -804,6 +805,7 @@ def qe_box(D):
                 args=(tq0, qe_calc.TE_DEFAULT, sfu0))
     if S.get("nz_y_ground") or S.get("nz_y_sun"):
         c[5].button("⬇️ " + i18n.tr("Ultime letture"), key="qe_take", width="stretch", on_click=_qe_take, args=(True,))
+    keep.update(qe_tq=tq, qe_te=te, qe_yeq=yeq, qe_ysq=ysq, qe_sfu=sfu)
     assumed = [n for n, v, v0 in (("TQ", tq, tq0), ("TE", te, qe_calc.TE_DEFAULT), ("SFU", sfu, sfu0))
                if abs(v - v0) < 0.06]
     if assumed:

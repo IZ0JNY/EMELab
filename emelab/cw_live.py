@@ -542,7 +542,8 @@ function draw(){ const dpr = window.devicePixelRatio || 1, r = cv.getBoundingCli
   g.strokeStyle = '#ff6b6b'; g.beginPath(); g.moveTo(0, Y(last.p)); g.lineTo(W, Y(last.p)); g.stroke();
   g.strokeStyle = '#ffd166'; g.beginPath(); for (const s of [-1, 1]) { const y = Y(last.tg + s * last.bw / 2); g.moveTo(0, y); g.lineTo(W, y); } g.stroke(); g.setLineDash([]);
   g.font = 'bold ' + (12 * dpr) + 'px sans-serif'; g.fillStyle = '#ff8a8a'; g.fillText(`pitch ${last.p} Hz`, 8 * dpr, Y(last.p) + 14 * dpr);
-  g.fillStyle = '#ffd166'; g.fillText(`DeepCW ${last.tg.toFixed(0)} Hz${last.eme ? ' · EME ' + last.bw.toFixed(0) + ' Hz' : ''}`, 8 * dpr, Y(last.tg + last.bw / 2) - 5 * dpr);
+  g.fillStyle = '#ffd166'; g.fillText(`DeepCW ${last.tg.toFixed(0)} Hz${last.eme ? ' · EME ' + last.bw.toFixed(0) + ' Hz' : ''}`, 8 * dpr,
+    Y(last.tg + last.bw / 2) > 18 * dpr ? Y(last.tg + last.bw / 2) - 5 * dpr : Y(last.tg + last.bw / 2) + 14 * dpr);
   g.font = (11 * dpr) + 'px sans-serif'; g.fillStyle = '#9aa4b5'; g.textAlign = 'right';
   const step = last.df * (n - 1) > 300 ? 100 : 40;
   for (let f = Math.ceil(last.f0 / step) * step; f <= last.f0 + (n - 1) * last.df; f += step) g.fillText(f + ' Hz', W - 4 * dpr, Y(f) + 4 * dpr);

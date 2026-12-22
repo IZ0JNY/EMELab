@@ -673,7 +673,7 @@ def _commands(sets, state):
         if on and state.get("tx"):
             st.warning("La radio è in trasmissione.")
         sel = state.get("sel") or {}
-        c = st.columns([3, 1, 2, 1, 3, 1])
+        c = st.columns([3, 1, 2, 1, 3, 1], vertical_alignment="bottom")
         f = c[0].number_input("Frequenza (Hz)", 0, 200_000_000_000, int(sel.get("freq_hz") or 0), 10, key="rad_set_f",
                               disabled=disabled)
         if c[1].button("Invia", key="rad_go_f", disabled=disabled,
@@ -694,7 +694,7 @@ def _commands(sets, state):
             cur = cur not in (None, "OFF", False)
             if c[i].button(f"{label} → {'OFF' if cur else 'ON'}", key=f"rad_tg_{key}", disabled=disabled):
                 _send(sets, key, not cur)
-        c = st.columns(4)
+        c = st.columns(4, vertical_alignment="bottom")
         agc = c[0].selectbox("AGC", ["FAST", "MID", "SLOW"], key="rad_set_agc", disabled=disabled)
         if c[1].button("Invia", key="rad_go_agc", disabled=disabled):
             _send(sets, "agc", agc)

@@ -179,7 +179,7 @@ def _curve_fig(t: datetime, phase_signed: float, cur: str) -> go.Figure:
 def box(D, lat: float, lon: float, h: float, sets: dict, cur: str):
     st.markdown("#### " + i18n.tr("🌡️ Mappa termica della Luna"))
     from emelab import viewctl
-    c = st.columns([2.6, 2.4])
+    c = st.columns([2.52, 2.48])
     t = viewctl.time_bar("mt", c[0], steps=(-1440, -360, -60, 60, 360, 1440))
     layers = [SURFACE] + [k for k, _ in moon.BANDS]
     layer = c[1].radio("Mostra", layers, index=layers.index(cur) if cur in layers else 1, horizontal=True,

@@ -89,7 +89,7 @@ def toast_hook():
             links[i18n.tr(txt)[:28]] = i18n.tr(labels[k])
     if not links:
         return
-    js = """<script>
+    js = """<style>html,body{margin:0;overflow:hidden}</style><script>
 (() => {                                  // own names: the script may run again in the same page
 const LINKS = %s;
 const doc = window.parent.document;

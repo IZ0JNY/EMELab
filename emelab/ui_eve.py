@@ -266,7 +266,7 @@ def _scale_box(setups, v, t, lat, lon, h):
                              marker=dict(size=7, color="#f59f00", line=dict(color="#7f4f00", width=1)),
                              visible=True if z < 3 else "legendonly"))
     fig.update_layout(height=330, margin=dict(l=10, r=10, t=10, b=10), dragmode=False,
-                      xaxis=dict(range=[-r, r], title="′", zeroline=False, scaleanchor="y", scaleratio=1),
+                      xaxis=dict(range=[-r, r], title=i18n.tr("primi d'arco (′)"), zeroline=False, scaleanchor="y", scaleratio=1),
                       yaxis=dict(range=[-r, r], zeroline=False), legend=dict(x=1.02, y=1),
                       plot_bgcolor="#0b1020")
     fig.update_xaxes(gridcolor="#1f2a44")
@@ -278,7 +278,7 @@ def _scale_box(setups, v, t, lat, lon, h):
 
 
 def _now_box(v: venus.VenusNow):
-    m = st.columns(6)
+    m = st.columns([1.25, 1, 1, 0.9, 1, 1.15])
     m[0].metric("Distanza", f"{v.dist_au:.3f} AU", help=f"{v.dist_km / 1e6:,.1f} " + i18n.tr("milioni di km"))
     m[1].metric("Diametro", f"{v.diam_arcsec:.1f}″")
     m[2].metric("Dal Sole", f"{v.elong_deg:.1f}°", help=i18n.tr("Angolo Sole–Venere visto dalla stazione"))
@@ -350,7 +350,7 @@ def _calendar_box(D, setups, lat, lon, h, sfu, bw, t):
                              line=dict(color="#fab005", width=1.5, dash="dot")))
     for c in conj:
         fig.add_vline(x=c.replace(tzinfo=None), line=dict(color="#868e96", width=1, dash="dash"))
-        fig.add_annotation(x=c.replace(tzinfo=None), y=1.02, yref="paper", text=c.strftime("%d/%m/%Y"),
+        fig.add_annotation(x=c.replace(tzinfo=None), y=1, yref="paper", yanchor="bottom", text=c.strftime("%d/%m/%Y"),
                            showarrow=False, font=dict(size=11, color="#495057"))
     for x in _windows(lat, lon, h, day0.isoformat(), key, s, sfu, bw):
         fig.add_vrect(x0=x["from"], x1=x["to"] + timedelta(days=1), fillcolor="#40c057", opacity=0.18, line_width=0)
@@ -361,8 +361,9 @@ def _calendar_box(D, setups, lat, lon, h, sfu, bw, t):
         a = max(x0, min(x1 - span, t.replace(tzinfo=None) - span / 2))
         fig.update_xaxes(range=[a, a + span])
     fig.update_layout(height=330, margin=dict(l=10, r=10, t=30, b=10), legend=dict(orientation="h", y=-0.18),
-                      yaxis=dict(title="K", rangemode="tozero"),
-                      yaxis2=dict(title="°", overlaying="y", side="right", range=[0, 50], showgrid=False),
+                      yaxis=dict(title="ΔT (K)", rangemode="tozero"),
+                      yaxis2=dict(title=i18n.tr("distanza dal Sole") + " (°)", overlaying="y", side="right", range=[0, 50],
+                                  tickmode="linear", tick0=0, dtick=10, showgrid=False),
                       dragmode=False)
     st.plotly_chart(fig, config=viewctl.CONFIG_NO_WHEEL, width="stretch")
 
@@ -697,7 +698,8 @@ def _scan_chart(key, tk):
                 fig.add_trace(go.Scatter(x=xs, y=comb["y_mdb"] * np.exp(-4 * math.log(2) * xs ** 2),
                                          name=i18n.tr("misurato"), line=dict(color="#212529", width=2)))
             title = i18n.tr("Media di") + f" {len(mine)} " + i18n.tr("scansioni")
-    fig.add_vline(x=0, line=dict(color="#868e96", width=1, dash="dash"))
+    if fig.data:
+        fig.add_vline(x=0, line=dict(color="#868e96", width=1, dash="dash"))
     fig.update_layout(height=290, margin=dict(l=10, r=10, t=30, b=10), title=dict(text=title, font=dict(size=13)),
                       xaxis=dict(title=i18n.tr("fasci dal centro"), range=[-2.1, 2.1]),
                       yaxis=dict(title="mdB"), legend=dict(orientation="h", y=-0.3), dragmode=False)
