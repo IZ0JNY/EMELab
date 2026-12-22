@@ -3,30 +3,30 @@
 """Automatic filling of a Sun / Moon measurement («➕ Nuova misura»).
 
 At the moment of the measurement EMELab gathers, from what is reachable on the station PC:
-  • DriverDish (EA3HMJ, telnet «status», read only): dish AZ/EL, target and its position, pointing error, offsets;
+  • the dish controller (🎯 Tracking): dish AZ/EL, target and its position, pointing error, offsets;
   • the weather: the personal station first, Open-Meteo as fallback (temperature, humidity, pressure, wind, rain,
     clouds);
   • WSJT-X (UDP status): dial frequency, band, mode;
   • the ephemeris of Sun and Moon come from analysis.snapshot (distance, Sun–Moon angle, sky temperature) and are
     saved with the measurement as always.
 Every source is optional: when one does not answer, the others still fill their fields, and the report says why.
-Nothing here ever sends a command that moves the dish (ea3hmj.READ_COMMANDS). All the values stay editable in the
+Nothing here ever moves the dish. All the values stay editable in the
 form; what was read is saved in the measurement's «extra» field with its source and UTC time."""
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 
 from . import ea3hmj, stations
 
-DD_FRESH_S = 15          # a reading of the live DriverDish monitor older than this is not used
+DD_FRESH_S = 15          # a reading of the dish older than this is not used
 WSJTX_FRESH_S = 90       # WSJT-X sends a status at least every 15 s while it runs
 
 TARGETS = {"sun": "sun", "sole": "sun", "moon": "moon", "luna": "moon"}
 
 
 def target_kind(target: str | None) -> str | None:
-    """DriverDish target name → measurement kind ("sun", "moon") or None."""
+    """Tracking target name → measurement kind ("sun", "moon") or None."""
     t = (target or "").strip().lower()
     return next((k for name, k in TARGETS.items() if t.startswith(name)), None)
 
@@ -35,9 +35,9 @@ def _iso(dt: datetime) -> str:
     return dt.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-# ------------------------------------------------------------------ DriverDish
-def from_driverdish(status: dict, calc_src: dict | None = None) -> dict:
-    """Fields of the form and the stored details from a parsed DriverDish «status».
+# ------------------------------------------------------------------ dish
+def from_dish(status: dict, calc_src: dict | None = None) -> dict:
+    """Fields of the form and the stored details from a reading of the dish.
 
     calc_src: EMELab's own position of the measured source ({"az", "el", "el_radio"}), to store dish − computed."""
     f, x = {}, {}
@@ -64,18 +64,14 @@ def from_driverdish(status: dict, calc_src: dict | None = None) -> dict:
     return {"fields": f, "extra": x}
 
 
-def read_driverdish(host: str, port: int, monitor=None, now: datetime | None = None, timeout: float = 2.5) -> dict:
-    """Status from the live monitor of the Tracking tab when it is fresh, otherwise one read-only «status»."""
+def read_dish(monitor=None, now: datetime | None = None) -> dict:
+    """The last reading of the dish from the 🎯 Tracking tab, when it is fresh."""
     now = now or datetime.now(timezone.utc)
     last = getattr(monitor, "last", None) if monitor is not None else None
-    if last and last.get("utc") and (now - last["utc"]).total_seconds() <= DD_FRESH_S:
-        st = {k: v for k, v in last.items() if k not in ("raw", "utc")}
-        return {"status": st, "utc": _iso(last["utc"]), "via": "monitor"}
-    ans = ea3hmj.driverdish_query(["status"], host, int(port), timeout)
-    st = ea3hmj.parse_status(ans.get("status", ""))
-    if not st:
-        raise OSError("DriverDish non ha risposto a «status»")
-    return {"status": st, "utc": _iso(now), "via": "telnet"}
+    if not last or not last.get("utc") or (now - last["utc"]).total_seconds() > DD_FRESH_S:
+        raise OSError("Controller non collegato")
+    st = {k: v for k, v in last.items() if k not in ("raw", "utc")}
+    return {"status": st, "utc": _iso(last["utc"]), "via": "Controller"}
 
 
 # ------------------------------------------------------------------ WSJT-X
@@ -141,9 +137,7 @@ def collect(stn: dict, settings: dict, dt: datetime, *, dd_monitor=None, wsjtx_s
          "report": [(source, ok, text)…]}.
     The readers can be replaced (tests); by default they are the real ones."""
     now = now or datetime.now(timezone.utc)
-    host = (settings.get("dd_host") or "127.0.0.1").strip() or "127.0.0.1"
-    port = int(settings.get("dd_port") or 9999)
-    dd_reader = dd_reader or (lambda: read_driverdish(host, port, dd_monitor, now))
+    dd_reader = dd_reader or (lambda: read_dish(dd_monitor, now))
     wx_reader = wx_reader or (lambda: read_weather(stn["lat"], stn["lon"], dt, settings.get("emelab_wx_url", "")))
     fields: dict = {}
     extra: dict = {"auto_utc": _iso(now)}
@@ -151,13 +145,13 @@ def collect(stn: dict, settings: dict, dt: datetime, *, dd_monitor=None, wsjtx_s
     with ThreadPoolExecutor(max_workers=2) as ex:
         f_dd = ex.submit(dd_reader)
         f_wx = ex.submit(wx_reader)
-        # DriverDish
+        # dish
         try:
             r = f_dd.result(timeout=8)
             extra["driverdish"] = dict(r["status"], utc=r["utc"], via=r["via"])
-            report.append(("DriverDish", True, r["via"]))
+            report.append(("parabola", True, r["via"]))
         except Exception as e:
-            report.append(("DriverDish", False, str(e) or e.__class__.__name__))
+            report.append(("parabola", False, str(e) or e.__class__.__name__))
         # weather
         try:
             w = f_wx.result(timeout=15)
@@ -183,14 +177,14 @@ def collect(stn: dict, settings: dict, dt: datetime, *, dd_monitor=None, wsjtx_s
     return {"utc": _iso(now), "fields": fields, "extra": extra, "report": report}
 
 
-def driverdish_fields(extra: dict, calc: dict | None, kind: str | None) -> dict:
-    """Form values from the stored DriverDish reading, with dish − computed for the source being measured."""
+def dish_fields(extra: dict, calc: dict | None, kind: str | None) -> dict:
+    """Form values from the stored reading of the dish, with dish − computed for the source being measured."""
     st = extra.get("driverdish")
     if not st:
         return {"fields": {}, "extra": {}}
     k = target_kind(st.get("target")) or kind
     src = (calc or {}).get(k) if k in ("sun", "moon") else None
-    return from_driverdish(st, src)
+    return from_dish(st, src)
 
 
 def age_s(capture_utc: str | None, dt: datetime) -> float | None:

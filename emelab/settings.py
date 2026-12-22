@@ -18,28 +18,41 @@ def config_dir() -> Path:
     return p
 
 
-def load_settings() -> dict:
-    try:
-        return json.loads((config_dir() / "settings.json").read_text(encoding="utf-8"))
-    except Exception:
-        return {}
-
-
 _lock = threading.RLock()
 
 
-def save_settings(**kw) -> dict:
-    """Several windows save at the same time: one at a time, and nobody ever reads a half-written file."""
+def _read() -> dict:
+    p = config_dir() / "settings.json"
+    for i in range(20):                              # Windows: the file can be busy for an instant while it is replaced
+        try:
+            return json.loads(p.read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            return {}
+        except (PermissionError, OSError):
+            time.sleep(0.01)
+        except ValueError:                           # not JSON
+            return {}
+    return {}
+
+
+def load_settings() -> dict:
     with _lock:
-        s = {**load_settings(), **kw}
-        path = config_dir() / "settings.json"
-        tmp = path.with_name("settings.json.tmp")
-        tmp.write_text(json.dumps(s, indent=1), encoding="utf-8")
-        for i in range(20):
+        return _read()
+
+
+def save_settings(**kw) -> dict:
+    """Whole or not at all: a reader never sees a half-written file (the dish asks for its limits all the time)."""
+    with _lock:
+        s = {**_read(), **kw}
+        p = config_dir() / "settings.json"
+        t = p.with_name("settings.json.tmp")
+        t.write_text(json.dumps(s, indent=1), encoding="utf-8")
+        for i in range(50):
             try:
-                os.replace(tmp, path)
-                return s
-            except PermissionError:                      # Windows: somebody is reading it just now
-                time.sleep(0.02)
-        path.write_text(json.dumps(s, indent=1), encoding="utf-8")
-        return s
+                os.replace(t, p)
+                break
+            except PermissionError:
+                if i == 49:
+                    raise
+                time.sleep(0.01)
+    return s

@@ -81,10 +81,11 @@ def totals() -> dict:
     return {"az": _state["added_az"], "el": _state["added_el"], "last_t": _state["last_t"], "log": list(_state["log"][-20:])}
 
 
-def preflight(status: dict | None, now: float | None = None) -> str | None:
-    """Why a correction cannot go out now (Italian, for the interface), or None."""
+def preflight(status: dict | None, now: float | None = None, asked: bool = False) -> str | None:
+    """Why a correction cannot go out now (Italian, for the interface), or None. asked: the noise centring, whose own
+    button was just pressed, does not need the switch of the camera corrections."""
     now = time.time() if now is None else now
-    if not enabled():
+    if not asked and not enabled():
         return "correzioni al rotore spente"
     if not status:
         return "la parabola non risponde"
@@ -98,12 +99,12 @@ def preflight(status: dict | None, now: float | None = None) -> str | None:
 
 
 def apply(daz: float, d_el: float, status: dict | None, host: str = "127.0.0.1", port: int = 9999,
-          reason: str = "manuale", send=None, limit: float = OFFSET_LIMIT_DEG) -> dict:
+          reason: str = "manuale", send=None, limit: float = OFFSET_LIMIT_DEG, asked: bool = False) -> dict:
     """Send the offset changes (axis degrees). Returns {"ok", "sent": [...], "error"}. `send` replaces the dish in the
     tests. `limit` widens ±OFFSET_LIMIT_DEG only for the 🎯 raster scan (Ivan's choice), which always
     returns to where it started."""
     with _lock:
-        why = preflight(status)
+        why = preflight(status, asked=asked)
         if why:
             return {"ok": False, "sent": [], "error": why}
         cmds = []

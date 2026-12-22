@@ -25,7 +25,7 @@ SOURCES = [
      "calcoli passo passo", "https://github.com/ic8tem/YAEC"),
     ("Joe Taylor K1JT", "WSJT-X lib/astro.f90: sfasamento spaziale della polarizzazione (Dpol)", "https://wsjt.sourceforge.io/"),
     ("José EA3HMJ", "EA3HMJ Tracking Software Suite (DriverDish, DishController, Astroserver, SNserver): file DriftScan e "
-     "corrections.txt, server telnet e server delle effemeridi letti da EMELab", "https://github.com/EA3HMJ-Tracking-Software-Suite"),
+     "corrections.txt e server delle effemeridi letti da EMELab", "https://github.com/EA3HMJ-Tracking-Software-Suite"),
     ("Joachim Köppen DF3GJ", "deconvoluzione delle scansioni a deriva di Sole e Luna (Lunar Drift Scans)",
      "https://portia.astrophysik.uni-kiel.de/~koeppen/JS/LunarDriftScans.html"),
     ("Carsten Groen OZ9AAR", "SimpleCalc, SkyScanner, WSJT Log Viewer e il calcolatore online del rumore solare: idee per il "

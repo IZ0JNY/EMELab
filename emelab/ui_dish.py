@@ -17,7 +17,7 @@ import pandas  # noqa: F401  (loaded before the charts: plotly fails if another 
 import plotly.graph_objects as go
 import streamlit as _st
 
-from emelab import active, astro, dish, ea3hmj, i18n, sunscan
+from emelab import active, astro, dish, ea3hmj, i18n, sunscan, ui_recenter
 from emelab import dish_bus as bus
 from emelab import settings as openems_local
 from emelab.stations import band_label
@@ -50,6 +50,17 @@ table.dtab td:first-child,table.dtab th:first-child{text-align:left}
 .st-key-dish_ra button[data-testid^=stNumberInputStep],.st-key-dish_dec button[data-testid^=stNumberInputStep],.st-key-dish_maz button[data-testid^=stNumberInputStep],.st-key-dish_mel button[data-testid^=stNumberInputStep]{display:none}
 .st-key-dish_estop_bar button,.st-key-dish_estop_side button{background:#d3201c!important;color:#fff!important;border:none!important}
 .st-key-dish_estop_bar button p,.st-key-dish_estop_side button p{font-weight:900!important}
+.block-container{padding-top:4.4rem!important;padding-bottom:.5rem!important}
+[data-testid=stHeader]{background:transparent!important;pointer-events:none}[data-testid=stHeader] button{pointer-events:auto}
+.st-key-dish_all [data-testid=stVerticalBlock],.st-key-dish_all{gap:.45rem}
+.st-key-dish_all .st-key-dish_estop{gap:0}
+.st-key-dish_all [data-testid=stHorizontalBlock]:has(>[class*=st-key-zc_]){margin-bottom:-36px;position:relative;z-index:2;gap:.3rem;pointer-events:none}
+.st-key-dish_all [class*=st-key-zc_]{pointer-events:auto}.st-key-dish_all [class*=st-key-zc_] button{min-height:28px;padding:0 .5rem}
+.st-key-rc_map{position:relative}.st-key-rc_open{position:absolute!important;top:42px;left:0;width:100%!important;height:260px;z-index:3}
+.st-key-rc_open *{width:100%;height:100%}.st-key-rc_open button{opacity:0;cursor:zoom-in}
+.st-key-rc_big{position:fixed!important;top:70px;left:40vw;right:24px;bottom:20px;width:auto!important;z-index:1000;background:#fff;padding:14px 18px;
+ border-radius:12px;box-shadow:0 8px 40px rgba(0,0,0,.35);overflow:auto}
+.st-key-dish_noise button{padding:.2rem .3rem}
 </style>"""
 
 
@@ -126,13 +137,16 @@ def tab(D, errors_page):
             _frag(1)(_status_bar)(D)
         c[1].button("⏏️ Scollega", key="dish_off", width="stretch", on_click=_disconnect,
                     help="ferma la parabola se si muove, poi libera la porta")
-    _enc_page(D, d) if p == "enc" else _track_page(D, d)
+    if p == "enc":
+        _enc_page(D, d)
+    else:
+        with st.container(key="dish_all"):
+            _track_page(D, d)
     _quick_js()
 
 
 def _disconnect():
     dish.get().disconnect()
-    openems_local.save_settings(dd_live=False)
 
 
 def _connect_box(D, d):
@@ -159,7 +173,6 @@ def _connect_box(D, d):
                 else:
                     d.connect(host=str(port).strip(), tcp_port=int(baud))
                     openems_local.save_settings(dish_host=str(port).strip(), dish_tcp=int(baud), dish_link=how)
-                openems_local.save_settings(dish_native=True, dd_live=True)
                 _st.session_state.pop("dish_no", None)
                 if d.freed:
                     _st.session_state["dish_note"] = f"{port} · {T('porta liberata, la usava')} {d.freed}"
@@ -167,7 +180,7 @@ def _connect_box(D, d):
             except dish.DishError as e:
                 _st.session_state["dish_no"] = str(e)
         c[4].markdown("**⚪ Controller non collegato.** Collegarsi legge soltanto: i motori restano bloccati finché non li "
-                      "abiliti tu. DriverDish deve essere chiuso, la porta è una sola.")
+                      "abiliti tu.")
         no = _st.session_state.pop("dish_no", None)
         if no:
             st.error(no)
@@ -232,12 +245,12 @@ def _shown(d) -> str:
 def _track_page(D, d):
     if d.open:
         _limits_box(d)
-    c = st.columns([1.05, 3, 1.35], gap="small")
+    c = st.columns([1.0, 3, 1.5], gap="small")
     with c[0]:
         with st.container(key="dish_estop"):
             st.button("STOP", key="dish_estop_b", on_click=_estop)       # no help text: it would cover the status bar
         st.selectbox("Bersaglio", list(dish.TARGETS) + [MANUAL], key="dish_target",
-                     format_func=lambda k: dish.TARGETS.get(k, "✍️ AZ / EL a mano"))
+                     label_visibility="collapsed", format_func=lambda k: dish.TARGETS.get(k, "✍️ AZ / EL a mano"))
         if _target() == MANUAL:
             a = st.columns(2)
             r = d.last or {}
@@ -250,18 +263,19 @@ def _track_page(D, d):
             a[1].number_input("Dec (°)", -90.0, 90.0, 22.0145, 0.1, format="%.4f", key="dish_dec",
                               help="declinazione della stella in gradi, dal catalogo (J2000)")
         _frag(1.5)(_controls)(D)
+        _frag(1.5)(_jog)(D)
     with c[1]:
         _frag(1)(_dials)(D)
     with c[2]:
         _frag(3)(_beam)(D)
-    c = st.columns([1.05, 1.5, 1.5, 1.35], gap="small")
+        ui_recenter.panel(D, _target())
+    # Ivan, 22/12: the two charts large, below; the steps by hand go up under the buttons
+    c = st.columns([2, 2, 1.25], gap="small")
     with c[0]:
-        _frag(1.5)(_jog)(D)
-    with c[1]:
         _frag(5)(_error_chart)(D)
-    with c[2]:
+    with c[1]:
         _frag(60)(_pass_chart)(D)
-    with c[3]:
+    with c[2]:
         _frag(60)(_window_table)(D)
 
 
@@ -271,7 +285,6 @@ def _start(D):
     if k == MANUAL:
         _say(d.goto, _st.session_state.get("dish_maz"), _st.session_state.get("dish_mel"))
     else:
-        _st.session_state["dish_step"] = STEPS[0]             # while tracking the step moves the offset: start small
         _say(d.track, k, D.station() or {}, _radec() if k == "radec" else None)
 
 
@@ -304,8 +317,8 @@ def _jog(D):
     m = d.motion
     trk = bool(m and m["kind"] == "track")
     st.markdown("**🎮 Sposta l'offset**" if trk else "**🎮 Muovi a mano**")
-    step = st.segmented_control("Passo", STEPS, default=0.1, key="dish_step", label_visibility="collapsed", width="stretch",
-                                format_func=lambda v: num(v, 2 if v < 0.1 else 1 if v < 1 else 0) + "°") or 0.1
+    step = st.segmented_control("Passo", STEPS, default=0.01 if trk else 0.1, key="dish_step_off" if trk else "dish_step", label_visibility="collapsed", width="stretch",
+                                format_func=lambda v: num(v, 2 if v < 0.1 else 1 if v < 1 else 0) + "°") or (0.01 if trk else 0.1)
     off = not (d.open and d.armed) or bool(m and not trk)
     a = st.columns(4)
     for col, (lbl, ax, sg) in zip(a, (("◀", "az", -1), ("▲", "el", 1), ("▼", "el", -1), ("▶", "az", 1))):
@@ -349,7 +362,7 @@ def dial(val, tgt, lim, el=False) -> str:
     vb = "30 8 262 200" if el else "17 -2 266 266"
     w, h = vb.split()[2:]
     svg = f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{vb}" width="{w}" height="{h}" font-family="sans-serif">{"".join(s)}</svg>'
-    return f'<img style="width:100%;height:{215 if el else 425}px;object-fit:contain" src="data:image/svg+xml;base64,{base64.b64encode(svg.encode()).decode()}">'
+    return f'<img style="width:100%;height:{185 if el else 425}px;object-fit:contain" src="data:image/svg+xml;base64,{base64.b64encode(svg.encode()).decode()}">'
 
 
 # protection shown → words of the message of a stop that it caused
@@ -394,11 +407,18 @@ def _target_now(D, d):
     return dish.target_azel(k, datetime.now(timezone.utc), stn, _radec())
 
 
+def _supply(r, ax) -> str:
+    """Supply voltage and temperature of the position sensor, as the controller gives them (its register map names no
+    unit for the current, shown above as it comes)."""
+    v, t = r.get("volt_" + ax), r.get("temp_" + ax)
+    return " · ".join(([num(v, 1) + " V"] if v else []) + ([num(t, 0) + " °C"] if t else [])) or T("non disponibile")
+
+
 def _dials(D):
     d = dish.get()
     r = d.last or {}
     tgt = _target_now(D, d)
-    c = st.columns([1.2, 1], gap="small")               # Ivan: the azimuth circle must be large
+    c = st.columns([1.32, 1], gap="small")               # Ivan: the azimuth circle must be large
     trk = bool(d.motion and d.motion["kind"] == "track")
     for col, ax, ttl, t in ((c[0], "az", "AZIMUT", tgt[0]), (c[1], "el", "ELEVAZIONE", tgt[1])):
         v, lim = r.get("dish_" + ax), d.limits(ax)
@@ -407,15 +427,19 @@ def _dials(D):
         head = T(ttl) + (f" <span>· {T('limiti')} {num(lim[0], 0)}°…{num(lim[1], 0)}°"
                          + (f" · {T('margine')} {num(min(v - lim[0], lim[1] - v), 1)}°" if v is not None else "") + "</span>" if lim else "")
         col.html(f"<div class='dcard'><h5>{head}</h5>{dial(v, t, lim, ax == 'el')}<div style='display:flex;justify-content:space-between;"
-                 f"align-items:end'><div><div style='color:{BLUE};font-size:.8rem'>{T('Parabola')}</div><div class='dbig' style='color:{BLUE}'>"
+                 f"align-items:end{'' if ax == 'el' else ';margin-top:-8px'}'><div><div style='color:{BLUE};font-size:.8rem'>{T('Parabola')}</div><div class='dbig' style='color:{BLUE}'>"
                  f"{num(v)}{'°' if v is not None else ''}</div></div><div class='dkv'><span>🟡 {T('Bersaglio')}</span><span>{num(t)}°</span>"
                  f"<span>{T('Errore' if trk else 'Distanza')}</span><span style='color:{GREEN if trk and e is not None and abs(e) < .05 else 'inherit'}'>{num(e, 3, True)}°</span>"
-                 f"<span>Offset</span><span>{num(d.off[ax], 3, True)}°</span></div></div></div>")
-    c[1].html(f"<div class='dcard'><h5>🛡️ {T('Protezioni')} <span>· {T('se una scatta: STOP e motori bloccati')}</span></h5>"
+                 f"<span>Offset</span><span>{num(d.off[ax], 3, True)}°</span>"
+                 f"<span>⚡ {T('Corrente')}</span><span>{num(r['cur_' + ax], 2) if r.get('cur_' + ax) is not None else T('non disponibile')}</span>"
+                 f"<span>{T('Alimentazione')}</span><span>{_supply(r, ax)}</span></div></div></div>")
+    c[1].html(f"<div class='dcard'><h5>🛡️ {T('Protezioni')}</h5>"
              "<div class='dprot'>" + "".join(f"<span>{ {True: '✅', False: '❌', None: '➖'}[ok]} {T(x)}</span>" for ok, x in protections(d)) + "</div></div>")
 
 
 def _beam(D):
+    if ui_recenter.showing():                            # the map or the cross of the noise takes this place
+        return
     d = dish.get()
     f, hp = _hpbw(D)
     r, k = d.last or {}, (d.motion or {}).get("key") or _target()
@@ -440,8 +464,8 @@ def _beam(D):
             fig.add_scatter(x=[x], y=[y], mode="markers", marker=dict(symbol="cross-thin", size=20, line=dict(width=3, color=BLUE)), name="Centro del fascio")
         else:
             fig.add_annotation(text=T("fascio lontano dal bersaglio") + f": {num(math.hypot(x, y), 1)}°", x=0, y=lim * .9, showarrow=False, font_color=RED)
-    fig.update_layout(title=dict(text=T("Fascio e bersaglio, in scala") + f" · {band_label(f)}", font_size=15), height=400, margin=dict(l=5, r=5, t=34, b=5),
-                      legend=dict(orientation="h", y=-.1, font_size=11), xaxis=dict(range=[-lim, lim], ticksuffix="°"),
+    fig.update_layout(title=dict(text=T("Fascio e bersaglio") + f" · {band_label(f)}", font_size=15), height=300, margin=dict(l=5, r=5, t=34, b=45),
+                      legend=dict(orientation="h", y=-.12, font_size=11), xaxis=dict(range=[-lim, lim], ticksuffix="°"),
                       yaxis=dict(range=[-lim, lim], scaleanchor="x", ticksuffix="°"))
     st.plotly_chart(fig, width="stretch", key="dish_beam")
 
@@ -466,8 +490,8 @@ def _error_chart(D):
         fig.update_xaxes(visible=False)
     else:
         top = max(top, min(1.0, 1.1 * max(max(abs(x["err_az"]), abs(x["err_el"])) for _, x in h[-60:])))
-    fig.update_layout(title=dict(text="Errore di tracking, ultimi 10 minuti", font_size=15), height=225, margin=dict(l=5, r=5, t=34, b=5),
-                      yaxis=dict(range=[-top, top], ticksuffix="°"), legend=dict(orientation="h", y=1.18, x=.72))
+    fig.update_layout(title=dict(text="Errore di tracking, ultimi 10 minuti", font_size=15), height=265, margin=dict(l=5, r=5, t=34, b=5),
+                      yaxis=dict(range=[-top, top], ticksuffix="°"), legend=dict(orientation="h", y=1.0, x=0, yanchor="top"))
     st.plotly_chart(fig, width="stretch", key="dish_err")
 
 
@@ -526,7 +550,7 @@ def _pass_chart(D):
             fig.add_vrect(x0=_local(a), x1=_local(min(b, ts[-1])), fillcolor=GREEN, opacity=.13, line_width=0)
             fig.add_annotation(x=_local(a), y=8, text=f"{T('utile')} {_local(a):%H:%M}–{_local(b):%H:%M}", showarrow=False, xanchor="left", font_size=12)
     fig.add_vline(x=_local(now), line_color=BLUE)
-    fig.update_layout(title=dict(text="Passaggio e limiti, ora locale", font_size=15), height=225, margin=dict(l=5, r=5, t=34, b=5),
+    fig.update_layout(title=dict(text="Passaggio e limiti, ora locale", font_size=15), height=265, margin=dict(l=5, r=5, t=34, b=5),
                       yaxis=dict(range=[0, 90], ticksuffix="°"), xaxis=dict(range=[_local(ts[0]), _local(ts[-1])]), showlegend=False)
     st.plotly_chart(fig, width="stretch", key="dish_pass")
 
@@ -786,14 +810,6 @@ def _import_box(d):
 
 
 # ------------------------------------------------------------------ on every page
-@_st.cache_resource(show_spinner=False)
-def startup():
-    """Once per start of EMELab: the controller is never connected by itself, so the other tabs do not wait for it."""
-    if dish.native() and not dish.get().open:
-        openems_local.save_settings(dd_live=False)
-    return True
-
-
 def sidebar_stop():
     """The STOP stays at hand in the other tabs too, while the motors are enabled."""
     d = dish._one

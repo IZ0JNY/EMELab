@@ -2,7 +2,7 @@
 # Copyright (C) 2026 Ivan De Cesaris, IZ0JNY
 """🔴 Live: everything needed while operating, on one page.
 
-Four quadrants (Moon from the camera with the offset and the rotor corrections · DriverDish · watchdogs ·
+Four quadrants (Moon from the camera with the offset and the rotor corrections · dish · watchdogs ·
 Moon and clock) and, underneath, one compact strip with the QSO parameters read from WSJT-X (sked, Tx and Rx
 frequency, mode, F Tol, Split, 1st/2nd, Doppler), BktTimeSync with the PC clock and DT, and the GPSDO lock."""
 from __future__ import annotations
@@ -45,16 +45,12 @@ def _wsjtx_live(svc) -> bool:
 
 
 def dd_status():
-    """(status dict or None, error or None) from DriverDish's telnet reader of the Tracking tab."""
-    sets = openems_local.load_settings()
-    if not sets.get("dd_live"):
+    """(status dict or None, error or None) of the dish, from EMELab's own link with the controller."""
+    from emelab import dish
+    if not dish.linked():
         return None, "off"
-    try:
-        from emelab import ui_tracking
-        mon = ui_tracking._monitor(sets.get("dd_host", "127.0.0.1"), int(sets.get("dd_port", 9999)))
-        return (mon.last if mon.connected else None), mon.error
-    except Exception as e:
-        return None, str(e)
+    d = dish.get()
+    return (d.last if d.connected else None), d.error
 
 
 _GPSDO = {"last": None, "t": 0.0, "busy": False, "loss": None, "loss_utc": None}
@@ -188,12 +184,12 @@ def tab(D):
     cfg = ui_camera.cfg_from_settings(D, sets)
     _html(_PAGE_CSS)
     left, right = st.container(key="lvgrid").columns([2.15, 1.25])
-    with left:     # camera + corrections · DriverDish, watchdog, strip; underneath, the wide clock + frequency box
+    with left:     # camera + corrections · dish, watchdog, strip; underneath, the wide clock + frequency box
         q = st.container(key="lvin").columns([1.15, 1])
         with q[0].container(border=True):
             _camera_quadrant(D, sets, cfg)
         with q[1].container(border=True):
-            _driverdish_quadrant(sets)
+            _dish_quadrant(sets)
         with q[1].container(border=True):
             _watchdog_quadrant()
         with q[1].container(border=True):
@@ -233,7 +229,7 @@ def badge(text: str, state: str = "none"):
 
 
 def dd_target_is_sun(d: dict | None) -> bool:
-    """DriverDish is following the Sun (its «status» target)."""
+    """The dish is following the Sun (its «status» target)."""
     return str((d or {}).get("target", "")).strip().lower() in ("sun", "sole")
 
 
@@ -291,7 +287,7 @@ def _camera_live(cfg):
 
 
 def corrections(off: dict | None, prefix: str = "live"):
-    """«Applica queste correzioni»: the camera offset sent to DriverDish as offset changes (emelab/rotor.py, with its
+    """«Applica queste correzioni»: the camera offset sent to the dish as offset changes (emelab/rotor.py, with its
     limits). Off until enabled; manual only."""
     from emelab import rotor
     sets = openems_local.load_settings()
@@ -304,7 +300,6 @@ def corrections(off: dict | None, prefix: str = "live"):
     if not on:
         return
     d, err = dd_status()
-    host, port = sets.get("dd_host", "127.0.0.1"), int(sets.get("dd_port", 9999))
     if err == "off":
         st.warning("Collega il Controller nella scheda 🎯 Tracking: senza la posizione della parabola non mando correzioni.")
         return
@@ -319,7 +314,7 @@ def corrections(off: dict | None, prefix: str = "live"):
     c = st.columns([3, 2])
     if c[0].button("✅ Applica queste correzioni", key=f"{prefix}_apply", type="primary", width="stretch",
                    disabled=bool(why) or not p):
-        r = rotor.apply(p["az"], p["el"], d, host, port)
+        r = rotor.apply(p["az"], p["el"], d)
         st.toast((i18n.tr("Inviato alla parabola") + ": " + " · ".join(r["sent"])) if r["ok"] else i18n.tr(r["error"]))
     if c[1].button("⏹️ STOP correzioni", key=f"{prefix}_stop", width="stretch"):
         rotor.stop()
@@ -330,7 +325,7 @@ def corrections(off: dict | None, prefix: str = "live"):
                           format_func=lambda v: f"{v:g}".replace(".", ",") + "°")
     for i, (lbl, ax, sg) in enumerate((("Az−", "az", -1), ("Az+", "az", 1), ("El+", "el", 1), ("El−", "el", -1))):
         if c[i + 1].button(lbl, key=f"{prefix}_mv{i}", disabled=bool(why), width="stretch"):
-            r = rotor.apply(sg * step if ax == "az" else 0.0, sg * step if ax == "el" else 0.0, d, host, port, reason="passo")
+            r = rotor.apply(sg * step if ax == "az" else 0.0, sg * step if ax == "el" else 0.0, d, reason="passo")
             if not r["ok"]:
                 st.toast(i18n.tr(r["error"]))
     with c[5].popover("📜", help=i18n.tr("Registro dei comandi mandati alla parabola")):
@@ -344,20 +339,18 @@ def corrections(off: dict | None, prefix: str = "live"):
         st.caption("⏸️ " + i18n.tr(why))
 
 
-def _driverdish_quadrant(sets):
-    _frag(2)(_driverdish_live)()
+def _dish_quadrant(sets):
+    _frag(2)(_dish_live)()
 
 
-def _driverdish_live():
+def _dish_live():
     st.markdown("**" + i18n.tr("🛰️ Parabola") + "**")
     d, err = dd_status()
     if err == "off":
         st.info("Parabola non collegata: collega il Controller nella scheda 🎯 Tracking.")
         return
     if not d:
-        from emelab import watchdog
-        st.warning(i18n.tr("La parabola non risponde") + (f": {err}" if err else "")
-                   + (" · " + i18n.tr(watchdog.TELNET_HINT) if watchdog.refused(err) else ""))
+        st.warning(i18n.tr("La parabola non risponde") + (f": {i18n.tr(err)}" if err else ""))
         return
     tracking = d.get("tracking")
     badge(f"{d.get('target', '—')} · " + ("TRACKING ON" if tracking else "TRACKING OFF")
@@ -375,13 +368,9 @@ def watchdog_items(D=None) -> list[dict]:
     sets = openems_local.load_settings()
     svc = _svc()
     d, err = dd_status()
-    mon_since = None
-    try:
-        if sets.get("dd_live"):
-            from emelab import ui_tracking
-            mon_since = ui_tracking._monitor(sets.get("dd_host", "127.0.0.1"), int(sets.get("dd_port", 9999))).error_since
-    except Exception:
-        pass
+    from emelab import dish
+    linked = dish.linked()
+    mon_since = dish.get().error_since if linked else None
     clock = ui_wsjtx_panel.clock_state()
     live = _wsjtx_live(svc)
     dt, n = dt_median(svc) if live else (None, 0)
@@ -391,7 +380,7 @@ def watchdog_items(D=None) -> list[dict]:
     age = (time.time() - src.latest()[1]) if src and src.latest()[0] is not None else None
     gp_on = bool(sets.get("gpsdo_use", True) and sets.get("gpsdo_ok_utc"))      # a GPSDO that has been seen working
     return watchdog.checks(gpsdo=gpsdo_state() if gp_on else None, gpsdo_on=gp_on,
-                           dd=d, dd_err=None if err == "off" else err, dd_on=bool(sets.get("dd_live")), dd_err_since=mon_since,
+                           dd=d, dd_err=None if err == "off" else err, dd_on=linked, dd_err_since=mon_since,
                            wsjtx_on=bool(svc and svc.running), wsjtx_last=getattr(svc, "last_seen", None), wsjtx_problems=probs,
                            bkt=clock.get("bkt") if svc and svc.running else None, ntp=clock.get("ntp"), dt=dt if n >= 3 else None,
                            cam_on=cam_on, cam_age_s=age, cam_error=getattr(src, "error", None) if src else None,
@@ -424,7 +413,7 @@ def _watchdog_quadrant():
 def _watchdog_live():
     items = watchdog_items()
     if not items:
-        st.info("Nessun controllo attivo: accendi GPSDO, DriverDish, WSJT-X o la telecamera nelle loro schede.")
+        st.info("Nessun controllo attivo: accendi GPSDO, parabola, WSJT-X o la telecamera nelle loro schede.")
         return
     rows = "".join(f"<div class='wd {i['state']}'><span>{_ICON[i['state']]}</span><b>{html.escape(i18n.tr(i['name']))}</b>"
                    f"<i>{html.escape(i18n.tr(i['msg']))}</i></div>" for i in items)

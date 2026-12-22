@@ -11,33 +11,27 @@ STATUS = {"target": "Sun", "target_az": 180.20, "target_el": 30.10, "dish_az": 1
 
 
 def test_driverdish_fields_and_pointing_error():
-    r = autofill.from_driverdish(STATUS, {"az": 180.0, "el": 30.0, "el_radio": 30.02})
+    r = autofill.from_dish(STATUS, {"az": 180.0, "el": 30.0, "el_radio": 30.02})
     assert r["fields"] == {"az_read": 180.25, "el_read": 30.08, "az_off": -0.24, "el_off": 0.1, "kind": "sun"}
     x = r["extra"]
     assert x["target"] == "Sun" and x["tracking"] is True
     assert abs(x["err_deg"] - 0.0476) < 0.002
     assert x["dish_minus_calc_az"] == 0.25 and x["dish_minus_calc_el"] == 0.06
     # AZ difference across north
-    r = autofill.from_driverdish(dict(STATUS, dish_az=0.1), {"az": 359.9, "el": 30.0})
+    r = autofill.from_dish(dict(STATUS, dish_az=0.1), {"az": 359.9, "el": 30.0})
     assert abs(r["extra"]["dish_minus_calc_az"] - 0.2) < 1e-9
     assert autofill.target_kind("Moon") == "moon" and autofill.target_kind("LUNA") == "moon"
     assert autofill.target_kind("Cas A") is None and autofill.target_kind(None) is None
 
 
-def test_driverdish_monitor_is_used_when_fresh_otherwise_telnet(monkeypatch):
+def test_only_a_fresh_reading_of_the_dish_is_used():
+    import pytest
     mon = SimpleNamespace(last=dict(STATUS, raw="…", utc=NOW - timedelta(seconds=3)))
-    r = autofill.read_driverdish("127.0.0.1", 9999, mon, NOW)
-    assert r["via"] == "monitor" and "raw" not in r["status"] and r["status"]["dish_az"] == 180.25
-    asked = []
-
-    def fake(cmds, host, port, timeout):
-        asked.append(cmds)
-        return {"status": "Target: Moon\r\nDish Pos AZ: 100.0 EL:20.0\r\nTRACKING ON"}
-    monkeypatch.setattr(autofill.ea3hmj, "driverdish_query", fake)
-    old = SimpleNamespace(last=dict(STATUS, utc=NOW - timedelta(minutes=5)))
-    r = autofill.read_driverdish("127.0.0.1", 9999, old, NOW)
-    assert r["via"] == "telnet" and r["status"]["target"] == "Moon" and r["status"]["dish_el"] == 20.0
-    assert asked == [["status"]]                       # only the read-only command
+    r = autofill.read_dish(mon, NOW)
+    assert "raw" not in r["status"] and r["status"]["dish_az"] == 180.25
+    for m in (None, SimpleNamespace(last=None), SimpleNamespace(last=dict(STATUS, utc=NOW - timedelta(minutes=5)))):
+        with pytest.raises(OSError):
+            autofill.read_dish(m, NOW)
 
 
 def test_wsjtx_frequency_and_matching_setup():
@@ -90,7 +84,7 @@ def test_collect_every_source_and_fallbacks():
                          now=NOW)
     assert "driverdish" not in r["extra"] and not r["fields"]
     rep = {s: ok for s, ok, _ in r["report"]}
-    assert rep == {"DriverDish": False, "meteo": False, "WSJT-X": False}
+    assert rep == {"parabola": False, "meteo": False, "WSJT-X": False}
 
 
 def test_saved_with_the_measurement(tmp_path):
@@ -104,26 +98,29 @@ def test_saved_with_the_measurement(tmp_path):
     assert autofill.age_s(m["extra"]["auto_utc"], NOW + timedelta(minutes=2)) == 120
 
 
-def test_new_measurement_tab_fills_itself_from_driverdish(tmp_path, monkeypatch):
-    """The «➕ New measurement» tab, opened with a (fake) DriverDish on telnet, fills AZ/EL, offsets, kind and weather;
-    only read-only commands reach DriverDish and the reading is saved with the measurement."""
+def test_new_measurement_tab_fills_itself_from_dish(tmp_path, monkeypatch):
+    """The «➕ New measurement» tab, opened with the controller connected, fills AZ/EL, offsets, kind and weather, and the
+    reading is saved with the measurement."""
     import os
     import pytest
     pytest.importorskip("erfa")
     pytest.importorskip("streamlit")
     from streamlit.testing.v1 import AppTest
-    from emelab import ea3hmj, i18n, settings
-    from tests.test_driverdish_live import _fake_driverdish
+    from emelab import dish, i18n
     from tests.test_language_consistency import ROOT, _demo_station
-    received = []
-    srv = _fake_driverdish(received)
+    now = datetime.now(timezone.utc)
+    last = {"target": "Moon", "target_az": 141.341, "target_el": 36.386, "dish_az": 141.095, "dish_el": 36.367, "err_az": 0.006,
+            "err_el": 0.019, "off_az": -0.24, "off_el": 0.0, "tracking": True, "moving": False, "utc": now + timedelta(minutes=1)}
+    d = dish.DishControl()
+    d.last, d.connected = last, True
+    monkeypatch.setattr(dish, "_one", d)
+    monkeypatch.setattr(dish, "linked", lambda: True)
     monkeypatch.setenv("EMELAB_CONFIG", str(tmp_path))
     monkeypatch.setenv("EMELAB_LANG", "it")
     monkeypatch.setattr(autofill, "read_weather", lambda *a, **k: {"t_c": 3.5, "rh": 91.0, "p_hpa": 1004.0,
                                                                    "cloud_pct": 100.0, "rain_mmh": 0.4,
                                                                    "wx_source": "Open-Meteo", "wx_utc": "2026-11-25T12:00:00Z"})
     _demo_station(tmp_path)
-    settings.save_settings(dd_host="127.0.0.1", dd_port=srv.getsockname()[1], dd_live=False)
     try:
         at = AppTest.from_file(os.path.join(ROOT, "emelab_main.py"), default_timeout=120)
         at.run()
@@ -155,8 +152,6 @@ def test_new_measurement_tab_fills_itself_from_driverdish(tmp_path, monkeypatch)
         assert m["extra"]["y_capture"]["hot"]["kind"] == "moon"
     finally:
         i18n.set_lang("it")
-        srv.close()
-    assert received and set(received) <= set(ea3hmj.READ_COMMANDS) | {"exit"}
 
 
 def test_y_delta():

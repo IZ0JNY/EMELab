@@ -392,3 +392,86 @@ def test_driverdish_settings_import():
     assert dish.driverdish_config(app, drv) == {"port": "COM6", "baud": 115200, "off_az": 0.17, "off_el": 0.0}
     with pytest.raises(dish.DishError):
         dish.driverdish_config("<!DOCTYPE x><S/>", "")
+
+
+# ------------------------------------------------------------------ noise centring, lag, settings
+def _raster(d, monkeypatch):
+    from emelab import recenter as rc
+    monkeypatch.setattr(dish, "_one", d)
+    return rc.Raster(hpbw_deg=.35, get_status=lambda: d.last, y_db=2.4, measure=lambda a, b: {"db": -40.0, "sem": .01},
+                     is_moving=lambda: d.last["moving"], settle_s=0, dwell_s=.05)
+
+
+def test_stop_ends_the_noise_map_and_nothing_moves_after(rig, monkeypatch):
+    monkeypatch.setattr(rotor, "MIN_INTERVAL_S", 0.0)
+    d, f = rig(az=115.0, el=63.0, speed=20)
+    d.track("moon", ST)
+    d.set_offset(0.1, 0.05)
+    assert until(lambda: not d.last["moving"])
+    job = _raster(d, monkeypatch)
+    job.start()
+    assert until(lambda: len(job.cells) >= 1, 20), (job.state, job.error, job.step)
+    assert abs(d.off["az"] - 0.1) > 0.4                      # the map is under way, away from the start
+    d.stop()
+    n = len(f.positions)
+    assert until(lambda: job.state != "in corso", 3)
+    assert job.state == "fermata" and job.halted and not d.armed
+    time.sleep(0.5)
+    assert len(f.positions) == n                             # not even back to the start
+    assert d.off["az"] == pytest.approx(0.1, abs=2e-3) and d.off["el"] == pytest.approx(0.05, abs=2e-3)
+
+
+def test_map_that_leaves_the_limits_is_refused_by_the_dish(rig, monkeypatch):
+    monkeypatch.setattr(rotor, "MIN_INTERVAL_S", 0.0)
+    d, f = rig(az=115.0, el=63.0, speed=20, confirm=False, arm=False)
+    d.confirm_limits((80, 116), (0, 90))
+    assert until(lambda: time.monotonic() > d._settle)
+    d.arm()
+    d.track("moon", ST)
+    assert until(lambda: not d.last["moving"])
+    job = _raster(d, monkeypatch)
+    job.start()
+    assert until(lambda: job.state != "in corso", 25)
+    assert job.state == "errore" and max(v for u, v in f.positions if u == 2) <= 116
+
+
+def test_steady_lag_is_taken_away_but_never_more_than_allowed(rig, monkeypatch):
+    monkeypatch.setattr(dish, "TRIM_S", 0.5)
+    d, f = rig(az=115.0, el=63.0, speed=20)
+    f.lag = 0.02
+    d.track("moon", ST)
+    assert until(lambda: abs(d.last["err_az"]) < 0.006 and d.motion["trim"]["az"] > 0.012, 12)
+    f.lag = 0.3                                              # something else is wrong: not hidden
+    time.sleep(3)
+    assert d.motion is None or d.motion["trim"]["az"] <= dish.TRIM_MAX + 1e-9
+    assert d.off["az"] == 0.0
+
+
+def test_motor_current_is_never_invented(rig):
+    d, f = rig(arm=False)
+    assert until(lambda: "cur_az" in (d.last or {}))
+    assert d.last["cur_az"] is None                          # no sensor: not a zero
+    f.put(2, 34, bus.encode(1.42, "f"))
+    assert until(lambda: d.last["cur_az"] is not None)
+    assert d.last["cur_az"] == pytest.approx(1.42, abs=1e-3)
+
+
+def test_settings_are_never_read_half_written(tmp_path, monkeypatch):
+    import threading
+    monkeypatch.setenv("EMELAB_CONFIG", str(tmp_path))
+    settings.save_settings(dish_limits={"az": [80, 210]}, pad="x" * 50000)
+    halt = threading.Event()
+
+    def write():
+        i = 0
+        while not halt.is_set():
+            i += 1
+            settings.save_settings(n=i)
+    t = threading.Thread(target=write)
+    t.start()
+    try:
+        for _ in range(300):
+            assert settings.load_settings().get("dish_limits")
+    finally:
+        halt.set()
+        t.join()

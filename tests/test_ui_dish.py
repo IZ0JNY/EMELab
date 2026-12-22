@@ -78,7 +78,7 @@ def test_page_with_controller(env, lang):
         while env.motion and time.time() - t0 < 5:
             time.sleep(0.05)
         assert f.pos[2] == pytest.approx(120.1, abs=.02) and len(f.positions) == 1
-        assert any(x.key == "dish_estop_b3" for x in at.button)                 # also in the sidebar
+        assert any(x.key == "dish_estop_b3" for x in at.button), (env.armed, env.message)                 # also in the sidebar
         next(x for x in at.button if x.key == "dish_estop_b").click()
         at.run()
         assert not env.armed and f.stops >= 1
