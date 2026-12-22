@@ -97,10 +97,10 @@ def tab(D):
         _others(cfg)
     _fast_chart(D, rad)
     _live_measure(D, cfg)
-    from emelab import ui_recenter
     from emelab import ui_noise_views as views
     if kind in ("sun", "moon"):
-        ui_recenter.box(D, kind)
+        from emelab import nav
+        nav.button("dish", key="nz_go_dish")                 # centring on the noise is there now (Ivan, 22/12)
     if kind == "sun":
         views.sun_images()
     if kind == "moon":

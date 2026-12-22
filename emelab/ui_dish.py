@@ -50,7 +50,7 @@ table.dtab td:first-child,table.dtab th:first-child{text-align:left}
 .st-key-dish_ra button[data-testid^=stNumberInputStep],.st-key-dish_dec button[data-testid^=stNumberInputStep],.st-key-dish_maz button[data-testid^=stNumberInputStep],.st-key-dish_mel button[data-testid^=stNumberInputStep]{display:none}
 .st-key-dish_estop_bar button,.st-key-dish_estop_side button{background:#d3201c!important;color:#fff!important;border:none!important}
 .st-key-dish_estop_bar button p,.st-key-dish_estop_side button p{font-weight:900!important}
-.block-container{padding-top:3.7rem!important;padding-bottom:.5rem!important}
+.block-container{padding-top:4.4rem!important;padding-bottom:.5rem!important}
 [data-testid=stHeader]{background:transparent!important;pointer-events:none}[data-testid=stHeader] button{pointer-events:auto}
 .st-key-dish_all [data-testid=stVerticalBlock],.st-key-dish_all{gap:.45rem}
 .st-key-dish_all .st-key-dish_estop{gap:0}
@@ -810,7 +810,6 @@ def _import_box(d):
 
 
 # ------------------------------------------------------------------ on every page
-@_st.cache_resource(show_spinner=False)
 def sidebar_stop():
     """The STOP stays at hand in the other tabs too, while the motors are enabled."""
     d = dish._one

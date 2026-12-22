@@ -16,6 +16,7 @@ class FakeController:
         self.goal = {2: None, 3: None}
         self.speed, self.firmware = speed, firmware
         self.coils = [False] * 28
+        self.lag = 0.0                      # azimuth behind what was asked, as a real motor on a moving target
         self.faults = set()                 # silent, stuck, reverse, ignore_stop
         self.positions, self.stops, self.writes = [], 0, []
         for u, lo, hi, off, typ in ((2, 80.0, 210.0, -13.28, 1), (3, -1.0, 185.0, 18.45, 104)):
@@ -44,6 +45,8 @@ class FakeController:
         dt, self.t = now - self.t, now
         for u, coil in ((2, 1), (3, 2)):
             g = self.goal[u]
+            if g is not None and u == 2:
+                g -= self.lag
             moving = g is not None and abs(g - self.pos[u]) > 0.002
             if moving and "stuck" not in self.faults:
                 d = max(-self.speed * dt, min(self.speed * dt, g - self.pos[u]))

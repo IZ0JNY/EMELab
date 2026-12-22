@@ -1,3 +1,25 @@
+## EMELab 0.2.7 BETA TEST per Windows / for Windows
+
+**Installazione / Installation:** `EMELab-Setup-0.2.7.exe` (senza diritti di amministratore / no admin rights) oppure / or `EMELab-0.2.7-portable.zip` → `EMELab.bat`. Controllo del file scaricato / check the download: `SHA256SUMS.txt`.
+
+### 🇮🇹 Novità
+- **🎯 Pagina Tracking rifatta:** «Muovi a mano» in alto, grafici di errore e passaggio più grandi, corrente dei motori, tensione e temperatura nei riquadri AZ ed EL.
+- **🌙 Centra col rumore dentro Tracking:** mappa, mesh o croce sul rumore di Luna o Sole, poi la correzione, sempre e solo quando premi tu. Un clic sulla mappa la apre grande. Lo STOP interrompe subito anche mappa e croce, e la parabola resta dov'è.
+- **📐 Ritardo in azimut:** il piccolo ritardo fisso durante l'inseguimento viene compensato da solo, al massimo di 0,05° e senza toccare i parametri del Controller. Provato solo con un Controller simulato.
+- **🔌 Porta COM sempre libera:** se EMELab si chiude, anche per un blocco, ferma la parabola e lascia la porta. Riaprendolo ti colleghi al primo colpo.
+- **🗗 Più monitor:** «Apri in un'altra finestra» mette ogni scheda in una finestra sua, su un altro monitor. STOP in ogni finestra, posizioni ricordate al riavvio.
+- **🧹 DriverDish tolto:** EMELab legge e muove la parabola da solo. Resta soltanto «Importa da DriverDish» in Encoder e assi.
+- **🛠️ Corretto:** le impostazioni potevano essere lette a metà mentre venivano salvate e far scattare uno STOP di protezione senza motivo.
+
+### 🇬🇧 What's new
+- **🎯 Tracking page redone:** «Move by hand» at the top, larger error and pass charts, motor current, voltage and temperature in the AZ and EL boxes.
+- **🌙 Centre on the noise inside Tracking:** map, mesh or cross on the Moon or Sun noise, then the correction, always and only when you press. A click on the map opens it large. STOP also interrupts map and cross at once, and the dish stays where it is.
+- **📐 Azimuth lag:** the small steady lag while tracking is compensated automatically, by 0.05° at most and without touching the controller parameters. Tested only with a simulated controller.
+- **🔌 COM port always free:** if EMELab closes, even by a crash, it stops the dish and lets go of the port. Open it again and you connect at the first try.
+- **🗗 Several monitors:** «Open in another window» puts any tab in its own window, on another monitor. STOP in every window, positions kept at the next start.
+- **🧹 DriverDish removed:** EMELab reads and moves the dish by itself. Only «Import from DriverDish» stays, in Encoders and axes.
+- **🛠️ Fixed:** the settings could be read half-written while being saved and trip a protection STOP for no reason.
+
 ## EMELab 0.2.6 BETA TEST per Windows / for Windows
 
 **Installazione / Installation:** `EMELab-Setup-0.2.6.exe` (senza diritti di amministratore / no admin rights) oppure / or `EMELab-0.2.6-portable.zip` → `EMELab.bat`. Controllo del file scaricato / check the download: `SHA256SUMS.txt`.

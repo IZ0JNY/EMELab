@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Ivan De Cesaris, IZ0JNY
-"""🎯 Centring on the Sun or the Moon from their noise (inside ☀️ Sun/Moon Noise), asked by Ivan IZ0JNY 10-12-2026.
+"""🎯 Centring on the Sun or the Moon from their noise (inside 🎯 Tracking), asked by Ivan IZ0JNY 10-12-2026 and 22-12-2026.
 
 Ivan brings the dish near the Sun or the Moon; «🗺️ Mappa ±2°» makes a heat map of the noise with dish
 offsets (9 × 9, 0.5° apart) and comes back; the peak is shown on the map and EMELab moves there only when Ivan
@@ -98,7 +98,7 @@ def showing() -> bool:
 
 
 def panel(D, target: str):
-    """The same centring, compact, in 🎯 Tracking."""
+    """The centring box of 🎯 Tracking: map, mesh or cross on the target chosen there, then the correction."""
     with st.container(border=True, key="dish_noise"):
         if target not in SRC:
             st.markdown("**🎯 " + i18n.tr("Centra col rumore") + "**")
@@ -117,6 +117,7 @@ def _panel(D, hp, kind):
     J, get_status, rad = _jobs(), _dd(), sc.current()
     job, ver, watch = J["job"], J["verify"], J["watch"]
     busy = _busy(J)
+    watch.every_s = 60.0 * int(openems_local.load_settings().get("rc_every_min", 10))
     y = float(_y_default(kind, active.band_ghz(D)))
     on = rad is not None and rad.alive and rad.frames > 0
     c = st.columns([1.9, 1], vertical_alignment="center")
@@ -150,7 +151,7 @@ def _panel(D, hp, kind):
     with st.container(key="rc_map"):
         draw(job, 310)
         # a click on the picture opens it large; not a dialog: that would cover the STOP
-        st.button("🔍", key="rc_open", on_click=lambda: S.update(rc_big=True), help=i18n.tr("clic: ingrandisci"))
+        st.button("🔍", key="rc_open", on_click=lambda: S.update(rc_big=True), help=i18n.tr("premi per ingrandire"))
     if S.get("rc_big"):
         with st.container(key="rc_big"):
             c = st.columns([5, 1], vertical_alignment="center")
@@ -160,89 +161,6 @@ def _panel(D, hp, kind):
     _note_time(job)
     if job.state == "fatta" and job.result:
         _proposal(job, ver, get_status, watch, D if kind == "moon" else None)
-
-
-def box(D, kind: str | None = None):
-    """kind: "sun" or "moon" chosen by the ☀️/🌙/⛰️ selector of the tab (None: a radio here)."""
-    hp = _hpbw(D)
-    f_ghz = active.band_ghz(D)
-    with st.container(border=True):
-        st.markdown("#### 🎯 " + i18n.tr("Centra Sole e Luna col rumore"))
-        if not hp:
-            st.info("Manca il diametro della parabola nella configurazione in uso: serve per il fascio.")
-            return
-        c = st.columns([1.3, 1.1, 1.0, 2.6])
-        if kind not in SRC:
-            kind = c[0].radio("Sorgente", list(SRC), format_func=lambda k: i18n.tr(SRC[k]), horizontal=True, key="rc_kind")
-        else:
-            c[0].markdown(f"**{i18n.tr('Sorgente')}**<br>{i18n.tr(SRC[kind])}", unsafe_allow_html=True)
-        y = c[1].number_input("Rumore della sorgente (dB)", 0.2, 30.0, _y_default(kind, f_ghz), 0.1, key=f"rc_y_{kind}",
-                              help="Y misurato con la parabola sulla sorgente: serve a leggere la croce. Si aggiorna "
-                                   "da solo dopo una misura qui sopra.")
-        d = rc.step_deg(hp)
-        cc = c[2].columns(2)
-        cc[0].metric(i18n.tr("Passo della croce"), f"±{d:.3f}°")
-        every = int(openems_local.load_settings().get("rc_every_min", 10))
-        new = cc[1].selectbox("Controllo ogni", [5, 10], index=[5, 10].index(every) if every in (5, 10) else 1,
-                              format_func=lambda m: f"{m} min", key="rc_every")
-        if new != every:
-            openems_local.save_settings(rc_every_min=int(new))
-        _jobs()["watch"].every_s = 60.0 * int(new)
-        c[3].caption(i18n.tr("Avvicinati alla sorgente nella scheda 🎯 Tracking. 🗺️ fa una mappa ±2° AZ/EL degli "
-                             "offset, ✚ una croce fine; ogni pulsante approva solo i movimenti che fa, e torna sempre "
-                             "al punto di partenza. La correzione parte solo con «Applica»."))
-        sets = openems_local.load_settings()
-        dur = {k: rc.duration_s(k, hp, float(y), sets.get("rc_move_s_" + k)) / 60 for k in ("raster", "mesh", "cross")}
-        timed = all(sets.get("rc_move_s_" + k) for k in ("raster", "mesh", "cross"))
-        st.caption(f"⏱️ {i18n.tr('Durata stimata')}: 🗺️ ~{dur['raster']:.0f} min · ▦ ~{dur['mesh']:.0f} min · "
-                   f"✚ ~{dur['cross']:.1f} min"
-                   + ("" if timed else f" · {i18n.tr('rotore a 0,4°/s stimato: dopo il primo giro uso i tempi misurati')}"))
-        _live(D, hp, kind, float(y))
-
-
-@(lambda fn: _st.fragment(run_every=1.0)(fn) if hasattr(_st, "fragment") else fn)
-def _live(D, hp, kind, y):
-    J = _jobs()
-    get_status = _dd()
-    rad = sc.current()
-    job, ver, watch = J["job"], J["verify"], J["watch"]
-    busy = (job and job.state == "in corso") or (ver and ver.state == "in corso")
-    why = _why_not(get_status, rad)
-    _watch(watch, rad, hp, y, busy)
-
-    # the ±2° map is for the first centring only; once on the source (map applied and checked, or a good cross)
-    # the small cross is the normal tool (Ivan, 10/12)
-    centred = watch.ref_db is not None or bool(J.get("centred"))
-    b = st.columns([1.1, 1.1, 1.0, 0.8, 3.2])
-    if b[0].button("🗺️ " + i18n.tr("Mappa ±2°"), key="rc_raster", disabled=bool(busy or why), width="stretch",
-                   type="secondary" if centred else "primary",
-                   help=i18n.tr("9 × 9 punti a 0,5° con gli offset (fino a ±2° solo durante la mappa)")):
-        _run(rc.Raster, hp, y, get_status, rad)
-    if b[1].button("▦ " + i18n.tr("Mesh stretta"), key="rc_mesh", disabled=bool(busy or why), width="stretch",
-                   type="primary" if centred else "secondary",
-                   help=i18n.tr("5 × 5 punti attorno al centro, entro ±0,5° di offset: per i controlli ogni 5–10 minuti")):
-        _run(rc.Mesh, hp, y, get_status, rad)
-    if b[2].button("✚ " + i18n.tr("Croce"), key="rc_cross", disabled=bool(busy or why), width="stretch"):
-        _run(rc.Cross, hp, y, get_status, rad)
-    if b[3].button("⏹️ " + i18n.tr("Ferma"), key="rc_stop", disabled=not busy, width="stretch"):
-        if job:
-            job.stop()
-    if why and not busy:
-        b[4].warning(why)
-    elif job:
-        b[4].markdown(_state_line(job))
-    if not job:
-        return
-    _note_time(job)
-    left, right = st.columns([1.0, 1.6])
-    with left:
-        if isinstance(job, rc.Raster):
-            _heatmap(job)
-        else:
-            _cross_table(job)
-    if job.state == "fatta" and job.result:
-        with right:
-            _proposal(job, ver, get_status, watch, D if kind == "moon" else None)
 
 
 def _note_time(job):

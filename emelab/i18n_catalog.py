@@ -4464,6 +4464,9 @@ ENTRIES = [
     ('utile', 'useful'),
     ('motori abilitati', 'motors enabled'),
     ('STOP senza conferma', 'STOP not confirmed'),
+    ("🗗 Apri in un'altra finestra", '🗗 Open in another window'),
+    ("Scegli la scheda: si apre in una finestra nuova, su un monitor libero se c'è. Trascinala dove vuoi: al prossimo avvio EMELab la riapre lì.",
+     'Choose the tab: it opens in a new window, on a free monitor if there is one. Drag it wherever you like: at the next start EMELab opens it there again.'),
     ('vai a', 'go to'),
     ('a mano', 'by hand'),
     ('posizione di vento', 'wind position'),
@@ -4504,5 +4507,5 @@ ENTRIES = [
     ('Il tracking è spento: scrivi dove punta la parabola.', 'The tracking is off: type where the dish points.'),
     ('**⚪ Controller non collegato.** Collegarsi legge soltanto: i motori restano bloccati finché non li abiliti tu.', '**⚪ Controller not connected.** Connecting only reads: the motors stay locked until you enable them.'),
     ('EA3HMJ Tracking Software Suite (DriverDish, DishController, Astroserver, SNserver): file DriftScan e corrections.txt e server delle effemeridi letti da EMELab', 'EA3HMJ Tracking Software Suite (DriverDish, DishController, Astroserver, SNserver): DriftScan and corrections.txt files and ephemeris servers read by EMELab'),
-    ('clic: ingrandisci', 'click: enlarge'),
+    ('premi per ingrandire', 'press to enlarge'),
 ]

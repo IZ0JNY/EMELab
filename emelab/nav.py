@@ -15,6 +15,7 @@ LIVE = "live"
 TARGETS = {
     "camera": [LIVE, "camera"],
     "driverdish": [LIVE, "pointing"],
+    "dish": ["pointing"],
     "wsjtx": [LIVE, "wsjtx"],
     "gpsdo": [LIVE, "gpsdo", "wsjtx"],
     "clock": [LIVE, "wsjtx"],

@@ -33,7 +33,7 @@ PREFIX = "EMELab-backup-"
 SAFETY_DIR = "backups"
 SAFETY_KEEP = 5
 # folders and files of the settings folder that are caches or temporary, never backed up nor touched by a restore
-EXCLUDE_DIRS = {"webview", "terrain", SAFETY_DIR, "__pycache__"}
+EXCLUDE_DIRS = {"webview", "windows", "terrain", SAFETY_DIR, "__pycache__"}
 EXCLUDE_FILES = {"server.log"}
 EXCLUDE_SUFFIX = ("-wal", "-shm", "-journal", ".tmp", ".lock")
 Q65_DIR = "q65lab"
