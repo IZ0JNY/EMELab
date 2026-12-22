@@ -242,7 +242,7 @@ def _heatmap(job, height=360, big=""):
     m = max(vals) * 1.05
     tick = 0.5 if max(vals) > 1 else round(max(vals) / 2, 3)
     mesh = isinstance(job, rc.Mesh)
-    fig.update_layout(height=height, margin=dict(l=50, r=10, t=36, b=36), showlegend=False, plot_bgcolor="#fff",
+    fig.update_layout(height=height, margin=dict(l=66 if mesh else 50, r=10, t=36, b=36), showlegend=False, plot_bgcolor="#fff",
                       xaxis=dict(title=i18n.tr("Offset AZ dal centro (°)" if mesh else "Offset AZ (°)"), dtick=tick, zeroline=False,
                                  range=[-m, m]),
                       yaxis=dict(title=i18n.tr("Offset EL dal centro (°)" if mesh else "Offset EL (°)"), dtick=tick, zeroline=False,

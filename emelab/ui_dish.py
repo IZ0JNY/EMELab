@@ -267,7 +267,7 @@ def _status_bar(D):
     if w and w[0][0] <= now < w[0][1] and len(d.message) < 30 and not _st.session_state.get("dish_no"):      # the reason of a stop needs the place
         s = int((w[0][1] - now).total_seconds() // 60)
         bits.append(T("Fine finestra utile fra") + f" <b>{s // 60} h {s % 60:02d} min</b>")
-    _st.html(f"<div class='dbar' style='background:{col[0]};border-color:{col[1]}'><b>{head}</b>" + "".join(f"<span style='overflow:hidden;text-overflow:ellipsis'>{b}</span>" for b in bits)
+    _st.html(f"<div class='dbar' style='background:{col[0]};border-color:{col[1]}'><b>{head}</b>" + "".join(f"<span style='overflow:hidden;text-overflow:ellipsis;flex-shrink:{9999 if i else 1}'>{b}</span>" for i, b in enumerate(bits))
              + f"<span style='margin-left:auto;flex:none'><b>{_local(now):%H:%M:%S}</b> · {now:%H:%M} UTC</span></div>")
 
 
@@ -610,7 +610,7 @@ def _window_table(D):
     d = dish.get()
     k = _shown(d)
     w = _windows_now(D, d)
-    name = T(dish.TARGETS.get(k, "✍️ AZ / EL a mano"))
+    name = T(dish.TARGETS.get(k, "✍️ AZ / EL a mano")).split(" (")[0]
     head = f"<h5>{T('Finestra utile')} · {name} <span>· {T('ora locale')}</span></h5>"
     if not w:
         head = f"<h5>{T('Finestra utile')} · {name}</h5>"

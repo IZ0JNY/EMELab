@@ -126,7 +126,7 @@ def bar(keys: list[str], labels: dict[str, str]) -> None:
     """«🗗 Apri in un'altra finestra»: in the sidebar of the main window, where it covers nothing; in the extra ones,
     without a sidebar, in a strip of its own at the top together with the STOP of the dish."""
     st = i18n.wrap(_st)
-    _st.html(CSS + ("<style>[data-testid=stMainBlockContainer]{padding-top:58px!important}"
+    _st.html(CSS + ("<style>[data-testid=stMain] [data-testid=stMainBlockContainer]{padding-top:58px!important}"
                     ".st-key-main_menu{margin-top:0!important}</style>" if number() else ""))
     if not number():
         _chooser(st, keys, labels)
