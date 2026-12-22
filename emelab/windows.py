@@ -25,8 +25,8 @@ FOLLOW_S = 1.0
 _tabs: dict[str, str] = {}               # Streamlit session → tab it shows
 
 CSS = """<style>
-.st-key-win_bar{position:fixed;top:9px;right:64px;z-index:999991;width:auto!important;display:flex;flex-direction:row!important;
- gap:10px;align-items:center}
+.st-key-win_bar{position:fixed;top:0;left:0;right:0;height:54px;z-index:999991;width:auto!important;display:flex;flex-direction:row!important;
+ gap:10px;align-items:center;justify-content:flex-end;padding:0 64px;background:#fff;border-bottom:1px solid rgba(49,51,63,.12)}
 .st-key-win_bar>div,.st-key-win_bar [data-testid=stElementContainer],.st-key-win_stop{width:auto!important}
 .st-key-win_bar button{min-height:32px;height:32px;padding:0 12px;white-space:nowrap}
 .st-key-win_stop .st-key-dish_estop_side button{min-width:190px;height:40px;font-size:1.1rem}
@@ -123,23 +123,30 @@ def _picked():
 
 
 def bar(keys: list[str], labels: dict[str, str]) -> None:
-    """Top right in every window: «🗗 Apri in un'altra finestra» and, in the extra ones, the STOP of the dish."""
+    """«🗗 Apri in un'altra finestra»: in the sidebar of the main window, where it covers nothing; in the extra ones,
+    without a sidebar, in a strip of its own at the top together with the STOP of the dish."""
     st = i18n.wrap(_st)
     _st.html(CSS + ("<style>[data-testid=stMainBlockContainer]{padding-top:58px!important}"
                     ".st-key-main_menu{margin-top:0!important}</style>" if number() else ""))
+    if not number():
+        _chooser(st, keys, labels)
+        return
     with _st.container(key="win_bar"):
-        if number():
-            with _st.container(key="win_stop"):
-                follow()
-        with st.popover("🗗 Apri in un'altra finestra"):
-            st.caption("Scegli la scheda: si apre in una finestra nuova, su un monitor libero se c'è. Trascinala dove "
-                       "vuoi: al prossimo avvio EMELab la riapre lì.")
-            if native():
-                _st.pills(i18n.tr("Schede"), keys, key="win_pick", format_func=labels.get, on_change=_picked,
-                          label_visibility="collapsed")
-            else:
-                for k in keys:                           # browser or LAN: an ordinary new page
-                    _st.link_button(labels[k], f"?w={uuid.uuid4().hex[:6]}&tab={k}", type="tertiary")
+        with _st.container(key="win_stop"):
+            follow()
+        _chooser(st, keys, labels)
+
+
+def _chooser(st, keys: list[str], labels: dict[str, str]) -> None:
+    with st.popover("🗗 Apri in un'altra finestra"):
+        st.caption("Scegli la scheda: si apre in una finestra nuova, su un monitor libero se c'è. Trascinala dove "
+                   "vuoi: al prossimo avvio EMELab la riapre lì.")
+        if native():
+            _st.pills(i18n.tr("Schede"), keys, key="win_pick", format_func=labels.get, on_change=_picked,
+                      label_visibility="collapsed")
+        else:
+            for k in keys:                           # browser or LAN: an ordinary new page
+                _st.link_button(labels[k], f"?w={uuid.uuid4().hex[:6]}&tab={k}", type="tertiary")
 
 
 # ------------------------------------------------------------------ what the other windows change

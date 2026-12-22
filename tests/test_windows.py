@@ -211,12 +211,22 @@ def test_real_windows(tmp_path):
         u.SetWindowPos(ctypes.c_void_p(h), None, 40, 60, 960, 640, 0x0014)
         _wait(lambda: [o["place"]["rect"][:2] for o in state().get("open", [])] == [[40, 60]], 20, state)
         saved = state()["open"]
+        main = next(h for t, h in tops(p.pid).items() if t.startswith("EMELab —"))
+        u.SetWindowPos(ctypes.c_void_p(main), None, 70, 30, 940, 650, 0x0014)
+        time.sleep(1)
+        u.ShowWindow(ctypes.c_void_p(main), 3)                                       # the user makes it full screen
+        _wait(lambda: state().get("main") == {"rect": [70, 30, 1010, 680], "max": True}, 20, state)
         close(p.pid, extra=False)
         assert p.wait(40) == 0
         p = start()
         _wait(lambda: any("Luna" in t or "Moon" in t for t in tops(p.pid)), 150)
         time.sleep(2)
         assert state()["open"] == saved
+        main = next(h for t, h in tops(p.pid).items() if t.startswith("EMELab —"))
+        assert u.IsZoomed(ctypes.c_void_p(main))                                     # as it was left, not small in the middle
+        assert state()["main"] == {"rect": [70, 30, 1010, 680], "max": True}
+        u.ShowWindow(ctypes.c_void_p(main), 9)
+        _wait(lambda: state()["main"] == {"rect": [70, 30, 1010, 680], "max": False}, 20, state)
         close(p.pid, extra=False)
         assert p.wait(40) == 0
     finally:

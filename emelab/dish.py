@@ -51,7 +51,7 @@ ON_STOP: list = []               # called at every STOP: whoever is moving the d
 EL_TOP = 90.0                    # Ivan: «elevazione si deve fermare a 90 massimo»
 ENCODER_KEYS = {"EncoderType", "EncoderBits", "EncoderMulti", "Turn", *bus.CUSTOM_REGS}
 AXES = (("az", bus.AZ), ("el", bus.EL))
-TARGETS = {"moon": "🌕 Luna", "sun": "☀️ Sole", "venus": "♀️ Venere", "taua": "Tau A", "casa": "Cas A", "cyga": "Cyg A",
+TARGETS = {"moon": "🌕 Luna", "sun": "☀️ Sole", "venus": "🟡 Venere", "taua": "Tau A", "casa": "Cas A", "cyga": "Cyg A",
            "radec": "⭐ Stella (coordinate RA/Dec)"}
 STATUS_NAME = {"moon": "Moon", "sun": "Sun", "venus": "Venus", "taua": "TauA", "casa": "CasA", "cyga": "CygA",
                "radec": "RA/Dec", "point": "AZ/EL"}
@@ -340,9 +340,6 @@ class DishControl:
             i = self.params[ax].get("ReadCurrent")
             self.has_current[ax] = self.has_current[ax] or bool(i) or (len(self.coils) > 27 and bool(self.coils[26 + (ax == "el")]))
             st["cur_" + ax] = i if self.has_current[ax] and i is not None and math.isfinite(i) else None
-            for k, n in (("volt_", "ReadVoltage"), ("temp_", "ReadTemperature")):
-                v = self.params[ax].get(n)
-                st[k + ax] = v if v and math.isfinite(v) and abs(v) < 200 else None
         st["raw"] = "\n".join(f"{k}: {v}" for k, v in st.items())
         self.last = st
         self.history.append((now, {k: v for k, v in st.items() if k != "raw"}))

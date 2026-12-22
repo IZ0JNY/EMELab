@@ -44,6 +44,11 @@ def _release() -> None:
             dish._one.disconnect()                                   # with a STOP first, if something moves
     except Exception:                                                # noqa: BLE001 - the server ends anyway
         pass
+    try:
+        from emelab import sdrconnect
+        sdrconnect.stop(3.0)                                         # SDRconnect gets its IQ stream back
+    except Exception:                                                # noqa: BLE001
+        pass
 
 
 def watch() -> None:

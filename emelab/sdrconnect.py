@@ -21,6 +21,7 @@ Radiometer equation: σ(dB) ≈ 4.34 / √(B·τ), e.g. 0.004 dB with 1 MHz and 
 A minimal RFC 6455 client is included so that no extra package is needed on the EME PC."""
 from __future__ import annotations
 
+import atexit
 import base64
 import json
 import math
@@ -442,9 +443,15 @@ class WSClient:
             if b0 & 0x80:
                 return op0 or op, b"".join(parts)
 
-    def close(self):
+    def close(self, drain_s: float = 1.0):
+        """A proper goodbye: what is still arriving is read until the other side closes. Closing a socket with unread
+        data resets the connection, and SDRconnect is then cut off in the middle of an IQ block."""
+        t0 = time.monotonic()
         try:
             self.send(b"", 8)
+            self.sock.settimeout(0.3)
+            while time.monotonic() - t0 < drain_s and self.sock.recv(262144):
+                pass
         except Exception:
             pass
         try:
@@ -462,8 +469,30 @@ def msg(event: str, prop: str, value="", device: str | None = None) -> str:
 
 # ---------------------------------------------------------------- reader thread
 IQ_RETRY_S = 3.0
+RECONNECT_ASKS = 3                       # requests without an IQ sample before the connection is made again
 WATCH = ("device_sample_rate", "device_center_frequency", "lna_state", "overload", "signal_power", "started",
          "selected_device_name", "can_control", "api_version", "device_stream_enable")
+
+
+def _iq_flag(name: str, owner: str | None = None):
+    """Small files shared with the desktop window (its pid in the name): «on» while EMELab holds SDRconnect's IQ
+    stream, «close» asks the reader to give it back."""
+    from . import settings
+    return settings.config_dir() / f"iq_{owner or os.environ.get('EMELAB_PARENT') or os.getpid()}.{name}"
+
+
+def request_close(owner: str, timeout: float = 4.0) -> bool:
+    """For the desktop window, before it ends the server at once: SDRconnect is told that EMELab is leaving. A client
+    that only vanishes can leave SDRconnect sending the IQ stream to nobody until it is restarted."""
+    on, ask = _iq_flag("on", owner), _iq_flag("close", owner)
+    if not on.exists():
+        return True
+    ask.touch()
+    t0 = time.monotonic()
+    while on.exists() and time.monotonic() - t0 < timeout:
+        time.sleep(0.05)
+    ask.unlink(missing_ok=True)
+    return not on.exists()
 
 
 class Radiometer:
@@ -516,8 +545,15 @@ class Radiometer:
             self.params = p
             self._integ = None
 
-    def stop(self):
+    def stop(self, wait_s: float = 0.0):
         self._stop.set()
+        if wait_s and threading.current_thread() is not self._t:
+            self._t.join(wait_s)
+
+    @property
+    def receiving(self) -> bool:
+        """IQ samples are arriving now, not only some time ago."""
+        return self.alive and self.frames > 0 and time.monotonic() - self.last_iq < 5.0
 
     @property
     def alive(self) -> bool:
@@ -624,19 +660,19 @@ class Radiometer:
             self.connected, self.error = True, ""
             for p in WATCH:
                 ws.send(msg("get_property", p))
+
             def ask_iq():
-                # every spelling seen in the API documents (1.0.3 and 1.0.4); SDRconnect ignores the ones it
-                # does not know, and enabling twice is harmless
-                ws.send(msg("iq_stream_enable", "", "true"))
-                ws.send(msg("iq_stream_enable", "iq_stream_enable", "true", "primary"))
-                ws.send(msg("set_property", "iq_stream_enable", "true"))
+                # one request, one release at the end. Asked again, the stream is released first: one left on by a
+                # client that vanished would make a plain «true» no change at all
                 if self.iq_asks:
-                    # still nothing: the device stream (already running in the GUI, so harmless) and the spectrum,
-                    # which tells whether SDRconnect sends any binary frame at all
-                    ws.send(msg("device_stream_enable", "", "true"))
-                    ws.send(msg("spectrum_enable", "", "true"))
+                    ws.send(msg("iq_stream_enable", "", "false"))
+                    if str(self.props.get("started", "")).lower() == "false":
+                        ws.send(msg("device_stream_enable", "", "true"))
+                ws.send(msg("iq_stream_enable", "", "true"))
 
             ask_iq()
+            _iq_flag("on").touch()
+            asks0, t_flag = self.iq_asks, 0.0
             ws.sock.settimeout(1.0)
             # SDRconnect ignores the request while it is not receiving (▶ pressed later, device changed, another
             # client closed the stream): ask again every few seconds until IQ arrives, and refresh the properties.
@@ -644,6 +680,11 @@ class Radiometer:
             sent_fc = None
             while not self._stop.is_set():
                 now = time.monotonic()
+                if now - t_flag > 0.2:
+                    t_flag = now
+                    if _iq_flag("close").exists():       # the window is being closed: let SDRconnect go first
+                        self._stop.set()
+                        break
                 # centre SDRconnect on the middle of the transverter's IF (Ivan, 1/12): only the centre frequency,
                 # once per connection or when the setup changes; gain and AGC are never touched
                 want = self.want_fc
@@ -658,11 +699,14 @@ class Radiometer:
                         self.fc_set = want
                     sent_fc = want
                 if now - last_iq > IQ_RETRY_S and now - last_ask > IQ_RETRY_S:
+                    if self.iq_asks - asks0 >= RECONNECT_ASKS:
+                        self.iq_asks += 1
+                        break                            # a new connection may be served where this one is not
                     for p in WATCH:
                         ws.send(msg("get_property", p))
+                    self.iq_asks += 1
                     ask_iq()
                     last_ask = now
-                    self.iq_asks += 1
                 try:
                     op, data = ws.recv()
                 except socket.timeout:
@@ -682,8 +726,6 @@ class Radiometer:
                 elif op == 2 and len(data) > 2:
                     typ = struct.unpack("<H", data[:2])[0]
                     self.bin_types[typ] = self.bin_types.get(typ, 0) + 1
-                    if typ == 3 and not self.frames and self.iq_asks:
-                        continue                                 # spectrum asked only as a diagnostic
                     if typ == IQ_PRIMARY:
                         self.frames += 1
                         last_iq = self.last_iq = time.monotonic()
@@ -694,6 +736,7 @@ class Radiometer:
                 pass
         finally:
             ws.close()
+            _iq_flag("on").unlink(missing_ok=True)
 
     def _demo_loop(self):
         """Simulated receiver: white noise + a birdie, level raised by demo_hot_db while «on source»."""
@@ -929,7 +972,7 @@ def radiometer(host: str, port: int, params: Params, demo: bool) -> Radiometer:
             r.set_params(params)
         return r
     if r is not None:
-        r.stop()
+        r.stop(3.0)                      # its «off» must not reach SDRconnect after the «on» of the new one
     _RADIO = Radiometer(host, port, params, demo)
     return _RADIO
 
@@ -938,11 +981,17 @@ def current() -> Radiometer | None:
     return _RADIO
 
 
-def stop():
+def stop(wait_s: float = 0.0):
     global _RADIO
     if _RADIO is not None:
-        _RADIO.stop()
+        _RADIO.stop(wait_s)
     _RADIO = None
+
+
+@atexit.register
+def shutdown():
+    """EMELab closing: SDRconnect gets its IQ stream back."""
+    stop(3.0)
 
 
 def port_open(host: str, port: int, timeout: float = 0.4) -> bool:

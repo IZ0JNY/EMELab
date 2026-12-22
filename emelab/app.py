@@ -107,6 +107,7 @@ with st.sidebar:
         windows.follow()                                     # ⛔ at hand in every tab while the motors are enabled
     session.sidebar(st, ui._wsjtx_service())  # Ivan: pop-ups only during «▶ Inizia sessione EME»; else one quiet line
     ui_lna_market.sidebar_notice()                   # 🆕 new LNA/SSPA of the weekly market research (downloaded in background)
+    _win_slot = _st.container()                      # «🗗 Apri in un'altra finestra» (filled below, when the tabs are known)
     st.divider()
     st.caption(f"Versione {emelab.__version__} · © Ivan De Cesaris IZ0JNY")
     st.selectbox("Lingua / Language", list(i18n.LANGS), key="lang", format_func=lambda k: i18n.LANGS[k],
@@ -137,7 +138,7 @@ with st.sidebar:
     st.caption("Tutti i dati restano su questo PC. Orari in UTC.")
 
 TABS = [  # key, label, function — "wizard" and "station" are always shown
-    ("wizard", "🧭 Assistente", ui._wizard), ("station", "🏠 Stazione", None), ("live", "🔴 Live", ui_live.tab), ("moon", "🌙 Luna", ui_moon.tab), ("horizon", "🏔️ Orizzonte", ui_horizon.tab), ("skydome", "🌌 Volta celeste", ui_skydome.tab), ("dpol", "🌐 Dpol", ui_dpol.tab), ("eve", "♀️ EVE", ui_eve.tab), ("setups", "🛰️ Configurazioni", ui._setups),
+    ("wizard", "🧭 Assistente", ui._wizard), ("station", "🏠 Stazione", None), ("live", "🔴 Live", ui_live.tab), ("moon", "🌙 Luna", ui_moon.tab), ("horizon", "🏔️ Orizzonte", ui_horizon.tab), ("skydome", "🌌 Volta celeste", ui_skydome.tab), ("dpol", "🌐 Dpol", ui_dpol.tab), ("eve", "🟡 EVE", ui_eve.tab), ("setups", "🛰️ Configurazioni", ui._setups),
     ("planner", "🗓️ Pianificatore", ui._planner_tab), ("meteo", "🌧️ Meteo e pioggia", ui_meteo.tab), ("log", "📡 Log QSO", ui._logbook_tab), ("wsjtx", "📻 WSJT-X", ui._wsjtx_tab), ("radio", "📟 Radio", ui_radio.tab), ("cw", "⌨️ CW", ui_cw.tab), ("q65lab", "🧪 Q65 Lab", ui_q65lab.tab), ("gpsdo", "🛰️ GPSDO", ui_gpsdo.tab), ("freqerr", "📐 Errore di frequenza", ui_freqerr.tab), ("noise", "☀️ Sun/Moon Noise", ui_noise.tab), ("nanoham", ":material/developer_board: nanoHam", ui_nanoham.tab), ("stations", "👥 Stazioni EME", ui._stations_tab),
     ("new", "➕ Nuova misura", ui._new), ("diary", "📒 Diario misure", ui._log), ("analysis", "📊 Analisi", ui._analysis),
     ("charts", "📈 Grafici", ui._charts_tab), ("stats", "📉 Statistiche QSO", ui._qso_stats_tab),
@@ -299,6 +300,13 @@ if _active not in _shown_keys:
 S["main_tab"] = _lab[_active]
 
 
+def _menu_label(k):
+    if k == "eve":                                   # no emoji for Venus: her golden disc as a picture
+        from emelab import venus
+        return _lab[k].replace("🟡", f"![Venus]({venus.icon_uri()})\u2002").replace("\u2002 ", "\u2002")
+    return _lab[k]
+
+
 def _menu_pick():
     v = S.get("menu_tabs")
     if v:
@@ -310,10 +318,11 @@ with _st.sidebar:                                    # in the sidebar: no empty 
     _st.markdown(_MENU_CSS, unsafe_allow_html=True)
 with _st.container(key="main_menu"):          # one row after the other, each as full as the screen allows
     S["menu_tabs"] = _active
-    _st.pills(i18n.tr("Schede"), _shown_keys, selection_mode="single", key="menu_tabs", format_func=_lab.get,
+    _st.pills(i18n.tr("Schede"), _shown_keys, selection_mode="single", key="menu_tabs", format_func=_menu_label,
               label_visibility="collapsed", on_change=_menu_pick)
 windows.shows(_active, _lab[_active])
-windows.bar(_shown_keys, _lab)
+with _st.container() if _extra else _win_slot:
+    windows.bar(_shown_keys, _lab)
 # Only the open tab is drawn (before, with the tab bar, EMELab drew every tab at each click): pages open faster.
 if _active != "new" and S.get("em_af_was_open"):
     S["em_af_was_open"] = False                     # ➕ Nuova misura reads the instruments again when it is reopened

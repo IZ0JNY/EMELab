@@ -42,25 +42,61 @@ CSS = """<style>
 table.dtab{width:100%;border-collapse:collapse;font-size:.88rem}
 table.dtab td,table.dtab th{padding:3px 6px;border-bottom:1px solid rgba(128,132,149,.2);text-align:right}
 table.dtab td:first-child,table.dtab th:first-child{text-align:left}
-.dprot{display:grid;grid-template-columns:auto auto;gap:1px 10px;font-size:.84rem;line-height:1.45}
+.dprot{display:grid;grid-auto-rows:23px;font-size:.8rem;line-height:21px;white-space:nowrap}
+.dprot div{display:grid;grid-template-columns:22px 1fr;border-radius:5px;padding:0 4px;margin:0 -4px}
+.dprot .bad{background:#d3201c;color:#fff;font-weight:700}.dcard.alarm{border:2px solid #d3201c;padding:7px 13px}
+.st-key-dish_all .dcard,.st-key-dish_err_box,.st-key-dish_pass_box,.st-key-bm_map,.st-key-dish_noise{box-sizing:border-box;overflow:hidden}
+.dax{height:var(--h1);display:flex;flex-direction:column}.dax img.dial{flex:1;min-height:0;width:100%;object-fit:contain}
+.dbot{height:var(--h2)}
+.dpos{display:grid;grid-template-columns:1fr 1fr;border-top:1px solid rgba(128,132,149,.25);padding-top:3px}
+.dpos div,.dsub div{font-size:.8rem;color:#6b7078;line-height:1.25}.dpos div:last-child,.dsub div:last-child{text-align:right}
+.dpos b{display:block;font-size:2.05rem;line-height:1.1;font-variant-numeric:tabular-nums;white-space:nowrap}
+.dpos i{font-style:normal;font-size:1.45rem;vertical-align:3px;margin-right:4px}
+.dsub{display:grid;grid-template-columns:1fr 1fr 1fr;margin-top:3px}.dsub div:nth-child(2){text-align:center}
+.dsub b{display:block;font-size:1rem;color:#31333f;font-variant-numeric:tabular-nums;white-space:nowrap}
+.st-key-dish_err_box,.st-key-dish_pass_box{height:var(--h2)!important;border:1px solid rgba(128,132,149,.35);border-radius:10px;padding:8px 10px 0}
+.st-key-bm_map{height:var(--hb)!important;border:1px solid rgba(128,132,149,.35);border-radius:10px;padding:8px 10px 0}
+.st-key-dish_noise{padding:7px 12px!important;border-radius:10px!important;border-color:rgba(128,132,149,.35)!important}
+.st-key-dish_right{height:var(--h1)!important;gap:8px!important}.st-key-dish_right>div:last-child{flex:1;min-height:0}
+.st-key-dish_right>div:last-child>div,.st-key-dish_right .st-key-dish_noise{height:100%}
+.st-key-dish_left{height:var(--h1)!important;justify-content:space-between;gap:0!important}
+.st-key-dish_all{--h1:512px;--h2:270px;--hb:304px}
+.st-key-dish_left,.st-key-dish_right{min-height:var(--h1);max-height:var(--h1);flex:none!important}
+.st-key-dish_err_box,.st-key-dish_pass_box{min-height:var(--h2);max-height:var(--h2);flex:none!important}
+.st-key-bm_map{min-height:var(--hb);max-height:var(--hb);flex:none!important}
+.st-key-dish_left .stButton button,.st-key-dish_noise .stButton button{height:32px;min-height:32px;padding:0 .35rem;white-space:nowrap}
+.st-key-dish_left [data-baseweb=select]>div,.st-key-dish_left [data-testid=stNumberInputContainer]{height:32px;min-height:32px}
+.st-key-dish_left [data-testid=stButtonGroup] button{height:30px;min-height:30px}
+.st-key-dish_left p{white-space:nowrap}
+.st-key-dish_left [data-testid=stSelectbox] [role=group],.st-key-dish_left [data-testid=stSelectbox] input{height:32px!important;min-height:0!important}
+[data-testid=stMain] [data-testid=stElementContainer][height="1px"]{overflow:hidden}
 .st-key-dish_estop,.st-key-dish_estop>div,.st-key-dish_estop [data-testid=stButton]{width:100%}
-.st-key-dish_estop button{height:180px;border-radius:50%!important;width:180px!important;margin:6px auto;display:flex;border:9px solid #8d0f12!important;
+.st-key-dish_left .st-key-dish_estop .stButton button{height:180px;border-radius:50%!important;width:180px!important;margin:0 auto;display:flex;border:9px solid #8d0f12!important;
  color:#fff!important;background:radial-gradient(circle at 38% 30%,#ff6a5e,#e0201b 45%,#b30f12)!important;box-shadow:0 4px 12px rgba(0,0,0,.35)}
 .st-key-dish_estop button p{font-size:3rem!important;font-weight:900;line-height:1;white-space:nowrap;text-shadow:0 2px 2px rgba(0,0,0,.4)}
 .st-key-dish_ra button[data-testid^=stNumberInputStep],.st-key-dish_dec button[data-testid^=stNumberInputStep],.st-key-dish_maz button[data-testid^=stNumberInputStep],.st-key-dish_mel button[data-testid^=stNumberInputStep]{display:none}
 .st-key-dish_estop_bar button,.st-key-dish_estop_side button{background:#d3201c!important;color:#fff!important;border:none!important}
 .st-key-dish_estop_bar button p,.st-key-dish_estop_side button p{font-weight:900!important}
-.block-container{padding-top:4.4rem!important;padding-bottom:.5rem!important}
-[data-testid=stHeader]{background:transparent!important;pointer-events:none}[data-testid=stHeader] button{pointer-events:auto}
-.st-key-dish_all [data-testid=stVerticalBlock],.st-key-dish_all{gap:.45rem}
+.block-container{padding-top:2.1rem!important;padding-bottom:0!important}.block-container>div>[data-testid=stVerticalBlock],.stMainBlockContainer>[data-testid=stVerticalBlock]{gap:.5rem}
+[data-testid=stHeader]{background:transparent!important}[data-testid=stHeader],[data-testid=stHeader] *{pointer-events:none}[data-testid=stHeader] button,[data-testid=stHeader] button *{pointer-events:auto}
+.st-key-dish_all [data-testid=stVerticalBlock],.st-key-dish_all{gap:8px}.st-key-dish_all>[data-testid=stHorizontalBlock],.st-key-dish_dials [data-testid=stHorizontalBlock],.st-key-dish_charts [data-testid=stHorizontalBlock]{gap:12px}
 .st-key-dish_all .st-key-dish_estop{gap:0}
 .st-key-dish_all [data-testid=stHorizontalBlock]:has(>[class*=st-key-zc_]){margin-bottom:-36px;position:relative;z-index:2;gap:.3rem;pointer-events:none}
-.st-key-dish_all [class*=st-key-zc_]{pointer-events:auto}.st-key-dish_all [class*=st-key-zc_] button{min-height:28px;padding:0 .5rem}
-.st-key-rc_map{position:relative}.st-key-rc_open{position:absolute!important;top:42px;left:0;width:100%!important;height:260px;z-index:3}
-.st-key-rc_open *{width:100%;height:100%}.st-key-rc_open button{opacity:0;cursor:zoom-in}
-.st-key-rc_big{position:fixed!important;top:70px;left:40vw;right:24px;bottom:20px;width:auto!important;z-index:1000;background:#fff;padding:14px 18px;
+.st-key-dish_all [data-testid=stLayoutWrapper]:has(>[data-testid=stHorizontalBlock]>[class*=st-key-zc_]){margin-bottom:-8px}
+.st-key-dish_all [class*=st-key-zc_]{pointer-events:auto}.st-key-dish_all [class*=st-key-zc_] button{height:28px!important;min-height:28px!important;padding:0 .4rem!important}
+.st-key-rc_map,.st-key-bm_map{position:relative}.st-key-rc_open,.st-key-bm_open{position:absolute!important;top:42px;left:0;width:100%!important;height:calc(100% - 42px)!important;z-index:3}
+.st-key-rc_open *,.st-key-bm_open *{width:100%;height:100%}.st-key-rc_open button,.st-key-bm_open button{opacity:0;cursor:zoom-in}
+.st-key-rc_big,.st-key-bm_big{position:fixed!important;top:70px;left:40vw;right:24px;bottom:20px;width:auto!important;z-index:1000;background:#fff;padding:14px 18px;
  border-radius:12px;box-shadow:0 8px 40px rgba(0,0,0,.35);overflow:auto}
 .st-key-dish_noise button{padding:.2rem .3rem}
+.st-key-dish_left:has(.st-key-dish_in) .st-key-dish_estop .stButton button{height:150px;width:150px!important}.st-key-dish_left:has(.st-key-dish_in) .st-key-dish_estop button p{font-size:2.5rem!important}
+.st-key-dish_in [data-testid=stWidgetLabel]{min-height:0;margin:0}.st-key-dish_in [data-testid=stWidgetLabel] p{font-size:.75rem;line-height:1}
+.st-key-dish_conn{height:42px;min-height:42px;justify-content:center}.st-key-dish_conn p{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.st-key-dish_noise [data-testid=stAlertContainer]{padding:5px 9px;min-height:0}.st-key-dish_noise [data-testid=stAlertContainer] p{font-size:.8rem;line-height:1.3}
+.st-key-dish_noise [data-testid=stMarkdownContainer] p,.st-key-dish_noise [data-testid=stCaptionContainer] p{line-height:1.35}.st-key-dish_noise .st-key-rc_said p{font-size:.85rem}
+.st-key-bm_big .modebar,.st-key-rc_big .modebar{display:none}
+.st-key-dish_all [data-stale=true]{opacity:1!important;transition:none!important}
+.st-key-dish_all .dcard h5{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 </style>"""
 
 
@@ -155,16 +191,16 @@ def _connect_box(D, d):
     ports = sorted(p[0] for p in gpsdo.serial_ports())
     saved = sets.get("dish_port") or ""
     opts = list(dict.fromkeys(([saved] if saved else []) + ports))
-    with st.container(border=True):
-        c = st.columns([1.1, 1.3, 1, 1.2, 3.4], vertical_alignment="bottom")
-        how = c[0].selectbox("Collegamento", ["serial", "tcp"], index=int(sets.get("dish_link") == "tcp"), key="dish_link",
+    with st.container(key="dish_conn"):                    # as high as the status bar: the page below does not move
+        c = st.columns([1, 1, .9, 1, 4.2], vertical_alignment="center")
+        how = c[0].selectbox("Collegamento", ["serial", "tcp"], index=int(sets.get("dish_link") == "tcp"), key="dish_link", label_visibility="collapsed",
                              format_func={"serial": "USB / seriale", "tcp": "Ethernet"}.get)
         if how == "serial":
-            port = c[1].selectbox("Porta COM", opts, index=0 if opts else None, key="dish_port", accept_new_options=True)
-            baud = c[2].number_input("Velocità", 9600, 921600, int(sets.get("dish_baud") or bus.BAUD), 9600, key="dish_baud")
+            port = c[1].selectbox("Porta COM", opts, index=0 if opts else None, key="dish_port", accept_new_options=True, label_visibility="collapsed")
+            baud = c[2].number_input("Velocità", 9600, 921600, int(sets.get("dish_baud") or bus.BAUD), 9600, key="dish_baud", label_visibility="collapsed")
         else:
-            port = c[1].text_input("Indirizzo del Controller", sets.get("dish_host") or "", key="dish_host")
-            baud = c[2].number_input("Porta Modbus", 1, 65535, int(sets.get("dish_tcp") or bus.TCP_PORT), key="dish_tcp")
+            port = c[1].text_input("Indirizzo del Controller", sets.get("dish_host") or "", key="dish_host", label_visibility="collapsed", placeholder="192.168.1.50")
+            baud = c[2].number_input("Porta Modbus", 1, 65535, int(sets.get("dish_tcp") or bus.TCP_PORT), key="dish_tcp", label_visibility="collapsed")
         if c[3].button("🔌 Collega", type="primary", key="dish_on", width="stretch", disabled=not port):
             try:
                 if how == "serial":
@@ -179,11 +215,11 @@ def _connect_box(D, d):
                 _st.rerun()
             except dish.DishError as e:
                 _st.session_state["dish_no"] = str(e)
-        c[4].markdown("**⚪ Controller non collegato.** Collegarsi legge soltanto: i motori restano bloccati finché non li "
-                      "abiliti tu.")
         no = _st.session_state.pop("dish_no", None)
         if no:
-            st.error(no)
+            c[4].markdown(f":red[**{T(no)}**]")
+        else:
+            c[4].markdown("**⚪ Controller non collegato.** Collegarsi legge soltanto: i motori restano bloccati.")
 
 
 def _status_bar(D):
@@ -209,6 +245,8 @@ def _status_bar(D):
         col, head = ("#e8f1fb", "#b5cfeb"), "🔵 " + T("IN MOVIMENTO")
     else:
         head = "🟡 " + T("MOTORI ABILITATI") + ", " + T("parabola ferma")
+    if no := _st.session_state.get("dish_no"):           # why the last command was refused
+        bits.insert(0, f"<b style='color:{RED}'>⚠️ {html.escape(T(no))}</b>")
     bits.append(T("Controller") + f" <b>{html.escape(d.link)}</b> · fw {d.firmware}")
     if d.error:
         bits.append(f"<b style='color:{RED}'>⚠️ {html.escape(T(d.error))}</b>")
@@ -245,36 +283,40 @@ def _shown(d) -> str:
 def _track_page(D, d):
     if d.open:
         _limits_box(d)
-    c = st.columns([1.0, 3, 1.5], gap="small")
-    with c[0]:
+    grid = [235, 866, 330]                               # one grid for the two rows: every edge falls on the same lines
+    c = st.columns(grid, gap="small")
+    with c[0], st.container(key="dish_left"):
         with st.container(key="dish_estop"):
             st.button("STOP", key="dish_estop_b", on_click=_estop)       # no help text: it would cover the status bar
         st.selectbox("Bersaglio", list(dish.TARGETS) + [MANUAL], key="dish_target",
                      label_visibility="collapsed", format_func=lambda k: dish.TARGETS.get(k, "✍️ AZ / EL a mano"))
         if _target() == MANUAL:
-            a = st.columns(2)
+            a = st.container(key="dish_in").columns(2)
             r = d.last or {}
             a[0].number_input("AZ (°)", -360.0, 720.0, float(round(r.get("dish_az", 90.0), 2)), 0.1, key="dish_maz")
             a[1].number_input("EL (°)", -90.0, 200.0, float(round(r.get("dish_el", 45.0), 2)), 0.1, key="dish_mel")
         elif _target() == "radec":
-            a = st.columns(2)
+            a = st.container(key="dish_in").columns(2)
             a[0].number_input("RA (ore)", 0.0, 24.0, 5.5755, 0.01, format="%.4f", key="dish_ra",
                               help="ascensione retta della stella in ore, dal catalogo (J2000)")
             a[1].number_input("Dec (°)", -90.0, 90.0, 22.0145, 0.1, format="%.4f", key="dish_dec",
                               help="declinazione della stella in gradi, dal catalogo (J2000)")
         _frag(1.5)(_controls)(D)
         _frag(1.5)(_jog)(D)
-    with c[1]:
+    with c[1], st.container(key="dish_dials"):
         _frag(1)(_dials)(D)
-    with c[2]:
+    with c[2], st.container(key="dish_right"):
         _frag(3)(_beam)(D)
         ui_recenter.panel(D, _target())
-    # Ivan, 22/12: the two charts large, below; the steps by hand go up under the buttons
-    c = st.columns([2, 2, 1.25], gap="small")
+    c = st.columns(grid, gap="small")
     with c[0]:
-        _frag(5)(_error_chart)(D)
-    with c[1]:
-        _frag(60)(_pass_chart)(D)
+        _frag(1)(_protection_card)(D)
+    with c[1], st.container(key="dish_charts"):
+        a = st.columns(2, gap="small")
+        with a[0], st.container(key="dish_err_box"):
+            _frag(5)(_error_chart)(D)
+        with a[1], st.container(key="dish_pass_box"):
+            _frag(60)(_pass_chart)(D)
     with c[2]:
         _frag(60)(_window_table)(D)
 
@@ -307,9 +349,6 @@ def _controls(D):
                 help=where("Parking"))
     a[1].button("🌬️ Vento", key="dish_stow", width="stretch", disabled=not on or trk,
                 on_click=lambda: _say(d.park, "PositionStow"), help=where("PositionStow"))
-    no = _st.session_state.get("dish_no")
-    if no:
-        st.error(no)
 
 
 def _jog(D):
@@ -324,13 +363,13 @@ def _jog(D):
     for col, (lbl, ax, sg) in zip(a, (("◀", "az", -1), ("▲", "el", 1), ("▼", "el", -1), ("▶", "az", 1))):
         col.button(lbl, key="dish_j" + ax + str(sg), width="stretch", disabled=off, on_click=lambda ax=ax, sg=sg: _say(d.jog, ax, sg * step),
                    help=f"{ax.upper()} {'+' if sg > 0 else '−'}")
-    st.button(T("Azzera l'offset") + f" (AZ {num(d.off['az'], 3, True)}° · EL {num(d.off['el'], 3, True)}°)", key="dish_off0", width="stretch",
+    st.button("Azzera l'offset", key="dish_off0", width="stretch",
               disabled=bool(m and not trk) or not any(d.off.values()), on_click=lambda: _say(d.set_offset, 0.0, 0.0))
 
 
-def dial(val, tgt, lim, el=False) -> str:
+def dial(val, tgt, lim, el=False, icon="") -> str:
     """Dial as an image (st.html drops inline SVG): green arc = allowed, needle = dish, yellow = target."""
-    cx, cy, r = (70, 196, 172) if el else (150, 131, 122)
+    cx, cy, r = (32, 247, 222) if el else (150, 131, 122)
 
     def p(a, q):
         t = math.radians(-a) if el else math.radians(a - 90)
@@ -358,17 +397,18 @@ def dial(val, tgt, lim, el=False) -> str:
     s.append(f'<circle cx="{cx}" cy="{cy}" r="6" fill="{BLUE if val is not None else GREY}"/>')
     if tgt is not None and (not el or tgt >= -2):
         x, y = p(tgt, r)
-        s.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="9" fill="#f4c430" stroke="#fff" stroke-width="1.5"/>')
-    vb = "30 8 262 200" if el else "17 -2 266 266"
+        s.append(f'<text x="{x:.1f}" y="{y + 8:.1f}" font-size="22" text-anchor="middle">{icon}</text>' if icon else
+                 f'<circle cx="{x:.1f}" cy="{y:.1f}" r="9" fill="#f4c430" stroke="#fff" stroke-width="1.5"/>')
+    vb = "12 10 266 266" if el else "14 -5 272 272"
     w, h = vb.split()[2:]
     svg = f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{vb}" width="{w}" height="{h}" font-family="sans-serif">{"".join(s)}</svg>'
-    return f'<img style="width:100%;height:{185 if el else 425}px;object-fit:contain" src="data:image/svg+xml;base64,{base64.b64encode(svg.encode()).decode()}">'
+    return f'<img class="dial" src="data:image/svg+xml;base64,{base64.b64encode(svg.encode()).decode()}">'
 
 
 # protection shown → words of the message of a stop that it caused
 PROTECTIONS = (("Dentro i limiti AZ ed EL", "limiti"), ("Limiti anche nel Controller", "limiti nel Controller"),
                ("Controller che risponde", "non risponde"), ("Encoder senza salti", "salto"),
-               ("Il motore gira e l'encoder cambia", "encoder non cambia"), ("Va verso il bersaglio", "si allontana"),
+               ("L'encoder segue il motore", "encoder non cambia"), ("Va verso il bersaglio", "si allontana"),
                ("Nessun movimento non chiesto", "senza comando"), ("Finecorsa e stow liberi", "finecorsa|stow"),
                ("Orologio e PC regolari", "orologio|fermo|aperta"))
 
@@ -407,18 +447,13 @@ def _target_now(D, d):
     return dish.target_azel(k, datetime.now(timezone.utc), stn, _radec())
 
 
-def _supply(r, ax) -> str:
-    """Supply voltage and temperature of the position sensor, as the controller gives them (its register map names no
-    unit for the current, shown above as it comes)."""
-    v, t = r.get("volt_" + ax), r.get("temp_" + ax)
-    return " · ".join(([num(v, 1) + " V"] if v else []) + ([num(t, 0) + " °C"] if t else [])) or T("non disponibile")
-
-
 def _dials(D):
     d = dish.get()
     r = d.last or {}
     tgt = _target_now(D, d)
-    c = st.columns([1.32, 1], gap="small")               # Ivan: the azimuth circle must be large
+    c = st.columns(2, gap="small")                       # Ivan: side by side, the same size and the same arrangement
+    k = _shown(d)
+    icon = {"moon": "🌕", "sun": "☀️", "venus": "🟡"}.get(k, "")
     trk = bool(d.motion and d.motion["kind"] == "track")
     for col, ax, ttl, t in ((c[0], "az", "AZIMUT", tgt[0]), (c[1], "el", "ELEVAZIONE", tgt[1])):
         v, lim = r.get("dish_" + ax), d.limits(ax)
@@ -426,19 +461,27 @@ def _dials(D):
         e = None if v is None or t is None else t + off - v if ax == "el" else (t + off - v + 180) % 360 - 180
         head = T(ttl) + (f" <span>· {T('limiti')} {num(lim[0], 0)}°…{num(lim[1], 0)}°"
                          + (f" · {T('margine')} {num(min(v - lim[0], lim[1] - v), 1)}°" if v is not None else "") + "</span>" if lim else "")
-        col.html(f"<div class='dcard'><h5>{head}</h5>{dial(v, t, lim, ax == 'el')}<div style='display:flex;justify-content:space-between;"
-                 f"align-items:end{'' if ax == 'el' else ';margin-top:-8px'}'><div><div style='color:{BLUE};font-size:.8rem'>{T('Parabola')}</div><div class='dbig' style='color:{BLUE}'>"
-                 f"{num(v)}{'°' if v is not None else ''}</div></div><div class='dkv'><span>🟡 {T('Bersaglio')}</span><span>{num(t)}°</span>"
-                 f"<span>{T('Errore' if trk else 'Distanza')}</span><span style='color:{GREEN if trk and e is not None and abs(e) < .05 else 'inherit'}'>{num(e, 3, True)}°</span>"
-                 f"<span>Offset</span><span>{num(d.off[ax], 3, True)}°</span>"
-                 f"<span>⚡ {T('Corrente')}</span><span>{num(r['cur_' + ax], 2) if r.get('cur_' + ax) is not None else T('non disponibile')}</span>"
-                 f"<span>{T('Alimentazione')}</span><span>{_supply(r, ax)}</span></div></div></div>")
-    c[1].html(f"<div class='dcard'><h5>🛡️ {T('Protezioni')}</h5>"
-             "<div class='dprot'>" + "".join(f"<span>{ {True: '✅', False: '❌', None: '➖'}[ok]} {T(x)}</span>" for ok, x in protections(d)) + "</div></div>")
+        cur = r.get("cur_" + ax)
+        good = f" style='color:{GREEN}'" if trk and e is not None and abs(e) < .05 else ""
+        col.html(f"<div class='dcard dax'><h5>{head}</h5>{dial(v, t, lim, ax == 'el', icon)}"
+                 f"<div class='dpos'><div>{T('Parabola')}<b style='color:{BLUE}'>{num(v)}{'°' if v is not None else ''}</b></div>"
+                 f"<div>{T('Bersaglio')}<b style='color:{GOLD}'><i>{icon}</i>{num(t)}{'°' if t is not None else ''}</b></div></div>"
+                 f"<div class='dsub'><div>{T('Errore' if trk else 'Distanza')}<b{good}>{num(e, 3, True)}{'°' if e is not None else ''}</b></div>"
+                 f"<div>Offset<b>{num(d.off[ax], 3, True)}°</b></div>"
+                 f"<div>⚡ {T('Corrente')}<b>{num(cur, 2) if cur is not None else T('non disponibile')}</b></div></div></div>")
+
+
+def _protection_card(D):
+    p = protections(dish.get())
+    bad = any(ok is False for ok, _ in p)
+    _st.html(f"<div class='dcard dbot{' alarm' if bad else ''}'><h5>🛡️ {T('Protezioni')}</h5><div class='dprot'>" + "".join(
+        f"<div{' class=bad' if ok is False else ''}><span>{ {True: '✅', False: '❌', None: '➖'}[ok]}</span><span>{T(x)}</span></div>" for ok, x in p)
+        + "</div></div>")
 
 
 def _beam(D):
     if ui_recenter.showing():                            # the map or the cross of the noise takes this place
+        _st.session_state.pop("bm_big", None)
         return
     d = dish.get()
     f, hp = _hpbw(D)
@@ -464,10 +507,19 @@ def _beam(D):
             fig.add_scatter(x=[x], y=[y], mode="markers", marker=dict(symbol="cross-thin", size=20, line=dict(width=3, color=BLUE)), name="Centro del fascio")
         else:
             fig.add_annotation(text=T("fascio lontano dal bersaglio") + f": {num(math.hypot(x, y), 1)}°", x=0, y=lim * .9, showarrow=False, font_color=RED)
-    fig.update_layout(title=dict(text=T("Fascio e bersaglio") + f" · {band_label(f)}", font_size=15), height=300, margin=dict(l=5, r=5, t=34, b=45),
+    fig.update_layout(title=dict(text=T("Fascio e bersaglio"), font_size=15), height=290, margin=dict(l=5, r=5, t=34, b=45),
                       legend=dict(orientation="h", y=-.12, font_size=11), xaxis=dict(range=[-lim, lim], ticksuffix="°"),
                       yaxis=dict(range=[-lim, lim], scaleanchor="x", ticksuffix="°"))
-    st.plotly_chart(fig, width="stretch", key="dish_beam")
+    S = _st.session_state
+    with st.container(key="bm_map"):
+        st.plotly_chart(fig, width="stretch", key="dish_beam")
+        # a click opens it large beside the STOP, as the map of the noise (Ivan, 22/12)
+        st.button("🔍", key="bm_open", on_click=lambda: S.update(bm_big=True), help="premi per ingrandire")
+    if S.get("bm_big"):
+        with st.container(key="bm_big"):
+            c = st.columns([5, 1])
+            c[1].button("✕ " + T("Chiudi"), key="bm_big_x", width="stretch", on_click=lambda: S.update(bm_big=False))
+            st.plotly_chart(go.Figure(fig).update_layout(height=800, font_size=16, title_text=T("Fascio e bersaglio") + f" · {band_label(f)}"), width="stretch", key="dish_beam_big")
 
 
 def _error_chart(D):
@@ -490,7 +542,7 @@ def _error_chart(D):
         fig.update_xaxes(visible=False)
     else:
         top = max(top, min(1.0, 1.1 * max(max(abs(x["err_az"]), abs(x["err_el"])) for _, x in h[-60:])))
-    fig.update_layout(title=dict(text="Errore di tracking, ultimi 10 minuti", font_size=15), height=265, margin=dict(l=5, r=5, t=34, b=5),
+    fig.update_layout(title=dict(text="Errore di tracking, 10 minuti", font_size=15), height=256, margin=dict(l=5, r=5, t=34, b=5),
                       yaxis=dict(range=[-top, top], ticksuffix="°"), legend=dict(orientation="h", y=1.0, x=0, yanchor="top"))
     st.plotly_chart(fig, width="stretch", key="dish_err")
 
@@ -550,7 +602,7 @@ def _pass_chart(D):
             fig.add_vrect(x0=_local(a), x1=_local(min(b, ts[-1])), fillcolor=GREEN, opacity=.13, line_width=0)
             fig.add_annotation(x=_local(a), y=8, text=f"{T('utile')} {_local(a):%H:%M}–{_local(b):%H:%M}", showarrow=False, xanchor="left", font_size=12)
     fig.add_vline(x=_local(now), line_color=BLUE)
-    fig.update_layout(title=dict(text="Passaggio e limiti, ora locale", font_size=15), height=265, margin=dict(l=5, r=5, t=34, b=5),
+    fig.update_layout(title=dict(text="Passaggio e limiti, ora locale", font_size=15), height=256, margin=dict(l=5, r=5, t=34, b=5),
                       yaxis=dict(range=[0, 90], ticksuffix="°"), xaxis=dict(range=[_local(ts[0]), _local(ts[-1])]), showlegend=False)
     st.plotly_chart(fig, width="stretch", key="dish_pass")
 
@@ -560,9 +612,10 @@ def _window_table(D):
     k = _shown(d)
     w = _windows_now(D, d)
     name = T(dish.TARGETS.get(k, "✍️ AZ / EL a mano"))
-    head = f"<h5>{T('Finestra utile')} · {name} <span>· {T('dentro i limiti, ora locale')}</span></h5>"
+    head = f"<h5>{T('Finestra utile')} · {name} <span>· {T('ora locale')}</span></h5>"
     if not w:
-        _st.html(f"<div class='dcard'>{head}<span class='dgrey'>{T(_why_no_window(D, d)) if k in dish.TARGETS else '—'}</span></div>")
+        head = f"<h5>{T('Finestra utile')} · {name}</h5>"
+        _st.html(f"<div class='dcard dbot'>{head}<span class='dgrey'>{T(_why_no_window(D, d)) if k in dish.TARGETS else '—'}</span></div>")
         return
     now = datetime.now(timezone.utc)
     days = ["lun", "mar", "mer", "gio", "ven", "sab", "dom"] if i18n.get_lang() == "it" else ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
@@ -571,7 +624,7 @@ def _window_table(D):
         m = int((b - a).total_seconds() // 60)
         rows += (f"<tr{' style=background:rgba(44,160,44,.12)' if a <= now < b else ''}><td>{days[_local(a).weekday()]} {_local(a):%d/%m}</td>"
                  f"<td>{_local(a):%H:%M}</td><td>{_local(b):%H:%M}</td><td>{m // 60} h {m % 60:02d}</td><td>{e:.0f}°</td></tr>")
-    _st.html(f"<div class='dcard'>{head}<table class='dtab'><tr><th></th><th>{T('dalle')}</th><th>{T('alle')}</th><th>{T('durata')}</th>"
+    _st.html(f"<div class='dcard dbot'>{head}<table class='dtab'><tr><th></th><th>{T('dalle')}</th><th>{T('alle')}</th><th>{T('durata')}</th>"
              f"<th>EL max</th></tr>{rows}</table></div>")
 
 
