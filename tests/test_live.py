@@ -39,7 +39,7 @@ def test_apply_needs_enable_tracking_and_respects_limit(cfg):
     r = rotor.apply(0.01, 0.0, DD, send=send)
     assert not r["ok"] and "spente" in r["error"] and not sent
     (cfg / "settings.json").write_text(json.dumps({"rotor_enabled": True}))
-    assert "TRACKING" in rotor.apply(0.01, 0, {**DD, "tracking": False}, send=send)["error"]
+    assert "tracking" in rotor.apply(0.01, 0, {**DD, "tracking": False}, send=send)["error"]
     assert "muovendo" in rotor.apply(0.01, 0, {**DD, "moving": True}, send=send)["error"]
     r = rotor.apply(0.40, 0.0, DD, send=send)               # 0.17 + 0.25 (clipped step) = 0.42: allowed
     assert r["ok"] and sent == ["ao+0.250"]

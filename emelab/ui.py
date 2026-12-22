@@ -441,9 +441,10 @@ def _autofill_cb(D):
     stn, sets = D.station(), D.setups()
     cfg = openems_local.load_settings()
     mon = None
-    if cfg.get("dd_live") and _st.session_state.get("ea_mon_key"):
+    from emelab import dish
+    if cfg.get("dd_live") and (dish.native() or _st.session_state.get("ea_mon_key")):
         from emelab import ui_tracking
-        mon = ui_tracking._monitor(*_st.session_state["ea_mon_key"])
+        mon = ui_tracking._monitor(*(_st.session_state.get("ea_mon_key") or ("", 0)))
     svc = _wsjtx_service()
     now = datetime.now(timezone.utc)
     r = autofill.collect(stn, cfg, now, dd_monitor=mon, wsjtx_status=dict(svc.status or {}), wsjtx_seen=svc.last_seen, now=now)
@@ -2627,8 +2628,13 @@ def _setup_pick(D, key):
 
 
 def _pointing_tab(D):
+    from emelab import ui_dish
+    ui_dish.tab(D, _pointing_errors)
+
+
+def _pointing_errors(D):
     from emelab import chain, sunscan
-    st.subheader("Tracking")
+    st.subheader("Errori e analisi")
     st.caption("Bilancio degli errori di puntamento: ogni causa indipendente si somma in quadratura (RSS). La perdita su un "
                "fascio gaussiano è −12·(θ/HPBW)² dB in una direzione; le eco proprie e il rumore solare la vedono due volte.")
     s = _setup_pick(D, "pt_setup")

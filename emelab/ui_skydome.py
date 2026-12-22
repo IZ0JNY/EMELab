@@ -419,7 +419,7 @@ def _body(D, stn):
             S["sd_tgt"] = tracked                       # «Punto verso» follows what DriverDish is tracking
         c[1].radio("Punto verso", opts, horizontal=True, key="sd_tgt", format_func=lambda k: labels[k], disabled=True,
                    help="scelto da DriverDish (EA3HMJ): il corpo che sta tracciando")
-        c[2].markdown(f"🎯 **{i18n.tr('Tracking DriverDish')}**: {html.escape(trk_dd['target'] or '?')} · "
+        c[2].markdown(f"🎯 **{i18n.tr("Tracking")}**: {html.escape(trk_dd['target'] or '?')} · "
                       f"{i18n.tr('parabola')} AZ {trk_dd['az']:.2f}° · EL {trk_dd['el']:.2f}° · "
                       f"{trk_dd['utc'].astimezone(_local_tz()):%H:%M:%S}")
         target = tracked if tracked in ("Luna", "Sole") else None
@@ -479,7 +479,7 @@ def _body(D, stn):
     t_atm = _t_atm(f, wx, tg["el"])
     m = st.columns(4)
     lab = (f"{ICON[target]} " + i18n.tr(target)) if target and az_el is None else \
-        ("🎯 " + i18n.tr("Parabola (DriverDish)") if trk_dd else "✍️ " + i18n.tr("Puntamento a mano"))
+        ("🎯 " + i18n.tr("Parabola") if trk_dd else "✍️ " + i18n.tr("Puntamento a mano"))
     m[0].metric(lab, f"AZ {tg['az']:.1f}° · EL {tg['el']:.1f}°")
     m[1].metric("Fascio a −3 dB", f"{res['hpbw']:.2f}°", f"G {res['gmax_dbi']:.1f} dBi", delta_color="off")
     m[2].metric("Rumore dagli altri corpi", f"{tot:.2f} K", f"{10 * math.log10((tsys + tot) / tsys):+.2f} dB " +

@@ -41,5 +41,7 @@ with st.sidebar:
                  on_change=_set_lang)
     if os.environ.get("EMELAB_DESKTOP") == "browser":
         if st.button("⏻ " + i18n.tr("Chiudi"), help="ferma il programma"):
+            from emelab import dish
+            dish.shutdown()
             os._exit(0)
 ui_noise.tab(D)

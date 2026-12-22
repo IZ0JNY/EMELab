@@ -94,9 +94,9 @@ def preflight(status: dict | None, now: float | None = None) -> str | None:
     if not enabled():
         return "correzioni al rotore spente"
     if not status:
-        return "DriverDish non risponde"
+        return "la parabola non risponde"
     if status.get("tracking") is not True:
-        return "DriverDish non è in TRACKING ON"
+        return "la parabola non insegue: avvia il tracking"
     if status.get("moving"):
         return "il rotore si sta già muovendo"
     if now - _state["last_t"] < MIN_INTERVAL_S:
@@ -145,6 +145,20 @@ def apply(daz: float, d_el: float, status: dict | None, host: str = "127.0.0.1",
 
 
 def _send(cmds: list[str], host: str, port: int) -> list[str]:
+    from emelab import dish
+    if dish.native():                                    # EMELab drives the dish: its own offsets, its own protections
+        d = dish.get()
+        if not d.armed or not d.motion:
+            raise OSError("motori bloccati")
+        step = {"ao": 0.0, "eo": 0.0}
+        for c in cmds:
+            m = _CMD_RX.match(check_command(c))
+            step[m.group(1)] += float(m.group(2) + m.group(3))
+        try:
+            d.add_offset(az=step["ao"], el=step["eo"])
+        except dish.DishError as e:
+            raise OSError(str(e)) from e
+        return ["ok"] * len(cmds)
     out = []
     with socket.create_connection((host, port), timeout=4.0) as s:
         ea3hmj._read_until_quiet(s, quiet=0.3, total=1.5)           # banner

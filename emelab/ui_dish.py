@@ -1,0 +1,790 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Ivan De Cesaris, IZ0JNY
+"""🎯 Tracking tab: EMELab drives the dish (emelab/dish.py). «Tracking» with the STOP, the dials, the
+protections and the times when the Moon is inside the limits; «Encoder e assi» reads and writes the parameters of the
+motor controller. Only numbers read from the controller are shown: without it the page says so."""
+from __future__ import annotations
+
+import base64
+import html
+import json
+import math
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+import numpy as np
+import plotly.graph_objects as go
+import streamlit as _st
+
+from emelab import active, astro, dish, ea3hmj, i18n, sunscan
+from emelab import dish_bus as bus
+from emelab import settings as openems_local
+from emelab.stations import band_label
+
+st = i18n.wrap(_st)
+T = i18n.tr
+BLUE, ORANGE, GREEN, RED, GREY, GOLD = "#1f77b4", "#ff7f0e", "#2ca02c", "#d62728", "#8a8f98", "#b8900b"
+PAGES = {"track": "🎯 Tracking", "enc": "🧭 Encoder e assi", "err": "📏 Errori e analisi"}
+STEPS = (0.01, 0.1, 1.0)
+DD_FOLDER = Path(r"C:\ea3hmj\DriverDish.App.NET\config\main")
+DD_DRIVER, DD_APP = "DriverDish.Driver.ESP32i.dll.setting", "DriverDish.App.dll.setting"
+MANUAL = "azel"
+
+CSS = """<style>
+.dcard{border:1px solid rgba(128,132,149,.35);border-radius:10px;padding:8px 14px}
+.dcard h5{margin:0 0 4px 0;padding:0;font-size:.95rem}.dcard h5 span,.dgrey{font-weight:400;color:#8a8f98}
+.dbar{display:flex;gap:20px;align-items:center;flex-wrap:wrap;border-radius:10px;padding:7px 16px;font-size:.95rem;color:#1b1b1b;border:1px solid}
+.dbar b{font-size:1.03rem}
+.dkv{display:grid;grid-template-columns:auto auto;gap:1px 12px;font-size:.9rem}
+.dkv span:nth-child(2n){text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+.dbig{font-size:1.7rem;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.1}
+table.dtab{width:100%;border-collapse:collapse;font-size:.88rem}
+table.dtab td,table.dtab th{padding:3px 6px;border-bottom:1px solid rgba(128,132,149,.2);text-align:right}
+table.dtab td:first-child,table.dtab th:first-child{text-align:left}
+.dprot{display:grid;grid-template-columns:auto auto;gap:1px 10px;font-size:.84rem;line-height:1.45}
+.st-key-dish_estop,.st-key-dish_estop>div,.st-key-dish_estop [data-testid=stButton]{width:100%}
+.st-key-dish_estop button{height:180px;border-radius:50%!important;width:180px!important;margin:6px auto;display:flex;border:9px solid #8d0f12!important;
+ color:#fff!important;background:radial-gradient(circle at 38% 30%,#ff6a5e,#e0201b 45%,#b30f12)!important;box-shadow:0 4px 12px rgba(0,0,0,.35)}
+.st-key-dish_estop button p{font-size:3rem!important;font-weight:900;line-height:1;white-space:nowrap;text-shadow:0 2px 2px rgba(0,0,0,.4)}
+.st-key-dish_estop_bar button,.st-key-dish_estop_side button{background:#d3201c!important;color:#fff!important;border:none!important}
+.st-key-dish_estop_bar button p,.st-key-dish_estop_side button p{font-weight:900!important}
+</style>"""
+
+
+def _frag(run_every):
+    f = getattr(_st, "fragment", None)
+    return f(run_every=run_every) if f else (lambda fn: fn)
+
+
+def num(v, nd=3, sign=False) -> str:
+    if v is None:
+        return "—"
+    s = f"{v:{'+' if sign else ''}.{nd}f}".replace("-", "−")
+    return s.replace(".", ",") if i18n.get_lang() == "it" else s
+
+
+def _local(t: datetime) -> datetime:
+    return t.astimezone().replace(tzinfo=None)
+
+
+def _say(fn, *a, done: str = "", **kw):
+    """Runs a command; the reason of a refusal is shown, never hidden."""
+    try:
+        r = fn(*a, **kw)
+        if done:
+            _st.toast(T(done))
+        return r
+    except dish.DishError as e:
+        _st.session_state["dish_no"] = str(e)
+    except (bus.BusError, OSError) as e:
+        _st.session_state["dish_no"] = str(e)
+
+
+def _quick_js():
+    """The STOP buttons act on the press, before the click is over and without the page (dish.quick_stop)."""
+    port, path = dish.quick_stop()
+    try:
+        _st.html(f"""<script>(()=>{{const w=window,u='http://127.0.0.1:{port}{path}';w.__dishStop=u;
+if(w.__dishStopOn)return;w.__dishStopOn=1;document.addEventListener('pointerdown',e=>{{
+if(e.target.closest&&e.target.closest('.st-key-dish_estop button,.st-key-dish_estop_bar button,.st-key-dish_estop_side button'))
+fetch(w.__dishStop,{{method:'POST',mode:'no-cors',keepalive:true}}).catch(()=>{{}})}},true)}})()</script>""", unsafe_allow_javascript=True)
+    except TypeError:                                   # older Streamlit: the button works through the page only
+        pass
+
+
+def _estop():
+    _st.session_state.pop("dish_no", None)
+    dish.get().stop("STOP")
+
+
+def _hpbw(D):
+    s = active.setup(D) or {}
+    f, d = active.band_ghz(D), s.get("D_m")
+    if not d:
+        return f, None
+    return f, sunscan.hpbw_deg(f, float(d), sunscan.k_from_taper(float(s.get("edge_taper_db") or 12.0)))
+
+
+# ------------------------------------------------------------------ pages
+def tab(D, errors_page):
+    _st.html(CSS)
+    p = st.segmented_control("Pagina del tracking", list(PAGES), format_func=PAGES.get, default="track", key="dish_page",
+                             label_visibility="collapsed") or "track"
+    if p == "err":
+        errors_page(D)
+        return
+    d = dish.get()
+    if not d.open:
+        _connect_box(D, d)
+    else:
+        c = st.columns([8.4, 1], vertical_alignment="center")
+        with c[0]:
+            _frag(1)(_status_bar)(D)
+        c[1].button("⏏️ Scollega", key="dish_off", width="stretch", on_click=_disconnect,
+                    help="ferma la parabola se si muove, poi libera la porta")
+    _enc_page(D, d) if p == "enc" else _track_page(D, d)
+    _quick_js()
+
+
+def _disconnect():
+    dish.get().disconnect()
+    openems_local.save_settings(dd_live=False)
+
+
+def _connect_box(D, d):
+    from emelab import gpsdo
+    sets = openems_local.load_settings()
+    ports = sorted(p[0] for p in gpsdo.serial_ports())
+    saved = sets.get("dish_port") or ""
+    opts = list(dict.fromkeys(([saved] if saved else []) + ports))
+    with st.container(border=True):
+        c = st.columns([1.1, 1.3, 1, 1.2, 3.4], vertical_alignment="bottom")
+        how = c[0].selectbox("Collegamento", ["serial", "tcp"], index=int(sets.get("dish_link") == "tcp"), key="dish_link",
+                             format_func={"serial": "USB / seriale", "tcp": "Ethernet"}.get)
+        if how == "serial":
+            port = c[1].selectbox("Porta COM", opts, index=0 if opts else None, key="dish_port", accept_new_options=True)
+            baud = c[2].number_input("Velocità", 9600, 921600, int(sets.get("dish_baud") or bus.BAUD), 9600, key="dish_baud")
+        else:
+            port = c[1].text_input("Indirizzo del Controller", sets.get("dish_host") or "", key="dish_host")
+            baud = c[2].number_input("Porta Modbus", 1, 65535, int(sets.get("dish_tcp") or bus.TCP_PORT), key="dish_tcp")
+        if c[3].button("🔌 Collega", type="primary", key="dish_on", width="stretch", disabled=not port):
+            try:
+                if how == "serial":
+                    d.connect(port=str(port).strip(), baud=int(baud))
+                    openems_local.save_settings(dish_port=str(port).strip(), dish_baud=int(baud), dish_link=how)
+                else:
+                    d.connect(host=str(port).strip(), tcp_port=int(baud))
+                    openems_local.save_settings(dish_host=str(port).strip(), dish_tcp=int(baud), dish_link=how)
+                openems_local.save_settings(dish_native=True, dd_live=True)
+                _st.session_state.pop("dish_no", None)
+                _st.rerun()
+            except dish.DishError as e:
+                _st.session_state["dish_no"] = str(e)
+        c[4].markdown("**⚪ Controller non collegato.** Collegarsi legge soltanto: i motori restano bloccati finché non li "
+                      "abiliti tu. DriverDish deve essere chiuso, la porta è una sola.")
+        no = _st.session_state.pop("dish_no", None)
+        if no:
+            st.error(no)
+
+
+def _status_bar(D):
+    d = dish.get()
+    now = datetime.now(timezone.utc)
+    r, m = d.last or {}, d.motion
+    age = (now - r["utc"]).total_seconds() if r.get("utc") else None
+    col, bits = ("#f1f3f6", "#c3c9d2"), []
+    if d.message and not d.armed and d.message != "arrivata":
+        col = ("#fdecec", "#e79a9a")
+        head = "🔴 " + ("STOP" if d.message == "STOP" else T("STOP DI PROTEZIONE")) + " · " + T("MOTORI BLOCCATI")
+        if d.message != "STOP":
+            bits.append(f"<b>{html.escape(T(d.message))}</b>")
+        else:
+            bits.append(T("EMELab non invia più comandi"))
+    elif not d.armed:
+        head = "🔒 " + T("MOTORI BLOCCATI")
+        bits.append(T("leggo soltanto"))
+    elif m and m["kind"] == "track":
+        col, head = ("#eaf6ec", "#bfe3c5"), "🟢 " + T("TRACKING ATTIVO")
+        bits.append(T(dish.TARGETS.get(m["key"], "")))
+    elif m:
+        col, head = ("#e8f1fb", "#b5cfeb"), "🔵 " + T("IN MOVIMENTO")
+    else:
+        head = "🟡 " + T("MOTORI ABILITATI") + ", " + T("parabola ferma")
+    bits.append(T("Controller") + f" <b>{html.escape(d.link)}</b> · fw {d.firmware}")
+    if d.error:
+        bits.append(f"<b style='color:{RED}'>⚠️ {html.escape(T(d.error))}</b>")
+    elif age is not None:
+        bits.append(T("Ultima lettura {s} s fa").format(s=num(age, 1)))
+    _, hp = _hpbw(D)
+    if m and m["kind"] == "track" and r.get("err_az") is not None:
+        e = math.hypot(r["err_az"] * math.cos(math.radians(r["dish_el"])), r["err_el"])
+        bits.append(T("Errore sul cielo") + f" <b>{num(e)}°</b>" + (" · " + T("perdita") + f" <b>{num(ea3hmj.pointing_loss_db(e, hp), 2)} dB</b>" if hp else ""))
+    w = _windows_now(D, d)
+    if w and w[0][0] <= now < w[0][1]:
+        s = int((w[0][1] - now).total_seconds() // 60)
+        bits.append(T("Fine finestra utile fra") + f" <b>{s // 60} h {s % 60:02d} min</b>")
+    _st.html(f"<div class='dbar' style='background:{col[0]};border-color:{col[1]}'><b>{head}</b>" + "".join(f"<span>{b}</span>" for b in bits)
+             + f"<span style='margin-left:auto'><b>{_local(now):%H:%M:%S}</b> · {now:%H:%M} UTC</span></div>")
+
+
+# ------------------------------------------------------------------ Tracking
+def _radec():
+    S = _st.session_state
+    return (float(S.get("dish_ra") or 0.0) * 15.0, float(S.get("dish_dec") or 0.0))
+
+
+def _target() -> str:
+    return _st.session_state.get("dish_target") or "moon"
+
+
+def _track_page(D, d):
+    if d.open:
+        _limits_box(d)
+    c = st.columns([1.05, 3, 1.35], gap="small")
+    with c[0]:
+        with st.container(key="dish_estop"):
+            st.button("STOP", key="dish_estop_b", on_click=_estop)       # no help text: it would cover the status bar
+        st.selectbox("Bersaglio", list(dish.TARGETS) + [MANUAL], key="dish_target",
+                     format_func=lambda k: dish.TARGETS.get(k, "✍️ AZ / EL a mano"))
+        if _target() == MANUAL:
+            a = st.columns(2)
+            r = d.last or {}
+            a[0].number_input("AZ (°)", -360.0, 720.0, float(round(r.get("dish_az", 90.0), 2)), 0.1, key="dish_maz")
+            a[1].number_input("EL (°)", -90.0, 200.0, float(round(r.get("dish_el", 45.0), 2)), 0.1, key="dish_mel")
+        elif _target() == "radec":
+            a = st.columns(2)
+            a[0].number_input("AR (ore)", 0.0, 24.0, 5.5755, 0.01, format="%.4f", key="dish_ra")
+            a[1].number_input("Dec (°)", -90.0, 90.0, 22.0145, 0.1, format="%.4f", key="dish_dec")
+        _frag(1.5)(_controls)(D)
+    with c[1]:
+        _frag(1)(_dials)(D)
+    with c[2]:
+        _frag(3)(_beam)(D)
+    c = st.columns([1.05, 1.5, 1.5, 1.35], gap="small")
+    with c[0]:
+        _frag(1.5)(_jog)(D)
+    with c[1]:
+        _frag(5)(_error_chart)(D)
+    with c[2]:
+        _frag(60)(_pass_chart)(D)
+    with c[3]:
+        _frag(60)(_window_table)(D)
+
+
+def _start(D):
+    d, k = dish.get(), _target()
+    _st.session_state.pop("dish_no", None)
+    if k == MANUAL:
+        _say(d.goto, _st.session_state.get("dish_maz"), _st.session_state.get("dish_mel"))
+    else:
+        _say(d.track, k, D.station() or {}, _radec() if k == "radec" else None)
+
+
+def _controls(D):
+    d = dish.get()
+    on = bool(d.open and d.armed)
+    trk = bool(d.motion)
+    if not on:
+        st.button("🔓 Abilita i motori", key="dish_arm", width="stretch", disabled=not d.open or bool(d.limits_problem()),
+                  on_click=lambda: _say(d.arm), help="non muove nulla: da qui in poi i comandi arrivano alla parabola")
+    else:
+        st.button("🔒 Blocca i motori", key="dish_disarm", width="stretch", on_click=_estop)
+    man = _target() == MANUAL
+    st.button("▶ Vai alla posizione" if man else "▶ Avvia il tracking", type="primary", key="dish_go", width="stretch",
+              disabled=not on or trk, on_click=_start, args=(D,))
+    a = st.columns(2)
+    p = {ax: (d.params[ax] or {}) for ax in ("az", "el")}
+    where = lambda n: " · ".join(f"{ax.upper()} {num(p[ax].get(n), 1)}°" for ax in p)
+    a[0].button("🅿️ Parcheggio", key="dish_park", width="stretch", disabled=not on or trk, on_click=lambda: _say(d.park),
+                help=where("Parking"))
+    a[1].button("🌬️ Vento", key="dish_stow", width="stretch", disabled=not on or trk,
+                on_click=lambda: _say(d.park, "PositionStow"), help=where("PositionStow"))
+    no = _st.session_state.get("dish_no")
+    if no:
+        st.error(no)
+
+
+def _jog(D):
+    d = dish.get()
+    m = d.motion
+    trk = bool(m and m["kind"] == "track")
+    st.markdown("**🎮 Sposta l'offset**" if trk else "**🎮 Muovi a mano**")
+    step = st.segmented_control("Passo", STEPS, default=0.1, key="dish_step", label_visibility="collapsed", width="stretch",
+                                format_func=lambda v: num(v, 2 if v < 0.1 else 1 if v < 1 else 0) + "°") or 0.1
+    off = not (d.open and d.armed) or bool(m and not trk)
+    a = st.columns(4)
+    for col, (lbl, ax, sg) in zip(a, (("◀", "az", -1), ("▲", "el", 1), ("▼", "el", -1), ("▶", "az", 1))):
+        col.button(lbl, key="dish_j" + ax + str(sg), width="stretch", disabled=off, on_click=lambda ax=ax, sg=sg: _say(d.jog, ax, sg * step),
+                   help=f"{ax.upper()} {'+' if sg > 0 else '−'}")
+    st.button(T("Azzera l'offset") + f" (AZ {num(d.off['az'], 3, True)}° · EL {num(d.off['el'], 3, True)}°)", key="dish_off0", width="stretch",
+              disabled=bool(m and not trk) or not any(d.off.values()), on_click=lambda: _say(d.set_offset, 0.0, 0.0))
+
+
+def dial(val, tgt, lim, el=False) -> str:
+    """Dial as an image (st.html drops inline SVG): green arc = allowed, needle = dish, yellow = target."""
+    cx, cy, r = (70, 196, 172) if el else (150, 131, 122)
+
+    def p(a, q):
+        t = math.radians(-a) if el else math.radians(a - 90)
+        return cx + q * math.cos(t), cy + q * math.sin(t)
+
+    def arc(a0, a1, q, col, w):
+        (x0, y0), (x1, y1) = p(a0, q), p(a1, q)
+        return (f'<path d="M{x0:.1f} {y0:.1f}A{q} {q} 0 {int(a1 - a0 > 180)} {0 if el else 1} {x1:.1f} {y1:.1f}" fill="none" '
+                f'stroke="{col}" stroke-width="{w}"/>')
+    s = [arc(0, 90, r, "#f3d6d6", 12) if el else f'<circle cx="{cx}" cy="{cy}" r="{r}" fill="none" stroke="#f3d6d6" stroke-width="12"/>']
+    if lim:
+        lo, hi = (max(lim[0], 0), min(lim[1], 90)) if el else lim
+        if hi - lo >= 360:
+            s.append(f'<circle cx="{cx}" cy="{cy}" r="{r}" fill="none" stroke="#bfe3c5" stroke-width="12"/>')
+        elif hi > lo:
+            s.append(arc(lo, hi, r, "#bfe3c5", 12))
+    names = {0: "N", 90: "E", 180: "S", 270: "O" if i18n.get_lang() == "it" else "W"}
+    for a in (range(0, 91, 10) if el else range(0, 360, 30)):
+        (x0, y0), (x1, y1), (xt, yt) = p(a, r - 8), p(a, r - 15), p(a, r - 27)
+        s.append(f'<line x1="{x0:.1f}" y1="{y0:.1f}" x2="{x1:.1f}" y2="{y1:.1f}" stroke="#777"/><text x="{xt:.1f}" y="{yt + 4:.1f}" '
+                 f'font-size="12" text-anchor="middle" fill="#777">{a if el else names.get(a, a)}</text>')
+    if val is not None:
+        x, y = p(val, r - 40)
+        s.append(f'<line x1="{cx}" y1="{cy}" x2="{x:.1f}" y2="{y:.1f}" stroke="{BLUE}" stroke-width="5" stroke-linecap="round"/>')
+    s.append(f'<circle cx="{cx}" cy="{cy}" r="6" fill="{BLUE if val is not None else GREY}"/>')
+    if tgt is not None and (not el or tgt >= -2):
+        x, y = p(tgt, r)
+        s.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="9" fill="#f4c430" stroke="#fff" stroke-width="1.5"/>')
+    vb = "30 8 262 200" if el else "17 -2 266 266"
+    w, h = vb.split()[2:]
+    svg = f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{vb}" width="{w}" height="{h}" font-family="sans-serif">{"".join(s)}</svg>'
+    return f'<img style="width:100%;height:{215 if el else 425}px;object-fit:contain" src="data:image/svg+xml;base64,{base64.b64encode(svg.encode()).decode()}">'
+
+
+# protection shown → words of the message of a stop that it caused
+PROTECTIONS = (("Dentro i limiti AZ ed EL", "limiti"), ("Limiti anche nel Controller", "limiti nel Controller"),
+               ("Controller che risponde", "non risponde"), ("Encoder senza salti", "salto"),
+               ("Il motore gira e l'encoder cambia", "encoder non cambia"), ("Va verso il bersaglio", "si allontana"),
+               ("Nessun movimento non chiesto", "senza comando"), ("Finecorsa e stow liberi", "finecorsa|stow"),
+               ("Orologio e PC regolari", "orologio|fermo|aperta"))
+
+
+def protections(d) -> list[tuple[bool | None, str]]:
+    """(✅ True, ❌ False, ➖ not known, text) of each protection, from the present readings and from the last stop."""
+    out = []
+    c = d.coils
+    for i, (txt, words) in enumerate(PROTECTIONS):
+        if not d.open or not d.params["az"] or (i < 2 and not d.own_limits()):      # limits still to be confirmed
+            out.append((None, txt))
+            continue
+        ok = not (d.message and not d.armed and any(w in d.message for w in words.split("|")))
+        if i == 0:
+            lim = {ax: d.limits(ax) for ax in ("az", "el")}
+            ok = ok and all(lim[ax] and lim[ax][0] <= d.params[ax]["Position"] <= lim[ax][1] for ax in lim)
+        elif i == 1:
+            ok = ok and d.limits_problem() is None
+        elif i == 2:
+            ok = ok and d.connected
+        elif i == 7:
+            ok = ok and not any(c[bus.COIL_AZ_CW_LIMIT:bus.COIL_STOW + 1])
+        out.append((ok, txt))
+    return out
+
+
+def _target_now(D, d):
+    r = d.last or {}
+    if d.motion:
+        return r.get("target_az"), r.get("target_el")
+    k, S, stn = _target(), _st.session_state, D.station() or {}
+    if k == MANUAL:
+        return S.get("dish_maz"), S.get("dish_mel")
+    if stn.get("lat") is None or stn.get("lon") is None:
+        return None, None
+    return dish.target_azel(k, datetime.now(timezone.utc), stn, _radec())
+
+
+def _dials(D):
+    d = dish.get()
+    r = d.last or {}
+    tgt = _target_now(D, d)
+    c = st.columns([1.2, 1], gap="small")               # Ivan: the azimuth circle must be large
+    trk = bool(d.motion and d.motion["kind"] == "track")
+    for col, ax, ttl, t in ((c[0], "az", "AZIMUT", tgt[0]), (c[1], "el", "ELEVAZIONE", tgt[1])):
+        v, lim = r.get("dish_" + ax), d.limits(ax)
+        off = d.off[ax] if (_target() != MANUAL and not d.motion) or trk else 0.0
+        e = None if v is None or t is None else t + off - v if ax == "el" else (t + off - v + 180) % 360 - 180
+        head = T(ttl) + (f" <span>· {T('limiti')} {num(lim[0], 0)}°…{num(lim[1], 0)}°"
+                         + (f" · {T('margine')} {num(min(v - lim[0], lim[1] - v), 1)}°" if v is not None else "") + "</span>" if lim else "")
+        col.html(f"<div class='dcard'><h5>{head}</h5>{dial(v, t, lim, ax == 'el')}<div style='display:flex;justify-content:space-between;"
+                 f"align-items:end'><div><div style='color:{BLUE};font-size:.8rem'>{T('Parabola')}</div><div class='dbig' style='color:{BLUE}'>"
+                 f"{num(v)}{'°' if v is not None else ''}</div></div><div class='dkv'><span>🟡 {T('Bersaglio')}</span><span>{num(t)}°</span>"
+                 f"<span>{T('Errore')}</span><span style='color:{GREEN if trk and e is not None and abs(e) < .05 else 'inherit'}'>{num(e, 3, True)}°</span>"
+                 f"<span>Offset</span><span>{num(d.off[ax], 3, True)}°</span></div></div></div>")
+    c[1].html(f"<div class='dcard'><h5>🛡️ {T('Protezioni')} <span>· {T('se una scatta: STOP e motori bloccati')}</span></h5>"
+             "<div class='dprot'>" + "".join(f"<span>{ {True: '✅', False: '❌', None: '➖'}[ok]} {T(x)}</span>" for ok, x in protections(d)) + "</div></div>")
+
+
+def _beam(D):
+    d = dish.get()
+    f, hp = _hpbw(D)
+    r, k = d.last or {}, (d.motion or {}).get("key") or _target()
+    stn = D.station() or {}
+    fig, th = go.Figure(), np.linspace(0, 2 * np.pi, 90)
+    lim = 0.5
+    if hp:
+        lim = max(0.45, hp * 0.75)
+        for q, n, ds, col in ((hp / 2, "HPBW/2", "dash", ORANGE), (hp / 10, "HPBW/10", "solid", GREEN)):
+            fig.add_scatter(x=q * np.cos(th), y=q * np.sin(th), mode="lines", line=dict(color=col, dash=ds, width=2), name=n)
+    if k in ("moon", "sun") and stn.get("lat") is not None:
+        s = astro.sky(datetime.now(timezone.utc), stn["lat"], stn["lon"], stn.get("height_m") or 0.0)
+        q = (s.moon if k == "moon" else s.sun).diam_deg / 2
+        fig.add_scatter(x=q * np.cos(th), y=q * np.sin(th), fill="toself", fillcolor="rgba(244,196,48,.25)", line=dict(color=GOLD),
+                        name="Luna" if k == "moon" else "Sole")
+    t = _target_now(D, d)
+    if r.get("dish_az") is not None and t[0] is not None:
+        off = d.off if k not in (MANUAL, "point") else {"az": 0.0, "el": 0.0}
+        x = ((r["dish_az"] - off["az"] - t[0] + 180) % 360 - 180) * math.cos(math.radians(r["dish_el"]))
+        y = r["dish_el"] - off["el"] - t[1]
+        if max(abs(x), abs(y)) <= lim:
+            fig.add_scatter(x=[x], y=[y], mode="markers", marker=dict(symbol="cross-thin", size=20, line=dict(width=3, color=BLUE)), name="Centro del fascio")
+        else:
+            fig.add_annotation(text=T("fascio lontano dal bersaglio") + f": {num(math.hypot(x, y), 1)}°", x=0, y=lim * .9, showarrow=False, font_color=RED)
+    fig.update_layout(title=dict(text=T("Fascio e bersaglio, in scala") + f" · {band_label(f)}", font_size=15), height=400, margin=dict(l=5, r=5, t=34, b=5),
+                      legend=dict(orientation="h", y=-.1, font_size=11), xaxis=dict(range=[-lim, lim], ticksuffix="°"),
+                      yaxis=dict(range=[-lim, lim], scaleanchor="x", ticksuffix="°"))
+    st.plotly_chart(fig, width="stretch", key="dish_beam")
+
+
+def _error_chart(D):
+    d = dish.get()
+    now = datetime.now(timezone.utc)
+    _, hp = _hpbw(D)
+    h = [(t, x) for t, x in list(d.history) if (now - t).total_seconds() < 600 and x.get("tracking") and x.get("err_az") is not None]
+    fig = go.Figure()
+    for k, n, col in (("err_az", "AZ", BLUE), ("err_el", "EL", ORANGE)):
+        fig.add_scatter(x=[_local(t) for t, _ in h], y=[x[k] for _, x in h], name=n, line=dict(color=col, width=1.3))
+    top = 0.1
+    if hp:
+        top = max(0.05, hp / 10 * 1.4)
+        for y in (hp / 10, -hp / 10):
+            fig.add_hline(y=y, line_dash="dot", line_color=GREEN)
+        if h:
+            fig.add_annotation(x=_local(h[0][0]), y=hp / 10, text="HPBW/10", showarrow=False, yshift=9, xanchor="left", font_size=11)
+    if not h:
+        fig.add_annotation(text=T("il grafico parte con il tracking"), x=.5, y=.5, xref="paper", yref="paper", showarrow=False, font_color=GREY)
+        fig.update_xaxes(visible=False)
+    else:
+        top = max(top, min(1.0, 1.1 * max(max(abs(x["err_az"]), abs(x["err_el"])) for _, x in h[-60:])))
+    fig.update_layout(title=dict(text="Errore di tracking, ultimi 10 minuti", font_size=15), height=225, margin=dict(l=5, r=5, t=34, b=5),
+                      yaxis=dict(range=[-top, top], ticksuffix="°"), legend=dict(orientation="h", y=1.18, x=.72))
+    st.plotly_chart(fig, width="stretch", key="dish_err")
+
+
+def _useful_limits(d) -> dict:
+    """Limits for the times when a target can be followed: those in force, else (controller not connected) those confirmed."""
+    own = d.own_limits() or {}
+    out = {}
+    for ax in ("az", "el"):
+        lim = (d.limits(ax) if d.open and d.params[ax] else None) or own.get(ax)
+        out[ax] = (float(lim[0]) + dish.MARGIN, float(lim[1]) - dish.MARGIN) if lim else None
+    return out
+
+
+@_st.cache_data(ttl=1800, max_entries=20, show_spinner=False)
+def _windows(key, lat, lon, h, az, el, off, radec, start, days=7.0):
+    return dish.windows(key, {"lat": lat, "lon": lon, "height_m": h}, {"az": az, "el": el}, start, days, off, radec)
+
+
+def _windows_now(D, d, days=7.0):
+    k = (d.motion or {}).get("key") or _target()
+    stn, lim = D.station() or {}, _useful_limits(d)
+    if k not in dish.TARGETS or stn.get("lat") is None or stn.get("lon") is None or not lim["az"] or not lim["el"]:
+        return []
+    now = datetime.now(timezone.utc)
+    start = now.replace(minute=0, second=0, microsecond=0)
+    w = _windows(k, stn["lat"], stn["lon"], stn.get("height_m") or 0.0, lim["az"], lim["el"], (round(d.off["az"], 2), round(d.off["el"], 2)),
+                 _radec() if k == "radec" else None, start, days)
+    return [x for x in w if x[1] > now]
+
+
+def _why_no_window(D, d) -> str:
+    stn = D.station() or {}
+    if stn.get("lat") is None:
+        return "inserisci la posizione nella scheda Stazione"
+    if not d.own_limits():
+        return "collega il Controller e conferma i limiti: qui compaiono gli orari utili"
+    return "nessuna finestra utile nei prossimi 7 giorni"
+
+
+def _pass_chart(D):
+    d = dish.get()
+    k = (d.motion or {}).get("key") or _target()
+    k = k if k in dish.TARGETS else "moon"
+    stn = D.station() or {}
+    if stn.get("lat") is None:
+        st.info("inserisci la posizione nella scheda Stazione")
+        return
+    now = datetime.now(timezone.utc)
+    w = _windows_now(D, d)
+    t0 = (min(now, w[0][0]) if w and (w[0][0] - now).total_seconds() < 16 * 3600 else now) - timedelta(hours=1)
+    ts = [t0 + timedelta(minutes=10 * i) for i in range(109)]
+    el = [dish.target_azel(k, t, stn, _radec())[1] for t in ts]
+    fig = go.Figure(go.Scatter(x=[_local(t) for t in ts], y=el, line=dict(color=GOLD, width=2.5), name=dish.TARGETS[k]))
+    for a, b, _ in w:
+        if a < ts[-1]:
+            fig.add_vrect(x0=_local(a), x1=_local(min(b, ts[-1])), fillcolor=GREEN, opacity=.13, line_width=0)
+            fig.add_annotation(x=_local(a), y=8, text=f"{T('utile')} {_local(a):%H:%M}–{_local(b):%H:%M}", showarrow=False, xanchor="left", font_size=12)
+    fig.add_vline(x=_local(now), line_color=BLUE)
+    fig.update_layout(title=dict(text="Passaggio e limiti, ora locale", font_size=15), height=225, margin=dict(l=5, r=5, t=34, b=5),
+                      yaxis=dict(range=[0, 90], ticksuffix="°"), xaxis=dict(range=[_local(ts[0]), _local(ts[-1])]), showlegend=False)
+    st.plotly_chart(fig, width="stretch", key="dish_pass")
+
+
+def _window_table(D):
+    d = dish.get()
+    k = (d.motion or {}).get("key") or _target()
+    w = _windows_now(D, d)
+    name = T(dish.TARGETS.get(k, "✍️ AZ / EL a mano"))
+    head = f"<h5>{T('Finestra utile')} · {name} <span>· {T('dentro i limiti, ora locale')}</span></h5>"
+    if not w:
+        _st.html(f"<div class='dcard'>{head}<span class='dgrey'>{T(_why_no_window(D, d)) if k in dish.TARGETS else '—'}</span></div>")
+        return
+    now = datetime.now(timezone.utc)
+    days = ["lun", "mar", "mer", "gio", "ven", "sab", "dom"] if i18n.get_lang() == "it" else ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+    rows = ""
+    for a, b, e in w[:6]:
+        m = int((b - a).total_seconds() // 60)
+        rows += (f"<tr{' style=background:rgba(44,160,44,.12)' if a <= now < b else ''}><td>{days[_local(a).weekday()]} {_local(a):%d/%m}</td>"
+                 f"<td>{_local(a):%H:%M}</td><td>{_local(b):%H:%M}</td><td>{m // 60} h {m % 60:02d}</td><td>{e:.0f}°</td></tr>")
+    _st.html(f"<div class='dcard'>{head}<table class='dtab'><tr><th></th><th>{T('dalle')}</th><th>{T('alle')}</th><th>{T('durata')}</th>"
+             f"<th>EL max</th></tr>{rows}</table></div>")
+
+
+# ------------------------------------------------------------------ limits
+def _limits_box(d, always=False):
+    why = d.limits_problem()
+    if not why and not always:
+        return
+    c0 = d.controller_limits()
+    with st.container(border=True):
+        if why:
+            st.info(why)
+        if not c0["az"] or not c0["el"]:
+            return
+        raw = openems_local.load_settings().get("dish_limits") or {}
+
+        lo, top = {"az": -360.0, "el": -90.0}, {"az": 720.0, "el": dish.EL_TOP}
+
+        def start(ax, i):
+            v = (raw.get(ax) or c0[ax])[i]
+            return float(min(max(v, lo[ax]), top[ax]))
+        c = st.columns([1, 1, 1, 1, 1.5, 2.6], vertical_alignment="bottom")
+        v = [c[i].number_input(l, lo[ax], top[ax], start(ax, j), 1.0, key=f"dish_lim_{ax}{j}")
+             for i, (l, ax, j) in enumerate((("AZ minimo (°)", "az", 0), ("AZ massimo (°)", "az", 1), ("EL minimo (°)", "el", 0), ("EL massimo (°)", "el", 1)))]
+        if c[4].button("✅ Confermo questi limiti", key="dish_lim_ok", type="primary" if why else "secondary", width="stretch",
+                       disabled=any(x is None for x in v)):
+            _say(d.confirm_limits, (v[0], v[1]), (v[2], v[3]), done="Limiti confermati")
+            _st.rerun()
+        c[5].caption(T("EMELab non manda mai la parabola fuori da questi limiti. Nel Controller ci sono") +
+                     f" AZ {c0['az'][0]:g}°…{c0['az'][1]:g}°, EL {c0['el'][0]:g}°…{c0['el'][1]:g}°: " + T("quando confermi, EMELab scrive i tuoi anche lì dopo aver salvato una copia."))
+        if all(x is not None for x in v) and (v[0] < c0["az"][0] or v[1] > c0["az"][1] or v[2] < c0["el"][0] or v[3] > c0["el"][1]):
+            st.error("Attenzione: più larghi dei limiti che ci sono ora nel Controller. Conferma solo se la parabola ci arriva senza toccare.")
+        no = _st.session_state.get("dish_no")
+        if no and always:
+            st.error(no)
+
+
+# ------------------------------------------------------------------ Encoder e assi
+def _enc_page(D, d):
+    if not d.open or not d.params["az"]:
+        st.info("Collega il Controller: qui compaiono i parametri letti da lui.")
+        _import_box(d)
+        return
+    c = st.columns([1, 1, 1.3, 1.3, 1.6], vertical_alignment="bottom")
+    if c[0].button("🔄 Rileggi tutto", key="dish_reread", width="stretch"):
+        for k in [k for k in _st.session_state if str(k).startswith("dishp_")]:
+            del _st.session_state[k]
+        _st.rerun()
+    if c[1].button("💾 Salva una copia", key="dish_copy", width="stretch"):
+        p = _say(d.save_copy)
+        if p:
+            _st.toast(T("Copia salvata") + ": " + Path(p).name)
+    with c[2].popover("↩️ Ripristina una copia", width="stretch"):
+        _restore_box(d)
+    with c[3].popover("📥 Importa da DriverDish", width="stretch"):
+        _import_box(d)
+    with c[4].container(key="dish_estop_bar"):
+        st.button("⛔ STOP", key="dish_estop_b2", on_click=_estop, width="stretch")
+    no = _st.session_state.get("dish_no")
+    if no:
+        st.error(no)
+    done = _st.session_state.pop("dish_done", None)
+    if done:
+        st.success(done)
+    cols = st.columns(2, gap="medium")
+    for col, ax in zip(cols, ("az", "el")):
+        with col.container(border=True):
+            _axis_form(D, d, ax)
+    _limits_box(d, always=True)
+
+
+def formula(p: dict) -> str:
+    t, b = p["EncoderType"], p["EncoderBits"]
+    return {1: f"360° − conteggio × 360° / 2^{b} + offset", 2: "conteggio / 1000 + offset", 104: "conteggio / 1000 + offset",
+            105: "conteggio / 1000 + offset"}.get(t, "")
+
+
+def _live_reading(ax):
+    d = dish.get()
+    p = d.params[ax]
+    if not p:
+        return
+    _st.html(f"<div class='dcard'><h5>{T('Lettura dal vivo')}</h5><div class='dkv'><span>{T('Conteggio')}</span><span>{p['ReadEncoder']}</span>"
+             f"<span>{T('Angolo del sensore')}</span><span>{num(p['Position'] - p['OffSet'])}°</span><span>Offset</span><span>{num(p['OffSet'])}°</span></div>"
+             f"<div class='dbig' style='color:{BLUE};margin-top:4px'>{num(p['Position'])}°</div><div style='font-size:.78rem;color:{GREY}'>{T(formula(p))}</div></div>")
+
+
+def _num(box, label, ax, name, p, new, step=None, fmt=None, key=None, **kw):
+    f = bus.ALL_REGS[name][1] == "f"
+    v = round(float(p[name]), 4) if f else int(p[name])
+    x = box.number_input(label, value=v, step=step or (0.1 if f else 1), format=fmt or ("%.3f" if f else "%d"), key=key or f"dishp_{ax}_{name}", **kw)
+    if abs(x - v) > (5e-5 if f else 0):
+        new[name] = x
+
+
+def _axis_form(D, d, ax):
+    p, new = d.params[ax], {}
+    types = dish.AZ_TYPES if ax == "az" else dish.EL_TYPES
+    st.markdown("##### " + T("AZIMUT" if ax == "az" else "ELEVAZIONE"))
+    c = st.columns([1.25, 1])
+    with c[0]:
+        opts = list(types) if p["EncoderType"] in types else [p["EncoderType"], *types]
+        typ = st.selectbox("**1 · Tipo di encoder**", opts, index=opts.index(p["EncoderType"]), format_func=lambda k: types.get(k, str(k)), key=f"dishp_{ax}_type")
+        if typ != p["EncoderType"]:
+            new["EncoderType"] = typ
+        b = st.columns(3)
+        _num(b[0], "Bit", ax, "EncoderBits", p, new)
+        _num(b[1], "Moltiplicatore", ax, "EncoderMulti", p, new)
+        _num(b[2], "Giri", ax, "Turn", p, new)
+        if d.has_custom and typ in (5, 109):
+            b = st.columns(5)
+            for q, (l, n) in zip(b, (("Registro encoder", "EncoderRegister"), ("Formato", "EncoderFormat"), ("Sottrai", "EncoderSubtract"), ("Moltiplica", "EncoderMul"), ("Dividi", "EncoderDiv"))):
+                _num(q, l, ax, n, p, new)
+    with c[1]:
+        _frag(1)(_live_reading)(ax)
+    st.markdown("**2 · Taratura dello zero**")
+    c = st.columns([1.1, 1, 1.5], vertical_alignment="bottom")
+    ref = c[0].selectbox("Riferimento", ["none", "sun", "moon", "hand"], key=f"dishp_{ax}_ref",
+                         format_func={"none": "Lascia com'è", "sun": "☀️ Sole", "moon": "🌕 Luna", "hand": "📐 Angolo misurato"}.get,
+                         help="Sole o Luna: porta prima la parabola sul massimo del rumore, poi scegli il riferimento")
+    stn = D.station() or {}
+    if ref != "none":
+        true = None
+        if ref == "hand":
+            true = c[1].number_input("Angolo vero (°)", value=round(p["Position"], 3), step=0.01, format="%.3f", key=f"dishp_{ax}_true")
+        elif stn.get("lat") is None:
+            c[1].caption("inserisci la posizione nella scheda Stazione")
+        else:
+            true = dish.target_azel(ref, datetime.now(timezone.utc), stn)[0 if ax == "az" else 1]
+            c[1].metric("Angolo vero (°)", num(true))
+        if true is not None:
+            z = dish.new_zero(p["OffSet"], p["Position"], true)
+            ch = z - p["OffSet"]
+            if abs(ch) > 5e-4:
+                new["OffSet"] = round(z, 4)
+            c[2].html(f"<div class='dcard' style='background:rgba(255,170,40,.12)'>Offset {num(p['OffSet'])}° → <b>{num(z)}°</b><br>"
+                      f"<span style='font-size:.82rem'>{T('la lettura cambia di')} {num(ch, 3, True)}°</span></div>")
+            if abs(ch) > 2:
+                st.error("Cambio grande: con lo zero si spostano anche i limiti. Controlla dove si ferma davvero la parabola.")
+            if d.off[ax] and ref != "hand":
+                st.caption("Dopo la taratura azzera l'offset di EMELab nella pagina Tracking: altrimenti si somma.")
+    else:
+        _num(c[1], "Offset (°)", ax, "OffSet", p, new, 0.01)
+    st.markdown("**3 · Limiti, sosta e velocità**")
+    c = st.columns(4)
+    for q, (l, n) in zip(c, (("Limite min (°)", "PositionMin"), ("Limite max (°)", "PositionMax"), ("Parcheggio (°)", "Parking"), ("Vento (°)", "PositionStow"))):
+        _num(q, l, ax, n, p, new, 1.0, "%.2f", help="−1 = nessun movimento" if n == "PositionStow" else None)
+    c = st.columns(4)
+    for q, (l, n, s) in zip(c, (("Precisione (°)", "Precision", 0.001), ("Rallenta a (°)", "FastSpeed", 0.1), ("PWM lento", "PWMlowSpeed", 100), ("PWM veloce", "PWMHighSpeed", 100))):
+        _num(q, l, ax, n, p, new, s)
+    with st.expander("Altri parametri"):
+        c = st.columns(3)
+        for q, (l, n) in zip(c, (("Ritardo impulsi", "PulseDelay"), ("Tempo massimo (s)", "TimeOutSec"), ("Decimali", "DecimalLen"))):
+            _num(q, l, ax, n, p, new)
+        if d.has_track:
+            st.caption("Inseguimento continuo (firmware 6)")
+            names = [n for n in bus.TRACK_REGS if bus.TRACK_REGS[n][2]]
+            c = st.columns(4)
+            for i, n in enumerate(names):
+                _num(c[i % 4], n, ax, n, p, new, 0.01)
+    c = st.columns([1.7, 1], vertical_alignment="center")
+    if new:
+        c[0].markdown(f"**{len(new)}** " + T("modifiche da scrivere") + ": " + ", ".join(f"{k} {p[k]:g} → {v:g}" for k, v in new.items()))
+    else:
+        c[0].caption("Nessuna modifica. EMELab salva una copia, scrive, rilegge e confronta; poi i motori restano bloccati.")
+    if c[1].button("✍️ Scrivi nel Controller", key=f"dish_write_{ax}", type="primary", width="stretch", disabled=not new or bool(d.motion)):
+        _st.session_state.pop("dish_no", None)
+        r = _say(d.write_params, ax, new)
+        if r:
+            _after_write(r)
+
+
+def _after_write(r):
+    S = _st.session_state
+    if r["bad"]:
+        S["dish_no"] = T("il Controller non ha accettato") + ": " + ", ".join(r["bad"])
+    else:
+        S["dish_done"] = T("Scritto e riletto: tutto uguale. Copia dei valori di prima") + ": " + Path(r["copy"]).name
+    for k in [k for k in S if str(k).startswith("dishp_")]:
+        del S[k]
+    _st.rerun()
+
+
+def _restore_box(d):
+    files = sorted((openems_local.config_dir() / "dish").glob("controller-*.json"), reverse=True)
+    if not files:
+        st.caption("Nessuna copia salvata.")
+        return
+    f = st.selectbox("Copia", files, format_func=lambda p: p.stem.replace("controller-", ""), key="dish_restore")
+    try:
+        old = json.loads(f.read_text(encoding="utf-8"))
+        diff = {ax: {k: v for k, v in old[ax].items() if k in d.params[ax] and bus.ALL_REGS[k][2] and abs(float(v) - float(d.params[ax][k])) > 1e-4}
+                for ax in ("az", "el")}
+    except (OSError, ValueError, KeyError, TypeError):
+        st.error("Copia illeggibile.")
+        return
+    for ax in diff:
+        for k, v in diff[ax].items():
+            st.markdown(f"{ax.upper()} · {k}: {d.params[ax][k]:g} → **{v:g}**")
+    if not any(diff.values()):
+        st.caption("Uguale a quello che c'è nel Controller.")
+    elif st.button("↩️ Scrivi questi valori", key="dish_restore_go", type="primary"):
+        r = None
+        for ax in diff:
+            if diff[ax]:
+                r = _say(d.write_params, ax, diff[ax])
+                if not r:
+                    return
+        _after_write(r)
+
+
+def _import_box(d):
+    st.caption("Prende da DriverDish porta, velocità e offset di puntamento. Encoder e limiti sono già nel Controller.")
+    texts = {}
+    for n in (DD_DRIVER, DD_APP):
+        try:
+            texts[n] = (DD_FOLDER / n).read_text(encoding="utf-8-sig")
+        except (OSError, ValueError):
+            pass
+    if not texts:
+        for f in st.file_uploader("File .setting della cartella config\\main di DriverDish", type=["setting", "xml"], accept_multiple_files=True, key="dish_imp_f") or []:
+            texts[DD_DRIVER if "ESP32" in f.name else DD_APP] = f.getvalue().decode("utf-8-sig", "replace")
+    if not texts:
+        return
+    try:
+        c = dish.driverdish_config(texts.get(DD_APP, ""), texts.get(DD_DRIVER, ""))
+    except (dish.DishError, ValueError):
+        st.error("file di DriverDish non riconosciuto")
+        return
+    st.markdown(f"**{c.get('port', '—')}** · {c.get('baud', '—')} · offset AZ {num(c.get('off_az', 0.0), 3, True)}° · EL {num(c.get('off_el', 0.0), 3, True)}°")
+    if st.button("Usa questi valori", key="dish_imp_go", type="primary", disabled=bool(d.motion)):
+        if c.get("port"):
+            openems_local.save_settings(dish_port=c["port"], dish_baud=int(c.get("baud") or bus.BAUD))
+        _say(d.set_offset, c.get("off_az", 0.0), c.get("off_el", 0.0), done="Valori importati")
+        _st.rerun()
+
+
+# ------------------------------------------------------------------ on every page
+@_st.cache_resource(show_spinner=False)
+def startup():
+    """Once per start of EMELab: the controller is never connected by itself, so the other tabs do not wait for it."""
+    if dish.native() and not dish.get().open:
+        openems_local.save_settings(dd_live=False)
+    return True
+
+
+def sidebar_stop():
+    """The STOP stays at hand in the other tabs too, while the motors are enabled."""
+    d = dish._one
+    if d is None or not d.open or not d.armed:
+        return
+    _st.html(CSS)
+    with st.container(key="dish_estop_side"):
+        st.button("⛔ STOP", key="dish_estop_b3", on_click=_estop, width="stretch")
+    _quick_js()

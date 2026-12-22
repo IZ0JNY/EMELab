@@ -177,6 +177,11 @@ def wait_ready(port: int, proc: subprocess.Popen | None = None, timeout: float =
 def stop(proc: subprocess.Popen) -> None:
     if proc.poll() is not None:
         return
+    try:
+        from emelab import dish                          # a dish that is moving is stopped before EMELab ends
+        dish.request_close()
+    except Exception:
+        pass
     if IS_WIN:
         subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"], capture_output=True, creationflags=NO_WINDOW)
     else:

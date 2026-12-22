@@ -295,9 +295,9 @@ def corrections(off: dict | None, prefix: str = "live"):
     limits). Off until enabled; manual only."""
     from emelab import rotor
     sets = openems_local.load_settings()
-    on = st.toggle("🛠️ Correzioni al rotore (DriverDish)", bool(sets.get("rotor_enabled", False)), key=f"{prefix}_rot_on",
-                   help="EMELab cambia solo gli offset di DriverDish (ao/eo), al massimo 0,25° per volta e sempre "
-                        "entro ±0,5°: DriverDish continua a inseguire la Luna")
+    on = st.toggle("🛠️ Correzioni al rotore", bool(sets.get("rotor_enabled", False)), key=f"{prefix}_rot_on",
+                   help="EMELab cambia solo gli offset di puntamento, al massimo 0,25° per volta e sempre "
+                        "entro ±0,5°: il tracking della Luna continua")
     if on != bool(sets.get("rotor_enabled", False)):
         openems_local.save_settings(rotor_enabled=on)
         rotor.reset_totals()
@@ -306,21 +306,21 @@ def corrections(off: dict | None, prefix: str = "live"):
     d, err = dd_status()
     host, port = sets.get("dd_host", "127.0.0.1"), int(sets.get("dd_port", 9999))
     if err == "off":
-        st.warning("Accendi «🔴 Leggi in tempo reale» nella scheda 🎯 Tracking: senza lo stato di DriverDish non mando correzioni.")
+        st.warning("Collega il Controller nella scheda 🎯 Tracking: senza la posizione della parabola non mando correzioni.")
         return
     p = rotor.plan(off["az_deg"], off["el_deg"], (d or {}).get("dish_el") or 0.0) if off else None
     if p and d:
         new_az, new_el = (d.get("off_az") or 0) + p["az"], (d.get("off_el") or 0) + p["el"]
         big = abs(p["az_full"]) > rotor.MAX_STEP_DEG or abs(p["el_full"]) > rotor.MAX_STEP_DEG
         st.caption(i18n.tr("Correzione proposta") + f": **Az {p['az']:+.3f}°** · **El {p['el']:+.3f}°** → "
-                   + i18n.tr("offset di DriverDish") + f" Az {new_az:+.3f}° · El {new_el:+.3f}° (" + i18n.tr("limite") + " ±0,5°)"
+                   + i18n.tr("offset di puntamento") + f" Az {new_az:+.3f}° · El {new_el:+.3f}° (" + i18n.tr("limite") + " ±0,5°)"
                    + (" · " + i18n.tr("max 0,25° per volta") if big else ""))
     why = rotor.preflight(d)
     c = st.columns([3, 2])
     if c[0].button("✅ Applica queste correzioni", key=f"{prefix}_apply", type="primary", width="stretch",
                    disabled=bool(why) or not p):
         r = rotor.apply(p["az"], p["el"], d, host, port)
-        st.toast((i18n.tr("Inviato a DriverDish") + ": " + " · ".join(r["sent"])) if r["ok"] else i18n.tr(r["error"]))
+        st.toast((i18n.tr("Inviato alla parabola") + ": " + " · ".join(r["sent"])) if r["ok"] else i18n.tr(r["error"]))
     if c[1].button("⏹️ STOP correzioni", key=f"{prefix}_stop", width="stretch"):
         rotor.stop()
         st.rerun()
@@ -333,7 +333,7 @@ def corrections(off: dict | None, prefix: str = "live"):
             r = rotor.apply(sg * step if ax == "az" else 0.0, sg * step if ax == "el" else 0.0, d, host, port, reason="passo")
             if not r["ok"]:
                 st.toast(i18n.tr(r["error"]))
-    with c[5].popover("📜", help=i18n.tr("Registro dei comandi mandati a DriverDish")):
+    with c[5].popover("📜", help=i18n.tr("Registro dei comandi mandati alla parabola")):
         log = rotor.totals()["log"]
         if log:
             st.dataframe([{"UTC": e["utc"], "Tipo": e["reason"], "Comandi": " ".join(e["cmds"])} for e in reversed(log)],
@@ -349,14 +349,14 @@ def _driverdish_quadrant(sets):
 
 
 def _driverdish_live():
-    st.markdown("**" + i18n.tr("🛰️ DriverDish") + "**")
+    st.markdown("**" + i18n.tr("🛰️ Parabola") + "**")
     d, err = dd_status()
     if err == "off":
-        st.info("Lettura di DriverDish spenta: accendi «🔴 Leggi in tempo reale» nella scheda 🎯 Tracking.")
+        st.info("Parabola non collegata: collega il Controller nella scheda 🎯 Tracking.")
         return
     if not d:
         from emelab import watchdog
-        st.warning(i18n.tr("DriverDish non risponde") + (f": {err}" if err else "")
+        st.warning(i18n.tr("La parabola non risponde") + (f": {err}" if err else "")
                    + (" · " + i18n.tr(watchdog.TELNET_HINT) if watchdog.refused(err) else ""))
         return
     tracking = d.get("tracking")
