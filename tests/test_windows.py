@@ -122,10 +122,10 @@ class _Window:
             f()
 
 
-def _wait(what, s=10):
+def _wait(what, s=10, show=lambda: ""):
     t0 = time.monotonic()
     while not what():
-        assert time.monotonic() - t0 < s
+        assert time.monotonic() - t0 < s, show()
         time.sleep(0.05)
 
 
@@ -202,10 +202,11 @@ def test_real_windows(tmp_path):
         windows.write_json(folder / "open-b.json", {"tab": "moon"})
         _wait(lambda: any("Luna" in t or "Moon" in t for t in tops(p.pid)), 90)
         h = next(h for t, h in tops(p.pid).items() if "Luna" in t or "Moon" in t)
-        place = desktop._Placement(length=ctypes.sizeof(desktop._Placement), show=1)
-        place.rect[:] = [40, 60, 1000, 700]
-        u.SetWindowPlacement(ctypes.c_void_p(h), ctypes.byref(place))
-        _wait(lambda: [o["place"]["rect"][:2] for o in state().get("open", [])] == [[40, 60]], 20)
+        assert u.IsZoomed(ctypes.c_void_p(h))                                        # opened full screen
+        u.ShowWindow(ctypes.c_void_p(h), 9)                                          # as the user: restore, then drag
+        time.sleep(1)
+        u.SetWindowPos(ctypes.c_void_p(h), None, 40, 60, 960, 640, 0x0014)
+        _wait(lambda: [o["place"]["rect"][:2] for o in state().get("open", [])] == [[40, 60]], 20, state)
         saved = state()["open"]
         close(p.pid, extra=False)
         assert p.wait(40) == 0
