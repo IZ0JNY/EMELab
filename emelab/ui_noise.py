@@ -7,7 +7,7 @@ window, integral/median method, spur filter, notches, integration, smoothing).
 Y = level on the source − level on cold sky (both averaged in linear power over a window of seconds), compared with
 the Y expected for the setup in use; the readings go to ➕ Nuova misura like the other Y methods. A linearity check
 with a step attenuator is included. EMELab never changes the SDR gain; the dish moves only from the 🎯 box
-(emelab/ui_recenter.py), through DriverDish offsets and only when Ivan presses its buttons."""
+(emelab/ui_recenter.py), through the dish offsets and only when Ivan presses its buttons."""
 from __future__ import annotations
 
 import html
@@ -662,7 +662,7 @@ def _measure(D, cfg, rad, w):
         return
     st.markdown("#### " + i18n.tr("Y: cielo freddo e sorgente"))
     st.caption("Sequenza consigliata: sorgente → cielo freddo → sorgente, alla stessa elevazione e ad almeno 5 fasci in AZ "
-               "(sposti tu la parabola con DriverDish). Quando la parabola è ferma premi: la scheda integra i secondi "
+               "(sposti tu la parabola dalla scheda 🎯 Tracking). Quando la parabola è ferma premi: la scheda integra i secondi "
                "successivi (finestra di lettura in «Collegamento»).")
     c = st.columns([1.2, 1, 1, 1.2])
     kind = S.get("nz_kind", "sun")

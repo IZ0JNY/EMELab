@@ -2,7 +2,7 @@
 # Copyright (C) 2026 Ivan De Cesaris, IZ0JNY
 """🎯 Centring on the Sun or the Moon from their noise (inside ☀️ Sun/Moon Noise), asked by Ivan IZ0JNY 10-12-2026.
 
-Ivan brings the dish near the Sun or the Moon; «🗺️ Mappa ±2°» makes a heat map of the noise with DriverDish
+Ivan brings the dish near the Sun or the Moon; «🗺️ Mappa ±2°» makes a heat map of the noise with dish
 offsets (9 × 9, 0.5° apart) and comes back; the peak is shown on the map and EMELab moves there only when Ivan
 presses «Applica»; «✚ Croce» then centres finely; after every correction EMELab measures again and says whether we
 are on the source. During the session EMELab watches the centred level and says when a new cross is due.
@@ -13,13 +13,13 @@ import time
 
 import streamlit as _st
 
-from emelab import active, i18n, recenter as rc, rotor, sdrconnect as sc
+from emelab import active, i18n, recenter as rc, sdrconnect as sc
 from emelab import settings as openems_local
 
 st = i18n.wrap(_st)
 S = _st.session_state
 SRC = {"moon": "🌙 Luna", "sun": "☀️ Sole"}
-SCALE = [[0, "#f1f3f5"], [0.25, "#a5d8ff"], [0.5, "#ffd43b"], [0.75, "#f76707"], [1, "#c92a2a"]]   # light, no black
+SCALE = [[0, "#ffffff"], [0.06, "#ffffff"], [0.3, "#a5d8ff"], [0.55, "#ffd43b"], [0.78, "#f76707"], [1, "#c92a2a"]]   # white, no grey nor black
 SUN_Y_DEFAULT = 12.0           # only until Ivan has measured the Sun in this tab
 
 
@@ -30,24 +30,15 @@ def _jobs() -> dict:
 
 
 def _dd():
-    sets = openems_local.load_settings()
-    host, port = sets.get("dd_host", "127.0.0.1"), int(sets.get("dd_port", 9999))
-    if not sets.get("dd_live"):
-        return host, port, None
-    from emelab import ui_tracking
-    mon = ui_tracking._monitor(host, port)
-    return host, port, (lambda: mon.last if mon and mon.connected else None)
+    """(function giving the present dish reading, or None when the controller is not connected)."""
+    from emelab import dish
+    d = dish.get()
+    return (lambda: d.last if d.connected else None) if d.open else None
 
 
-def _is_moving_fn(host, port):
-    """Direct «moving» question to DriverDish (read-only command), so a step ends as soon as the dish stops."""
-    from emelab import dish, ea3hmj
-    if dish.native():
-        return lambda: (dish.get().last or {}).get("moving")
-
-    def f():
-        return ea3hmj.parse_yes_no(ea3hmj.driverdish_query(["moving"], host, port, timeout=2.0).get("moving", ""))
-    return f
+def _is_moving():
+    from emelab import dish
+    return (dish.get().last or {}).get("moving")
 
 
 def _transmitting() -> bool:
@@ -76,23 +67,99 @@ def _y_default(kind: str, f_ghz: float) -> float:
 
 
 def _why_not(get_status, rad) -> str | None:
-    if rad is None or not rad.alive:
-        return "avvia prima il radiometro qui sopra (SDRconnect collegato, IQ in arrivo)"
     from emelab import dish
-    if dish.native() and (get_status is None or not get_status()):
+    if rad is None or not rad.alive or not rad.frames:
+        return "avvia prima il radiometro: SDRconnect aperto, IQ in arrivo"
+    if get_status is None or not get_status():
         return "collega il Controller nella scheda 🎯 Tracking"
-    if dish.native() and not dish.get().armed:
+    if not dish.get().armed:
         return "abilita i motori nella scheda 🎯 Tracking"
-    if get_status is None:
-        return "accendi «🔴 Leggi in tempo reale» nella scheda Tracking: servono posizione e offset di DriverDish"
-    stt = get_status()
-    if not stt:
-        return "DriverDish non risponde (Telnet «Run» spuntato?)"
-    if not rotor.enabled():
-        return "correzioni al rotore spente: accendile nella scheda 📷 Telecamera o 🔴 Live"
-    if stt.get("tracking") is not True:
+    if get_status().get("tracking") is not True:
         return "la parabola non insegue: avvia il tracking"
     return None
+
+
+def _run(cls, hp, y, get_status, rad):
+    """Ivan's press: it approves the movements of this map, mesh or cross and nothing else."""
+    J = _jobs()
+    J["job"], J["verify"], J["shut"] = cls(hpbw_deg=hp, get_status=get_status, y_db=y, measure=rad.between, is_moving=_is_moving,
+                                           transmitting=_transmitting), None, False
+    J["job"].start()
+
+
+def _busy(J) -> bool:
+    return any(x is not None and x.state == "in corso" for x in (J["job"], J["verify"]))
+
+
+def showing() -> bool:
+    """True while the map or the cross takes the place of the beam drawing in 🎯 Tracking."""
+    J = _jobs()
+    return J["job"] is not None and not J.get("shut")
+
+
+def panel(D, target: str):
+    """The same centring, compact, in 🎯 Tracking."""
+    with st.container(border=True, key="dish_noise"):
+        if target not in SRC:
+            st.markdown("**🎯 " + i18n.tr("Centra col rumore") + "**")
+            st.caption("Scegli Luna o Sole come bersaglio.")
+            return
+        hp = _hpbw(D)
+        if not hp:
+            st.info("Manca il diametro della parabola nella configurazione in uso: serve per il fascio.")
+            return
+        _panel(D, hp, target)
+
+
+@(lambda fn: _st.fragment(run_every=1.0)(fn) if hasattr(_st, "fragment") else fn)
+def _panel(D, hp, kind):
+    from emelab import ui_noise
+    J, get_status, rad = _jobs(), _dd(), sc.current()
+    job, ver, watch = J["job"], J["verify"], J["watch"]
+    busy = _busy(J)
+    y = float(_y_default(kind, active.band_ghz(D)))
+    on = rad is not None and rad.alive and rad.frames > 0
+    c = st.columns([1.9, 1], vertical_alignment="center")
+    c[0].markdown(f"**🎯 {i18n.tr('Centra col rumore')} · {i18n.tr(SRC[kind]).split(' ')[-1]}**")
+    if not on:
+        if c[1].button("📡 " + i18n.tr("Avvia radiometro"), key="rc_rad", width="stretch"):
+            cfg = ui_noise.load_cfg()
+            sc.radiometer(cfg["host"], int(cfg["port"]), sc.Params.from_dict(cfg["params"]), cfg["source"] == "demo")
+    else:
+        w = rad.window(5)
+        c[1].markdown(f"**{w['db']:.2f} dB**".replace("-", "−") if w else "")
+    why = _why_not(get_status, rad)
+    b = st.columns(4)
+    for col, name, cls, key in ((b[0], i18n.tr("Mappa"), rc.Raster, "rc_raster"), (b[1], "Mesh", rc.Mesh, "rc_mesh"),
+                                (b[2], i18n.tr("Croce"), rc.Cross, "rc_cross")):
+        k = "raster" if cls is rc.Raster else "mesh" if cls is rc.Mesh else "cross"
+        m = rc.duration_s(k, hp, y, openems_local.load_settings().get("rc_move_s_" + k)) / 60
+        if col.button(name, key=key, disabled=bool(busy or why), width="stretch", help=f"~{m:.0f} min"):
+            _run(cls, hp, y, get_status, rad)
+            _st.rerun()
+    if busy:
+        b[3].button(i18n.tr("Ferma"), key="rc_stop", width="stretch", on_click=job.stop)
+    else:
+        b[3].button(i18n.tr("Chiudi"), key="rc_shut", width="stretch", disabled=not showing(), on_click=lambda: J.update(shut=True))
+    _watch(watch, rad, hp, y, busy)
+    if not showing():
+        st.caption(why or "ogni pulsante approva solo i suoi movimenti; la correzione parte con «Applica»")
+        return
+    st.markdown(_state_line(job))
+    draw = _heatmap if isinstance(job, rc.Raster) else _cross_table
+    with st.container(key="rc_map"):
+        draw(job, 310)
+        # a click on the picture opens it large; not a dialog: that would cover the STOP
+        st.button("🔍", key="rc_open", on_click=lambda: S.update(rc_big=True), help=i18n.tr("clic: ingrandisci"))
+    if S.get("rc_big"):
+        with st.container(key="rc_big"):
+            c = st.columns([5, 1], vertical_alignment="center")
+            c[0].markdown(_state_line(job))
+            c[1].button("✕ " + i18n.tr("Chiudi"), key="rc_big_x", width="stretch", on_click=lambda: S.update(rc_big=False))
+            draw(job, 740, "_big")
+    _note_time(job)
+    if job.state == "fatta" and job.result:
+        _proposal(job, ver, get_status, watch, D if kind == "moon" else None)
 
 
 def box(D, kind: str | None = None):
@@ -121,7 +188,7 @@ def box(D, kind: str | None = None):
         if new != every:
             openems_local.save_settings(rc_every_min=int(new))
         _jobs()["watch"].every_s = 60.0 * int(new)
-        c[3].caption(i18n.tr("Avvicinati alla sorgente in DriverDish (TRACKING ON). 🗺️ fa una mappa ±2° AZ/EL degli "
+        c[3].caption(i18n.tr("Avvicinati alla sorgente nella scheda 🎯 Tracking. 🗺️ fa una mappa ±2° AZ/EL degli "
                              "offset, ✚ una croce fine; ogni pulsante approva solo i movimenti che fa, e torna sempre "
                              "al punto di partenza. La correzione parte solo con «Applica»."))
         sets = openems_local.load_settings()
@@ -136,7 +203,7 @@ def box(D, kind: str | None = None):
 @(lambda fn: _st.fragment(run_every=1.0)(fn) if hasattr(_st, "fragment") else fn)
 def _live(D, hp, kind, y):
     J = _jobs()
-    host, port, get_status = _dd()
+    get_status = _dd()
     rad = sc.current()
     job, ver, watch = J["job"], J["verify"], J["watch"]
     busy = (job and job.state == "in corso") or (ver and ver.state == "in corso")
@@ -149,23 +216,14 @@ def _live(D, hp, kind, y):
     b = st.columns([1.1, 1.1, 1.0, 0.8, 3.2])
     if b[0].button("🗺️ " + i18n.tr("Mappa ±2°"), key="rc_raster", disabled=bool(busy or why), width="stretch",
                    type="secondary" if centred else "primary",
-                   help=i18n.tr("9 × 9 punti a 0,5° con gli offset di DriverDish (fino a ±2° solo durante la mappa)")):
-        J["job"], J["verify"] = rc.Raster(hpbw_deg=hp, get_status=get_status, y_db=y, measure=rad.between,
-                                         is_moving=_is_moving_fn(host, port),
-                                          transmitting=_transmitting, host=host, port=port), None
-        J["job"].start()
+                   help=i18n.tr("9 × 9 punti a 0,5° con gli offset (fino a ±2° solo durante la mappa)")):
+        _run(rc.Raster, hp, y, get_status, rad)
     if b[1].button("▦ " + i18n.tr("Mesh stretta"), key="rc_mesh", disabled=bool(busy or why), width="stretch",
                    type="primary" if centred else "secondary",
                    help=i18n.tr("5 × 5 punti attorno al centro, entro ±0,5° di offset: per i controlli ogni 5–10 minuti")):
-        J["job"], J["verify"] = rc.Mesh(hpbw_deg=hp, get_status=get_status, y_db=y, measure=rad.between,
-                                         is_moving=_is_moving_fn(host, port),
-                                        transmitting=_transmitting, host=host, port=port), None
-        J["job"].start()
+        _run(rc.Mesh, hp, y, get_status, rad)
     if b[2].button("✚ " + i18n.tr("Croce"), key="rc_cross", disabled=bool(busy or why), width="stretch"):
-        J["job"], J["verify"] = rc.Cross(hpbw_deg=hp, get_status=get_status, y_db=y, measure=rad.between,
-                                         is_moving=_is_moving_fn(host, port),
-                                         transmitting=_transmitting, host=host, port=port), None
-        J["job"].start()
+        _run(rc.Cross, hp, y, get_status, rad)
     if b[3].button("⏹️ " + i18n.tr("Ferma"), key="rc_stop", disabled=not busy, width="stretch"):
         if job:
             job.stop()
@@ -175,11 +233,7 @@ def _live(D, hp, kind, y):
         b[4].markdown(_state_line(job))
     if not job:
         return
-    if job.state != "in corso" and len(job.move_times) >= 3 and not getattr(job, "_timed", False):
-        mt = sorted(job.move_times)[len(job.move_times) // 2]
-        kind = "mesh" if isinstance(job, rc.Mesh) else "raster" if isinstance(job, rc.Raster) else "cross"
-        openems_local.save_settings(**{"rc_move_s_" + kind: round(mt, 2)})   # measured: next durations use it
-        job._timed = True
+    _note_time(job)
     left, right = st.columns([1.0, 1.6])
     with left:
         if isinstance(job, rc.Raster):
@@ -191,6 +245,14 @@ def _live(D, hp, kind, y):
             _proposal(job, ver, get_status, watch, D if kind == "moon" else None)
 
 
+def _note_time(job):
+    if job.state != "in corso" and len(job.move_times) >= 3 and not getattr(job, "_timed", False):
+        mt = sorted(job.move_times)[len(job.move_times) // 2]
+        kind = "mesh" if isinstance(job, rc.Mesh) else "raster" if isinstance(job, rc.Raster) else "cross"
+        openems_local.save_settings(**{"rc_move_s_" + kind: round(mt, 2)})   # measured: next durations use it
+        job._timed = True
+
+
 def _state_line(job) -> str:
     name = i18n.tr("Mesh stretta") if isinstance(job, rc.Mesh) else \
         i18n.tr("Mappa") if isinstance(job, rc.Raster) else i18n.tr("Croce")
@@ -200,23 +262,22 @@ def _state_line(job) -> str:
     if job.state == "errore":
         return f"❌ **{name}**: {job.error}"
     if job.state == "fermata":
+        if job.halted:
+            return f"⏹️ **{name}** " + i18n.tr("interrotta dallo STOP: la parabola è rimasta dov'era")
         return f"⏹️ **{name}** " + i18n.tr("fermata, parabola tornata al punto di partenza")
     return f"✅ **{name}** " + i18n.tr("fatta, parabola tornata al punto di partenza")
 
 
-def _heatmap(job):
+def _heatmap(job, height=360, big=""):
     import plotly.graph_objects as go
     vals = sorted({a for a, _ in job.grid_points()})
-    z = [[None] * len(vals) for _ in vals]
-    for cell in job.cells:
-        z[vals.index(cell["el"])][vals.index(cell["az"])] = cell["db"]
     if not job.cells:
         return
-    lo = min(cell["db"] for cell in job.cells)
-    zrel = [[None if v is None else round(v - lo, 3) for v in row] for row in z]
-    fig = go.Figure(go.Heatmap(x=vals, y=vals, z=zrel, colorscale=SCALE, zsmooth="best",
-                               colorbar=dict(title="dB", thickness=12),
+    ax, z = rc.smooth(job.cells, vals[1] - vals[0], rc.width_deg(job.hpbw_deg), span=max(vals))
+    fig = go.Figure(go.Heatmap(x=ax, y=ax, z=z, colorscale=SCALE, zsmooth="best", colorbar=dict(title="dB", thickness=12),
                                hovertemplate="AZ %{x:+.2f}° · EL %{y:+.2f}° · %{z:.2f} dB<extra></extra>"))
+    fig.add_trace(go.Scatter(x=[c["az"] for c in job.cells], y=[c["el"] for c in job.cells], mode="markers", hoverinfo="skip",
+                             marker=dict(size=2.5, color="rgba(60,70,80,.45)")))      # where it was really measured
     fig.add_trace(go.Scatter(x=[0], y=[0], mode="markers", marker=dict(symbol="cross-thin", size=16, color="#22b8cf",
                                                                         line=dict(width=2, color="#22b8cf")),
                              name=i18n.tr("partenza"), hoverinfo="skip"))
@@ -225,18 +286,18 @@ def _heatmap(job):
         fig.add_trace(go.Scatter(x=[r["az"]], y=[r["el"]], mode="markers",
                                  marker=dict(symbol="x-thin", size=18, line=dict(width=3, color="#40c057")),
                                  name=i18n.tr("massimo"), hoverinfo="skip"))
-    m = max(vals) * 1.15
+    m = max(vals) * 1.05
     tick = 0.5 if max(vals) > 1 else round(max(vals) / 2, 3)
     mesh = isinstance(job, rc.Mesh)
-    fig.update_layout(height=360, margin=dict(l=50, r=10, t=10, b=40), showlegend=False,
-                      xaxis=dict(title=i18n.tr("Offset AZ dal centro (°)" if mesh else "Offset AZ (°)"), dtick=tick,
+    fig.update_layout(height=height, margin=dict(l=50, r=10, t=40, b=40), showlegend=False, plot_bgcolor="#fff",
+                      xaxis=dict(title=i18n.tr("Offset AZ dal centro (°)" if mesh else "Offset AZ (°)"), dtick=tick, zeroline=False,
                                  range=[-m, m]),
-                      yaxis=dict(title=i18n.tr("Offset EL dal centro (°)" if mesh else "Offset EL (°)"), dtick=tick,
+                      yaxis=dict(title=i18n.tr("Offset EL dal centro (°)" if mesh else "Offset EL (°)"), dtick=tick, zeroline=False,
                                  range=[-m, m]))
-    st.plotly_chart(fig, width="stretch", key="rc_heat", theme=None)
+    st.plotly_chart(fig, width="stretch", key="rc_heat" + big, theme=None)
 
 
-def _cross_table(job):
+def _cross_table(job, height=360, big=""):
     """The cross as it is measured: each point in dB from the mean of the centre readings, the proposed centre."""
     import plotly.graph_objects as go
     if not job.points:
@@ -260,10 +321,10 @@ def _cross_table(job):
         fig.add_trace(go.Scatter(x=[r["az"] * c], y=[r["el"]], mode="markers", hoverinfo="skip",
                                  marker=dict(symbol="x-thin", size=20, line=dict(width=3, color="#40c057"))))
     m = rc.step_deg(job.hpbw_deg) * 1.6
-    fig.update_layout(height=360, margin=dict(l=50, r=10, t=10, b=40), showlegend=False, plot_bgcolor="#f8f9fa",
+    fig.update_layout(height=height, margin=dict(l=50, r=10, t=40, b=40), showlegend=False, plot_bgcolor="#fff",
                       xaxis=dict(title=i18n.tr("Offset AZ sul cielo (°)"), range=[-m, m], zeroline=True),
                       yaxis=dict(title=i18n.tr("Offset EL (°)"), range=[-m, m], zeroline=True))
-    st.plotly_chart(fig, width="stretch", key="rc_cross_fig", theme=None)
+    st.plotly_chart(fig, width="stretch", key="rc_cross_fig" + big, theme=None)
 
 
 def _thermal(D, job) -> tuple[float, float] | None:
@@ -310,7 +371,7 @@ def _proposal(job, ver, get_status, watch, D=None):
         c[0].warning(r.get("why") or (r.get("az_info") or {}).get("why") or (r.get("el_info") or {}).get("why"))
     busy = ver is not None and ver.state == "in corso"
     if c[1].button("✅ " + i18n.tr("Applica la correzione"), key="rc_apply", type="primary",
-                   disabled=busy or (ver is not None and ver.state == "fatta"), help=i18n.tr("Manda la correzione a DriverDish, poi misura di nuovo il rumore")):
+                   disabled=busy or (ver is not None and ver.state == "fatta"), help=i18n.tr("Manda la correzione alla parabola, poi misura di nuovo il rumore")):
         J["verify"] = rc.Verify(job, extra if use else None)
         J["verify"].start()
     ver = J["verify"]

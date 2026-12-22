@@ -186,16 +186,16 @@ def ground(D):
 
 
 def _dish(key: str, default_el: float, default_az: float | None = None):
-    """Where the dish points: DriverDish while tracking, else typed here (the suggested point as default)."""
+    """Where the dish points: the dish while tracking, else typed here (the suggested point as default)."""
     from emelab import ui_skydome
     trk = ui_skydome._tracking()
     if trk:
-        return trk["az"], trk["el"], "🎯 " + i18n.tr("DriverDish") + f" AZ {trk['az']:.1f}° EL {trk['el']:.1f}°"
+        return trk["az"], trk["el"], "🎯 " + i18n.tr("Parabola") + f" AZ {trk['az']:.1f}° EL {trk['el']:.1f}°"
     c = st.columns([1, 1, 3])
     az = c[0].number_input("AZ parabola (°)", 0.0, 360.0, float(S.get(key + "_az", default_az if default_az is not None else 180.0)),
                            0.5, key=key + "_az")
     el = c[1].number_input("EL parabola (°)", -10.0, 90.0, float(S.get(key + "_el", default_el)), 0.5, key=key + "_el")
-    c[2].caption(i18n.tr("DriverDish non sta tracciando: scrivi dove punta la parabola."))
+    c[2].caption(i18n.tr("Il tracking è spento: scrivi dove punta la parabola."))
     return az, el, "✍️ " + i18n.tr("scritta a mano")
 
 

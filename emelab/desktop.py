@@ -148,6 +148,7 @@ def free_port() -> int:
 def start_server(port: int, address: str = "127.0.0.1", mode: str = "window") -> subprocess.Popen:
     env = os.environ.copy()
     env["EMELAB_DESKTOP"] = mode
+    env["EMELAB_PARENT"] = str(os.getpid())                # the server ends with us, whatever happens (emelab/parent.py)
     env["MPLBACKEND"] = "Agg"
     env["PYTHONIOENCODING"] = "utf-8"
     cmd = [python_exe(), "-m", "streamlit", "run", str(ROOT / APP["main"]),

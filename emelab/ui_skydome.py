@@ -259,9 +259,9 @@ def _zoom(res, bl, span):
     return i18n.translate_plotly(fig)
 
 
-TRACK_FRESH_S = 10.0          # DriverDish status older than this: tracking considered not active
+TRACK_FRESH_S = 10.0          # dish reading older than this: tracking considered not active
 LIVE_REFRESH_S = 3
-WATCH_S = 10                         # how often the still dome checks whether DriverDish started tracking
+WATCH_S = 10                         # how often the still dome checks whether the dish started tracking
 
 
 def _norm(x: str) -> str:
@@ -269,7 +269,7 @@ def _norm(x: str) -> str:
 
 
 def _tracked_name(target: str, bl: list[dict]) -> str | None:
-    """DriverDish target («Moon», «Sun», «CasA», …) → name of a body on the dome, or None."""
+    """Tracking target («Moon», «Sun», «CasA», …) → name of a body on the dome, or None."""
     t = _norm(target)
     if not t:
         return None
@@ -300,18 +300,12 @@ def _background(t, lat, lon, h):
 
 
 def _tracking() -> dict | None:
-    """What DriverDish (EA3HMJ) is tracking now, from the read-only monitor of the 🎯 Tracking tab: target text and
-    dish AZ/EL. None when «Leggi in tempo reale» is off, DriverDish does not answer, the data are old or
-    TRACKING is OFF."""
-    sets = openems_local.load_settings()
-    if not sets.get("dd_live"):
+    """What the dish is tracking now (🎯 Tracking tab): target text and dish AZ/EL. None when the controller is not
+    connected or does not answer, the data are old or the tracking is off."""
+    from emelab import dish
+    if not dish.linked():
         return None
-    try:
-        from emelab import ui_tracking
-        mon = ui_tracking._monitor(sets.get("dd_host", "127.0.0.1"), int(sets.get("dd_port", 9999)))
-        last = mon.last
-    except Exception:
-        return None
+    last = dish.get().last
     if not last or not last.get("tracking") or last.get("dish_az") is None or last.get("dish_el") is None:
         return None
     if (datetime.now(timezone.utc) - last["utc"]).total_seconds() > TRACK_FRESH_S:
@@ -330,9 +324,10 @@ def tab(D):
                "rumore del cielo dovuto all'atmosfera alla banda scelta (alle microonde è quasi tutto lì, più forte "
                "in basso). Sopra: Sole, Luna, i pianeti e le radiosorgenti più forti. Sotto: chi è vicino al fascio "
                "quando punti la Luna o il Sole, e quanti kelvin aggiunge.")
-    live = bool(openems_local.load_settings().get("dd_live"))
+    from emelab import dish
+    live = dish.linked()
     f = getattr(_st, "fragment", None)
-    if live and f and _tracking():       # DriverDish is tracking: the dome follows the dish every 3 s
+    if live and f and _tracking():       # the dish is tracking: the dome follows the dish every 3 s
         f(run_every=LIVE_REFRESH_S)(_live_body)(D, stn)
     else:                                # not tracking: drawn once, still; a tiny watcher notices when tracking starts
         _body(D, stn)
@@ -416,9 +411,9 @@ def _body(D, stn):
         bl = skydome.bodies(t, lat, lon, h, f)
         tracked = _tracked_name(trk_dd["target"], bl)
         if tracked in ("Luna", "Sole"):
-            S["sd_tgt"] = tracked                       # «Punto verso» follows what DriverDish is tracking
+            S["sd_tgt"] = tracked                       # «Punto verso» follows what the dish is tracking
         c[1].radio("Punto verso", opts, horizontal=True, key="sd_tgt", format_func=lambda k: labels[k], disabled=True,
-                   help="scelto da DriverDish (EA3HMJ): il corpo che sta tracciando")
+                   help="il corpo che la parabola sta inseguendo")
         c[2].markdown(f"🎯 **{i18n.tr("Tracking")}**: {html.escape(trk_dd['target'] or '?')} · "
                       f"{i18n.tr('parabola')} AZ {trk_dd['az']:.2f}° · EL {trk_dd['el']:.2f}° · "
                       f"{trk_dd['utc'].astimezone(_local_tz()):%H:%M:%S}")
@@ -427,7 +422,7 @@ def _body(D, stn):
     else:
         bl = None
         target = c[1].radio("Punto verso", opts, horizontal=True, key="sd_tgt", format_func=lambda k: labels[k],
-                            help="con DriverDish che traccia (🎯 Tracking, «Leggi in tempo reale») si sceglie da solo")
+                            help="con il tracking attivo (🎯 Tracking) si sceglie da solo")
         az_el, exclude, tracked = None, None, None
         if target == "AZ/EL":                 # simulation: where the dish points, on the day and at the time you choose
             cc = c[2].columns(2)
@@ -509,8 +504,8 @@ def _body(D, stn):
                "limite alto, i lobi veri sono quasi sempre più bassi. Alle microonde solo il Sole conta davvero: "
                "radiosorgenti e pianeti danno meno di 1 K a una parabola di 2–3 m.")
     if trk_dd:
-        st.caption("Con DriverDish che traccia, il centro del fascio è la posizione vera della parabola letta da "
-                   "DriverDish (solo lettura) e la pagina si aggiorna ogni 3 secondi. Il corpo tracciato non è "
+        st.caption("Con il tracking attivo, il centro del fascio è la posizione vera della parabola letta dal "
+                   "Controller e la pagina si aggiorna ogni 3 secondi. Il corpo tracciato non è "
                    "nell'elenco.")
 
     with st.expander("⚫ " + i18n.tr("I buchi neri nel cielo")):

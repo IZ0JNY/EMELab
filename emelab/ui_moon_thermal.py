@@ -43,7 +43,7 @@ def hpbw_for(key: str, sets: dict) -> tuple[float, bool]:
 @functools.lru_cache(maxsize=64)
 def offset(t_iso: str, lat: float, lon: float, h: float, f_ghz: float, hp: float) -> dict:
     """Moon-noise peak offset for a band at a minute (cached): sky degrees x (towards higher AZ), y (up), the
-    cross balance point of recenter.py, and the correction in DriverDish axis degrees (to ADD after the cross)."""
+    cross balance point of recenter.py, and the correction in dish axis degrees (to ADD after the cross)."""
     from emelab import astro, recenter as rc
     t = datetime.fromisoformat(t_iso)
     r = mt.beam_offset(t, lat, lon, h, f_ghz, hp, n=181, cross_step_deg=rc.step_deg(hp))
@@ -239,7 +239,7 @@ def _table(t_iso: str, key: tuple, sets: dict, cur: str):
                   ("Banda", "Fascio", "Tb media", "Tb max", "Rumore fuori centro", "Eco persa", "Correz. AZ", "Correz. EL"))
     st.markdown("<table style='width:100%;font-size:0.9em'><tr>" + hdr + "</tr>" + "".join(rows) + "</table>",
                 unsafe_allow_html=True)
-    note = i18n.tr("Correzione = da aggiungere agli offset di DriverDish dopo aver centrato col rumore (gradi d'asse).")
+    note = i18n.tr("Correzione = da aggiungere agli offset della parabola dopo aver centrato col rumore (gradi d'asse).")
     note += f" <span style='color:{ASSUMED_COLOR}'>" + html.escape(
         i18n.tr("Eco persa presunta: quanto perdi sull'eco (andata e ritorno) puntando il massimo del rumore invece del "
                 "centro, con la Luna che riflette soprattutto dal centro del disco.")) + "</span>"

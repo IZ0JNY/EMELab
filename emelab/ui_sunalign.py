@@ -2,9 +2,9 @@
 # Copyright (C) 2026 Ivan De Cesaris, IZ0JNY
 """🧭 Guided camera ↔ radio-beam alignment on the Sun (inside the 📷 Telecamera Astronomica tab).
 
-1. preparation and the best band for it; 2. the noise maximum, from a DriverDish heatmap/scan file or from readings
+1. preparation and the best band for it; 2. the noise maximum, from a heatmap/scan file or from readings
 typed by hand; 3. the Sun in the camera → the radio centre (cyan cross); 4. done.
-EMELab never moves the dish: the scans are made by DriverDish (or by hand), EMELab only reads and computes."""
+EMELab never moves the dish: the scans are made in 🎯 Tracking (or by hand), EMELab only reads and computes."""
 from __future__ import annotations
 
 from datetime import datetime, timezone
@@ -32,16 +32,9 @@ def _beams(D) -> dict:
 
 
 def _dd_status():
-    """Last DriverDish status if the Tracking tab's reader is running (read-only), else None."""
-    try:
-        from emelab import ui_tracking
-        sets = openems_local.load_settings()
-        if not sets.get("dd_live"):                  # reader switched off in the Tracking tab: do not start one here
-            return None
-        mon = ui_tracking._monitor(sets.get("dd_host", "127.0.0.1"), int(sets.get("dd_port", 9999)))
-        return mon.last if mon and mon.connected else None
-    except Exception:
-        return None
+    """Last reading of the dish if the controller is connected, else None."""
+    from emelab import dish
+    return dish.get().last if dish.linked() and dish.get().connected else None
 
 
 def wizard(D, sun_in_camera, save_rf):
@@ -76,27 +69,27 @@ def _prep(D, *_):
              "il metodo alternativo del passo 3 (prima il Sole solo in radio, poi la Luna in telecamera).")
     st.markdown(i18n.tr("Prima di cominciare") + ":\n\n"
                 + "\n".join("- " + i18n.tr(x) for x in (
-                    "DriverDish insegue il Sole (TRACKING ON).",
-                    "Il ricevitore misura il rumore solare (SN di DriverDish o il tuo misuratore).",
+                    "La parabola insegue il Sole (🎯 Tracking).",
+                    "Il ricevitore misura il rumore solare (☀️ Sun/Moon Noise o il tuo misuratore).",
                     "Telecamera abilitata: esposizione al minimo (0,03–1 ms) e guadagno 0 con il filtro solare.",
-                    "EMELab non muove la parabola: le scansioni le fai con DriverDish (heatmap o drift scan) o a mano.")))
+                    "Da qui EMELab non muove la parabola: la mappa del rumore si fa nella scheda 🎯 Tracking, oppure a mano.")))
     dd = _dd_status()
     if dd:
-        st.caption(i18n.tr("DriverDish ora") + f": {dd.get('target', '—')} · Az {dd.get('dish_az', 0):.3f}° El {dd.get('dish_el', 0):.3f}° · "
+        st.caption(i18n.tr("Parabola ora") + f": {dd.get('target', '—')} · Az {dd.get('dish_az', 0):.3f}° El {dd.get('dish_el', 0):.3f}° · "
                    + "Offset Az " + f"{dd.get('off_az', 0):+.3f}° El {dd.get('off_el', 0):+.3f}° · "
                    + ("TRACKING ON" if dd.get("tracking") else "TRACKING OFF"))
 
 
 def _peak(D, *_):
-    st.markdown("Trova di quanto il massimo del rumore solare è spostato dal centro della scansione (dove DriverDish "
+    st.markdown("Trova di quanto il massimo del rumore solare è spostato dal centro della scansione (dove la parabola "
                 "punta il Sole).")
     how = st.radio("Metodo", ["file", "hand"], horizontal=True, key="sa_how",
-                   format_func={"file": "Heatmap o scansione di DriverDish (file)", "hand": "Letture a mano"}.get)
+                   format_func={"file": "Heatmap o scansione (file)", "hand": "Letture a mano"}.get)
     az = el = db = None
     if how == "file":
         up = st.file_uploader("File della heatmap / scansione (CSV o testo)", type=["csv", "txt", "dat"], key="sa_file",
                               help="colonne Az, El e SN (dB), oppure una matrice con gli offset Az in alto e gli offset El a "
-                                   "sinistra. Mandami un file di DriverDish se il formato non viene riconosciuto.")
+                                   "sinistra. Mandami il file se il formato non viene riconosciuto.")
         if up is not None:
             h = mt.parse_heatmap(up.getvalue().decode("utf-8", "replace"))
             az, el, db = h["az"], h["el"], h["db"]
@@ -124,7 +117,7 @@ def _peak(D, *_):
     S["sa_peak"] = pk
     st.success(i18n.tr("Massimo del rumore solare") + f": Az **{pk[0]:+.3f}°**, El **{pk[1]:+.3f}°** "
                + i18n.tr("rispetto al centro della scansione") + f" ({max(db):.1f} dB).")
-    st.markdown(i18n.tr("Per portare la parabola sul massimo aggiungi in DriverDish") + f" Az {pk[0]:+.3f}° · El {pk[1]:+.3f}° "
+    st.markdown(i18n.tr("Per portare la parabola sul massimo aggiungi nella scheda 🎯 Tracking") + f" Az {pk[0]:+.3f}° · El {pk[1]:+.3f}° "
                 + i18n.tr("agli offset attuali (EMELab non la muove), oppure lasciala dov'è: al passo 3 ne tengo conto io."))
     _plot(az, el, db, pk)
 
@@ -175,7 +168,7 @@ def _camera(D, sun_in_camera, save_rf):
     if c[1].button("📸 La parabola è già sul massimo del rumore: registra", key="sa_cap_peak", disabled=not pos):
         _save(save_rf, mt.rf_from_sun(pos))
     st.markdown("**" + i18n.tr("Senza filtro solare") + "**: " + i18n.tr(
-        "porta la parabola sul massimo del rumore solare in DriverDish (passo 2), lascia quegli offset, passa alla Luna "
+        "porta la parabola sul massimo del rumore solare (passo 2), lascia quegli offset, passa alla Luna "
         "e premi 🎯 «Usa la posizione attuale della Luna come centro» quando la Luna è inquadrata."))
 
 

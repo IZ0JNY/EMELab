@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Ivan De Cesaris, IZ0JNY
-"""Watchdogs of the things that must work while operating (asked by Ivan IZ0JNY): GPSDO locked, DriverDish answering
+"""Watchdogs of the things that must work while operating (asked by Ivan IZ0JNY): GPSDO locked, the dish answering
 and tracking, WSJT-X sending its status, BktTimeSync with the PC clock and DT in range, camera giving frames.
 
 `checks()` is a pure function of the states read elsewhere (read-only); a check is skipped (None) when that part is
@@ -18,7 +18,6 @@ DT_WARN_S, DT_BAD_S = 0.5, 1.0
 TOAST_PREFIX = "🚨 Watchdog: "
 CAM_NOT_REAL = {"sim": "simulatore: la telecamera vera non è in uso",
                 "still": "immagine da file: la telecamera vera non è in uso"}
-TELNET_HINT = "in DriverDish accendi Setup → Telnet server, porta 9999, «Run»"
 
 
 def no_fix(pvt: dict | None) -> bool:
@@ -27,12 +26,6 @@ def no_fix(pvt: dict | None) -> bool:
     if not pvt:
         return False
     return not pvt.get("fix_ok") or (pvt.get("fix_type") or 0) < 3 or (pvt.get("sats_used") or 0) < 4
-
-
-def refused(err: str | None) -> bool:
-    """Connection refused: DriverDish (or its telnet server) is not listening."""
-    e = (err or "").lower()
-    return "10061" in e or "refused" in e or "errno 111" in e
 
 
 SDRC_IQ_STALE_S = 5.0                  # no IQ block for this long = not arriving
@@ -69,8 +62,7 @@ def checks(*, now: datetime | None = None, gpsdo: dict | None = None, gpsdo_on: 
     if dd_on:
         if not dd:
             late = dd_err_since is None or (now - dd_err_since).total_seconds() >= DD_GRACE_S
-            add("driverdish", "Parabola", "bad" if late else "warn", "La parabola non risponde" + (f": {dd_err}" if dd_err else "")
-                + (" · " + TELNET_HINT if refused(dd_err) else ""))
+            add("driverdish", "Parabola", "bad" if late else "warn", "La parabola non risponde" + (f": {dd_err}" if dd_err else ""))
         elif dd.get("tracking") is False:
             add("driverdish", "Parabola", "warn", "La parabola non insegue (TRACKING OFF)")
         else:

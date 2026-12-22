@@ -6,6 +6,8 @@ from __future__ import annotations
 
 import json
 import os
+import threading
+import time
 from pathlib import Path
 
 
@@ -16,14 +18,41 @@ def config_dir() -> Path:
     return p
 
 
+_lock = threading.RLock()
+
+
+def _read() -> dict:
+    p = config_dir() / "settings.json"
+    for i in range(20):                              # Windows: the file can be busy for an instant while it is replaced
+        try:
+            return json.loads(p.read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            return {}
+        except (PermissionError, OSError):
+            time.sleep(0.01)
+        except ValueError:                           # not JSON
+            return {}
+    return {}
+
+
 def load_settings() -> dict:
-    try:
-        return json.loads((config_dir() / "settings.json").read_text(encoding="utf-8"))
-    except Exception:
-        return {}
+    with _lock:
+        return _read()
 
 
 def save_settings(**kw) -> dict:
-    s = {**load_settings(), **kw}
-    (config_dir() / "settings.json").write_text(json.dumps(s, indent=1), encoding="utf-8")
+    """Whole or not at all: a reader never sees a half-written file (the dish asks for its limits all the time)."""
+    with _lock:
+        s = {**_read(), **kw}
+        p = config_dir() / "settings.json"
+        t = p.with_name("settings.json.tmp")
+        t.write_text(json.dumps(s, indent=1), encoding="utf-8")
+        for i in range(50):
+            try:
+                os.replace(t, p)
+                break
+            except PermissionError:
+                if i == 49:
+                    raise
+                time.sleep(0.01)
     return s

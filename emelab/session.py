@@ -2,7 +2,7 @@
 # Copyright (C) 2026 Ivan De Cesaris, IZ0JNY
 """The EME operating session: pop-ups and alarm toasts only while Ivan is on the air (asked by Ivan, Nov 2026).
 
-Ivan got the ⚠️ WSJT-X pop-up (preset, Ref Spec, GPSDO, BktTimeSync…), the 🚨 DriverDish alarm and the
+Ivan got the ⚠️ WSJT-X pop-up (preset, Ref Spec, GPSDO, BktTimeSync…), the 🚨 dish alarm and the
 «🚨 Watchdog» toasts while he was doing other things in EMELab. Now they start only after «▶ Inizia sessione EME»
 (🔴 Live tab or sidebar) and stop with «■ Termina sessione». Outside a session the same checks are still made and
 shown quietly: one line in the sidebar and the watchdog box of the Live tab; nothing pops up.
@@ -120,7 +120,7 @@ def button(st, key: str, container=None, full_width: bool = False):
             return c.button("■ Termina sessione", key=key + "_stop", on_click=_on_stop,
                             help="fine dell'attività EME: gli avvisi tornano silenziosi (solo la riga nella barra laterale)", **kw)
         return c.button("▶ Inizia sessione EME", key=key + "_start", type="primary", on_click=_on_start,
-                        help="da adesso EMELab apre i pop-up e gli allarmi (WSJT-X, DriverDish, GPSDO, orologio, telecamera)", **kw)
+                        help="da adesso EMELab apre i pop-up e gli allarmi (WSJT-X, parabola, GPSDO, orologio, telecamera)", **kw)
     except TypeError:                                # Streamlit without width=
         return button(st, key, container, False) if full_width else None
 

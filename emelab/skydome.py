@@ -192,7 +192,7 @@ def noise_when_pointing(target: str, dt: datetime, lat: float, lon: float, h_m: 
                         moon_tb: float | None = None, bl: list[dict] | None = None,
                         az_el: tuple[float, float] | None = None, exclude: str | None = None) -> dict:
     """With the dish on target ("Luna" or "Sole"), or towards az_el = (AZ, EL) (the dish position read from
-    DriverDish, or typed by hand): every other body with its distance from the beam axis and the noise it adds (K),
+    the dish controller, or typed by hand): every other body with its distance from the beam axis and the noise it adds (K),
     largest first. exclude: the body being tracked, left out of the list (with az_el)."""
     from . import sky
     bl = bl or bodies(dt, lat, lon, h_m, f_ghz)

@@ -12,7 +12,7 @@ import streamlit as _st
 import emelab
 from emelab import coach, i18n, nav, tab_order, ui, ui_backup, ui_camera, ui_chain, ui_cw, ui_freqerr, ui_gpsdo, ui_dish, ui_dpol, ui_eve, ui_live, ui_lna_market, ui_horizon, ui_meteo, ui_moon, ui_mycat, ui_nanoham, ui_noise, ui_q65lab, ui_radio, ui_skydome, ui_wsjtx_panel
 from emelab import settings as openems_local
-from emelab import charts, dismiss, session, stallwatch, wsqueue
+from emelab import charts, dismiss, parent, session, stallwatch, wsqueue
 
 charts.install()                             # wheel zoom on every Plotly chart, kept across refreshes
 wsqueue.lift()                               # Streamlit drops sessions whose send queue passes 500 messages
@@ -50,6 +50,7 @@ def _biblio_dialog():
     credits.render_bibliography(st)
 
 
+parent.watch()
 D = ui._db()
 ui._wsjtx_autostart()                # keeps listening to WSJT-X in the background if it was switched on
 if "update_info" not in S:                         # new version on GitHub: checked once per launch (as in FeedLab)
@@ -96,7 +97,6 @@ def _show_counters():
 
 
 _show_counters()
-ui_dish.startup()
 with st.sidebar:
     ui_dish.sidebar_stop()                                   # ⛔ at hand in every tab while the motors are enabled
     session.sidebar(st, ui._wsjtx_service())  # Ivan: pop-ups only during «▶ Inizia sessione EME»; else one quiet line
@@ -277,8 +277,6 @@ if not _on_air:
     S["wj_alert_keys"] = []
 elif not S.pop("_update_dialog", False):
     ui_wsjtx_panel.popup(ui._wsjtx_service())   # pop-up when a QSO parameter is off (closed twice: never again)
-    from emelab import ui_tracking as _ui_tracking
-    _ui_tracking.popup()                         # alarm when DriverDish (EA3HMJ) stops working (read-only check)
 _by_key = {t[0]: t for t in TABS}
 shown = [TABS[0]] + [_by_key[k] for k in S["tabs_order"] if k == "station" or k in S["tabs_on"]]
 S["_tabs_shown"] = (list(S["tabs_on"]), list(S["tabs_order"]))   # what the menu shows (the chooser compares)

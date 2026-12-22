@@ -16,7 +16,7 @@ iniziativa e ogni movimento strano va bloccato», «un pulsantone STOP che togli
   EMELab without an open page, EMELab closing (see also request_close, used by the desktop window);
 * parameters are written only with the axes still: a copy of all of them is saved first, then each one is read back.
 
-DishControl also looks like ea3hmj.DriverDishMonitor (.last, .error, .history, .connected), so 🔴 Live, 🌌 Volta
+DishControl offers .last, .error, .history and .connected, which 🔴 Live, 🌌 Volta
 celeste, the noise centring and the watchdog read the dish from here."""
 from __future__ import annotations
 
@@ -45,6 +45,9 @@ SETTLE_S = 3.0                   # time given to the axes to stand still
 CLOCK_S = 1.0                    # step of the PC clock that stops tracking
 NO_PAGE_S = 30.0                 # no EMELab page open for this long → stop
 OFFSET_MAX = 5.0
+TRIM_MAX = 0.05                  # most that is added to follow a moving target without lag
+TRIM_S, TRIM_STEADY, TRIM_MIN = 8.0, 0.03, 0.003
+ON_STOP: list = []               # called at every STOP: whoever is moving the dish ends there
 EL_TOP = 90.0                    # Ivan: «elevazione si deve fermare a 90 massimo»
 ENCODER_KEYS = {"EncoderType", "EncoderBits", "EncoderMulti", "Turn", *bus.CUSTOM_REGS}
 AXES = (("az", bus.AZ), ("el", bus.EL))
@@ -157,6 +160,7 @@ class DishControl:
         self.message = ""                # why the last movement ended
         self.target_key, self.radec, self.station = "moon", None, None
         s = openems_local.load_settings()
+        self.has_current = {"az": False, "el": False}
         self.off = {"az": float(s.get("dish_off_az") or 0.0), "el": float(s.get("dish_off_el") or 0.0)}
         self._lk = threading.RLock()     # motion state; always taken before the bus
         self._halt = threading.Event()
@@ -216,8 +220,9 @@ class DishControl:
         self.log("collegata", self.link)
 
     @staticmethod
-    def _open_port(b, wait_s: float = 2.0):
-        """Opens the port; if it is busy, tries again for a moment (another tab may be ending a short reading)."""
+    def _open_port(b, wait_s: float = 5.0):
+        """Opens the port; if it is busy, tries again for a moment (another tab may be ending a short reading, an EMELab just
+        closed may still be giving it back)."""
         end = time.monotonic() + wait_s
         while True:
             try:
@@ -305,7 +310,7 @@ class DishControl:
             self.stop("finecorsa toccato")
 
     def _publish(self):
-        """Status in the shape the other tabs already read (that of DriverDish's «status»)."""
+        """Status in the shape the other tabs already read ."""
         now = self._clock()
         m = self.motion
         st = {"dish_az": self.params["az"]["Position"], "dish_el": self.params["el"]["Position"],
@@ -328,6 +333,16 @@ class DishControl:
             tol = [max(0.02, 2 * abs(self.params[a]["Precision"])) for a in ("az", "el")]
             mv = mv or abs(st.get("err_az", 0)) > tol[0] or abs(st.get("err_el", 0)) > tol[1]
         st["moving"] = mv
+        if m and m["kind"] == "track" and self._t_read != m.get("t_err") and "err_az" in st:
+            m["t_err"] = self._t_read
+            m.setdefault("errs", []).append((self._t_read, st["err_az"], st["err_el"]))
+        for ax, _ in AXES:
+            i = self.params[ax].get("ReadCurrent")
+            self.has_current[ax] = self.has_current[ax] or bool(i) or (len(self.coils) > 27 and bool(self.coils[26 + (ax == "el")]))
+            st["cur_" + ax] = i if self.has_current[ax] and i is not None and math.isfinite(i) else None
+            for k, n in (("volt_", "ReadVoltage"), ("temp_", "ReadTemperature")):
+                v = self.params[ax].get(n)
+                st[k + ax] = v if v and math.isfinite(v) and abs(v) < 200 else None
         st["raw"] = "\n".join(f"{k}: {v}" for k, v in st.items())
         self.last = st
         self.history.append((now, {k: v for k, v in st.items() if k != "raw"}))
@@ -549,7 +564,7 @@ class DishControl:
                 cmd = {"az": t[0] + new["az"], "el": t[1] + new["el"]}
                 self._check(cmd["az"], cmd["el"])
                 self.off = new
-                m.update(cmd=cmd, best={}, t={})
+                m.update(cmd=cmd, best={}, t={}, errs=[])
                 self._send_first(cmd)
             else:
                 self.off = new
@@ -557,6 +572,13 @@ class DishControl:
                     self._publish()
         openems_local.save_settings(dish_off_az=round(new["az"], 4), dish_off_el=round(new["el"], 4))
         self.log("offset", f"AZ {new['az']:+.3f}° EL {new['el']:+.3f}°")
+
+    def take_back(self, az: float, el: float):
+        """After a STOP: a temporary offset (map or cross of the noise) leaves the books. Moves nothing: with a tracking
+        already restarted by Ivan the offset stays as it is."""
+        with self._lk:
+            if self.motion is None:
+                self.set_offset(self.off["az"] + az, self.off["el"] + el)
 
     def add_offset(self, az: float = 0.0, el: float = 0.0):
         self.set_offset(self.off["az"] + az, self.off["el"] + el)
@@ -568,6 +590,8 @@ class DishControl:
         self.message = why
         self.armed = False                                    # before anything else: writes still to come are refused
         self.motion = None
+        for f in ON_STOP:
+            f()
         first = self._order_stop()                            # at once, without waiting for whoever holds the lock
         with self._lk:
             self.motion = None
@@ -696,6 +720,20 @@ class DishControl:
                     _flag("moving").unlink(missing_ok=True)
                     self._publish()
 
+    def _trim(self, m) -> dict:
+        """The axes follow a moving target a little behind (0.02° in azimuth on Ivan's dish, 22/12/2026): a steady error
+        is added to the command, slowly and never more than TRIM_MAX. Errors that change (a step, a gust) are not touched."""
+        tr = m.setdefault("trim", {"az": 0.0, "el": 0.0})
+        h = m.setdefault("errs", [])
+        if len(h) and h[-1][0] - h[0][0] >= TRIM_S:
+            for i, ax in ((1, "az"), (2, "el")):
+                v = sorted(x[i] for x in h)
+                mid = v[len(v) // 2]
+                if v[-1] - v[0] < TRIM_STEADY and abs(mid) > TRIM_MIN:
+                    tr[ax] = max(-TRIM_MAX, min(TRIM_MAX, tr[ax] + 0.7 * mid))
+            h.clear()
+        return tr
+
     def _drive(self):
         with self._lk:
             m = self.motion
@@ -703,7 +741,8 @@ class DishControl:
                 return
             why = None
             t = target_azel(m["key"], self._clock(), self.station, self.radec)
-            cmd = {"az": t[0] + self.off["az"], "el": t[1] + self.off["el"]}
+            trim = self._trim(m)
+            cmd = {"az": t[0] + self.off["az"] + trim["az"], "el": t[1] + self.off["el"] + trim["el"]}
             if t[1] <= 0:
                 why = "il bersaglio è tramontato"
             else:
@@ -891,9 +930,9 @@ def get() -> DishControl:
         return _one
 
 
-def native() -> bool:
-    """True when the other tabs read the dish from here and not from DriverDish."""
-    return bool(openems_local.load_settings().get("dish_native"))
+def linked() -> bool:
+    """True while EMELab holds the link with the controller: the other tabs read the dish then."""
+    return _one is not None and _one.open
 
 
 _quick: tuple[int, str] | None = None

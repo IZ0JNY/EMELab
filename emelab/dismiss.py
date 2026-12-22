@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Ivan De Cesaris, IZ0JNY
-"""Closing the alert pop-ups (⚠️ WSJT-X, 🚨 DriverDish) so that they stay closed.
+"""Closing the alert pop-ups (⚠️ WSJT-X…) so that they stay closed.
 
 Two things made «Chiudi» look broken (Ivan, 0.1.25):
 
@@ -10,7 +10,7 @@ Two things made «Chiudi» look broken (Ivan, 0.1.25):
    script in the page: «Chiudi» and «Ho visto» close the dialog at once in the window, as its ✕ does, and
    the dialog's on_dismiss callback records the closing on the next run.
 2. An alert closed while the problem lasts came back as soon as the problem disappeared for a single
-   reading (WSJT-X silent for a moment, DriverDish missing one «status»). prune() forgets a closed alert
+   reading (WSJT-X silent for a moment, the dish missing one reading). prune() forgets a closed alert
    only when its problem has been gone for GRACE_S seconds."""
 from __future__ import annotations
 

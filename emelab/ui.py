@@ -436,15 +436,12 @@ def _wx_fetch(src, stn, dt):
 
 
 def _autofill_cb(D):
-    """⚡ Read DriverDish, weather and WSJT-X now and put the values in the form (they stay editable)."""
+    """⚡ Read the dish, weather and WSJT-X now and put the values in the form (they stay editable)."""
     from emelab import autofill
     stn, sets = D.station(), D.setups()
     cfg = openems_local.load_settings()
-    mon = None
     from emelab import dish
-    if cfg.get("dd_live") and (dish.native() or _st.session_state.get("ea_mon_key")):
-        from emelab import ui_tracking
-        mon = ui_tracking._monitor(*(_st.session_state.get("ea_mon_key") or ("", 0)))
+    mon = dish.get() if dish.linked() else None
     svc = _wsjtx_service()
     now = datetime.now(timezone.utc)
     r = autofill.collect(stn, cfg, now, dd_monitor=mon, wsjtx_status=dict(svc.status or {}), wsjtx_seen=svc.last_seen, now=now)
@@ -465,7 +462,7 @@ def _autofill_cb(D):
         sky = astro.sky(now, stn["lat"], stn["lon"], stn.get("height_m") or 0.0)
         k = autofill.target_kind(dd.get("target")) or ss.get("em_n_kind")
         src = {"sun": sky.sun, "moon": sky.moon}.get(k)
-        d = autofill.from_driverdish(dd, {"az": src.az, "el": src.el, "el_radio": src.el_radio} if src else None)
+        d = autofill.from_dish(dd, {"az": src.az, "el": src.el, "el_radio": src.el_radio} if src else None)
         lim = {"az_read": (0.0, 360.0), "el_read": (-5.0, 95.0), "az_off": (-10.0, 10.0), "el_off": (-10.0, 10.0)}
         names = {"az_read": "em_n_azr", "el_read": "em_n_elr", "az_off": "em_n_azo", "el_off": "em_n_elo"}
         for f, (lo, hi) in lim.items():
@@ -484,30 +481,30 @@ def _autofill_box(D, dt, setup):
     cfg = openems_local.load_settings()
     c = st.columns([1.6, 2.4])
     c[0].button("⚡ Leggi tutto adesso", key="em_af_btn", on_click=_autofill_cb, args=(D,), type="primary",
-                help="Ora UTC, posizione della parabola da DriverDish (EA3HMJ, solo lettura), meteo, frequenza di WSJT-X. "
+                help="Ora UTC, posizione della parabola, meteo, frequenza di WSJT-X. "
                      "I valori restano modificabili prima di registrare.")
     auto = c[1].checkbox("Leggi in automatico quando apro la scheda", bool(cfg.get("em_autofill", True)), key="em_af_auto")
     if auto != bool(cfg.get("em_autofill", True)):
         openems_local.save_settings(em_autofill=bool(auto))
     r = _st.session_state.get("em_af")
     if not r:
-        st.caption("Solo lettura: a DriverDish EMELab chiede soltanto «status», mai comandi che muovono la parabola.")
+        st.caption("Solo lettura: da qui la parabola non si muove.")
         return None
-    ok = {"DriverDish": "🛰️", "meteo": "🌡️", "WSJT-X": "📻"}
+    ok = {"parabola": "🛰️", "meteo": "🌡️", "WSJT-X": "📻"}
     st.caption(" · ".join(f"{ok.get(s, '')} {i18n.tr(s)} {'✅' if good else '⚠️'} {i18n.tr(txt)}" for s, good, txt in r["report"])
                + f" — {r['utc'].replace('T', ' ').replace('Z', '')} UTC")
     x = r["extra"]
     dd, wj = x.get("driverdish"), x.get("wsjtx")
     cols = st.columns(4)
     if dd:
-        cols[0].metric("Parabola AZ / EL (DriverDish)", f"{_fmt(dd.get('dish_az'), '{:.2f}')}° / {_fmt(dd.get('dish_el'), '{:.2f}')}°",
+        cols[0].metric("Parabola AZ / EL", f"{_fmt(dd.get('dish_az'), '{:.2f}')}° / {_fmt(dd.get('dish_el'), '{:.2f}')}°",
                        help=i18n.tr("Bersaglio") + f": {dd.get('target') or '—'} · "
                             + ("TRACKING ON" if dd.get("tracking") else "TRACKING OFF" if dd.get("tracking") is False else ""))
         cols[1].metric("Errore di puntamento", _fmt(dd.get("err_deg"), "{:.3f}°"),
                        help=f"AZ {_fmt(dd.get('err_az'), '{:+.3f}')}° · EL {_fmt(dd.get('err_el'), '{:+.3f}')}°")
         if dd.get("dish_minus_calc_az") is not None:
             cols[2].metric("Parabola − posizione EMELab", f"{dd['dish_minus_calc_az']:+.3f}° / {dd['dish_minus_calc_el']:+.3f}°",
-                           help="AZ / EL: differenza tra la posizione letta da DriverDish e quella calcolata da EMELab "
+                           help="AZ / EL: differenza tra la posizione letta dal Controller e quella calcolata da EMELab "
                                 "(con rifrazione radio) per la sorgente misurata")
     if wj:
         cols[3].metric("Frequenza WSJT-X", f"{wj['freq_mhz']:.3f} MHz", help=f"{wj.get('band_label') or ''} {wj.get('mode') or ''}")
@@ -726,7 +723,7 @@ def _new(D, tab_open: bool | None = None):
     opened = (tab_open is True and was is not True) or (tab_open is None and was is None and "em_af" not in _st.session_state)
     if opened:
         if openems_local.load_settings().get("em_autofill", True):
-            with st.spinner("Lettura di DriverDish, meteo e WSJT-X…"):
+            with st.spinner("Lettura di parabola, meteo e WSJT-X…"):
                 _autofill_cb(D)
     _noise_autofill()
     now = datetime.now(timezone.utc)
