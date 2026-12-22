@@ -39,6 +39,7 @@ def prune(closed: set, present, gone_since: dict, now: float | None = None, grac
 
 
 JS = """<script>
+(() => {                                  // own names: the script may run again in the same page
 const w = window.parent, doc = w.document;   // the page itself (st.html) or the frame's parent
 const SEL = %s;
 if (!w.emeDialogClose) {
@@ -53,6 +54,7 @@ if (!w.emeDialogClose) {
     x.click();                            // closes now; on_dismiss records it on the next run
   }, true);
 }
+})();
 </script>"""
 
 
