@@ -176,7 +176,7 @@ def tab(D):
             r.update({"Nota": p.get("note") or "", "Datasheet": lna_market.link(p)})
             out.append(r)
         st.dataframe(out, hide_index=True, width="stretch",
-                     column_config={"Datasheet": _st.column_config.LinkColumn("Datasheet", display_text="📄"),
+                     column_config={"Formato": _st.column_config.Column(width=215), "Tecnologia": _st.column_config.Column(width=130), "Datasheet": _st.column_config.LinkColumn("Datasheet", display_text="📄"),
                                     "Negozio": _st.column_config.LinkColumn(i18n.tr("Negozio"), display_text="🛒")})
         st.caption(i18n.tr("Clic su 📄 per aprire il datasheet nel browser, su 🛒 per la pagina del prezzo. Prezzi per 1 pezzo "
                            "come letti dal distributore nel giorno indicato, IVA e spedizione escluse; vuoto = prezzo non "

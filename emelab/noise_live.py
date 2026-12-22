@@ -60,7 +60,7 @@ function drawPower(){ const c=document.getElementById('cp'), g=c.getContext('2d'
     let on=false; for(const x of v){ if(x[k]==null) continue; const px=X(x[0]),py=Y(x[k]); on?g.lineTo(px,py):g.moveTo(px,py); on=true; } g.stroke(); }
   if (last){ document.getElementById('pv').textContent = (last.r??last.p??NaN).toFixed(3)+' dBFS';
     const age=(Date.now()-lastT)/1000; const s=document.getElementById('st');
-    s.innerHTML = last.ov? `<span class="ov">${T.ov}</span>` : (age>2? T.stale : `${T.live} · ${(last.demo?'DEMO':'')}`); } }
+    s.innerHTML = last.ov? `<span class="ov">${T.ov}</span>` : (age>2? T.stale : T.live + (last.demo?' · DEMO':'')); } }
 function rfOf(d,i,n){ return (d.fc - d.fs/2 + d.fs*(i+0.5)/n + CFG.lo)/1e6; }
 let VMIN=0.05, VMAX=0.95;                         // allowed part: received span ∩ transverter IF (from the frames)
 let v0=VMIN, v1=VMAX, sel=null, pan=null, mv=null, wfImg=null;           // zoom (fraction of the spectrum shown) and drag selection

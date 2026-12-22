@@ -116,7 +116,8 @@ def _catalogue(models, sets):
         row.update({"Uscite": m.get("outputs", ""), "Interfaccia": m.get("interface", ""),
                     "Stato": "✅ " + i18n.tr("verificato da te") if m.get("verified") else "", "Fonte": m.get("source", "")})
         rows.append(row)
-    st.dataframe(rows, hide_index=True, width="stretch")
+    st.dataframe(rows, hide_index=True, width="stretch",
+                 column_config={"Modello": _st.column_config.Column(width=275), "Interfaccia": _st.column_config.Column(width=330)})
 
 
 def _editor(m):

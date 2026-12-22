@@ -200,6 +200,19 @@ def alerts(svc, sets: dict) -> list[dict]:
     return out
 
 
+ALERT_NAMES = {"bktsync": "BktTimeSync", "clock": "Orologio del PC", "refspec": "Ref Spec", "gpsdo": "GPSDO", "band": "Banda",
+               "mode": "Modo", "ftol": "F Tol", "rx_df": "Rx", "tx_df": "Tx", "config": "Configurazione", "call": "Nominativo",
+               "grid": "Locator", "watchdog": "TX watchdog", "doppler": "Doppler tracking", "split": "Split Operation",
+               "tx_first": "Tx even/1st", "max_drift": "Max Drift", "auto_seq": "Auto Seq"}
+
+
+def _alert_name(key: str) -> str:
+    """An alert as the user knows it: «mode@24G» → «Modo 24GHz», «ini_doppler@24G» → «Doppler tracking 24GHz»."""
+    code, _, band = str(key).partition("@")
+    code = code.removeprefix("ini_")
+    return " ".join(x for x in (i18n.tr(ALERT_NAMES.get(code, code)), stations.band_label(band) if band and band != "None" else "") if x)
+
+
 def to_show(svc, sets: dict) -> list[dict]:
     """Alerts for the pop-up: not closed twice, and not already closed while the problem lasts (a problem must be
     gone for dismiss.GRACE_S seconds before a closed alert can show again)."""
@@ -624,7 +637,7 @@ def render(svc, sets):
     closed = {k: v for k, v in (sets.get("wsjtx_popup_closed") or {}).items() if int(v) >= 2}
     if closed:
         c = st.columns([4, 1], vertical_alignment="center")
-        c[0].caption(i18n.tr("Avvisi che non compaiono più (chiusi due volte)") + ": " + ", ".join(sorted(closed)))
+        c[0].caption(i18n.tr("Avvisi che non compaiono più (chiusi due volte)") + ": " + ", ".join(sorted(_alert_name(k) for k in closed)))
         if c[1].button("🔔 Riattiva i popup", key="wj_popup_reset"):
             openems_local.save_settings(wsjtx_popup_closed={})
             S["wj_popup_done"] = set()

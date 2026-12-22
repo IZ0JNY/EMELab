@@ -403,7 +403,7 @@ def _status(rad) -> str:
             info.append(f"{float(pr['device_center_frequency']) / 1e6:.3f} MHz")
         except (TypeError, ValueError):
             pass
-    if pr.get("lna_state") is not None:
+    if str(pr.get("lna_state") if pr.get("lna_state") is not None else "").strip():
         info.append(f"LNA state {html.escape(str(pr['lna_state']))}")
     if rad.gain_changes:
         info.append(f"<b style='color:{BAD}'>{i18n.tr('guadagno cambiato')} ×{rad.gain_changes}</b>")

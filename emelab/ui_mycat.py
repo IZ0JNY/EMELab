@@ -41,8 +41,8 @@ def tab(D):
     ss = _st.session_state
     st.subheader("📚 Libreria Componenti")
     st.caption("I componenti che hai davvero, in laboratorio o nei tuoi setup: LNA, switch in guida, cavi, power device, "
-               "TWT, transistor… ognuno con i valori del suo datasheet e il PDF salvato su questo PC. È diverso dai "
-               "«💡 Suggerimenti» della scheda LNA, che sono solo una rassegna di mercato da consultare: i componenti di "
+               "TWT, transistor… ognuno con i valori del suo datasheet e il PDF salvato su questo PC. È diversa dalla "
+               "scheda 🛒 Mercato componenti, che è solo una rassegna di mercato da consultare: i componenti di "
                "questa scheda sono quelli che EMELab usa nei calcoli (preset di potenza, dissipatore, confronto LNA).")
     for kind_msg, msg in ss.pop("mc_flash", None) or []:
         getattr(st, kind_msg)(msg)
@@ -59,7 +59,7 @@ def tab(D):
     st.divider()
     from emelab import ui
     st.caption("Qui sotto il catalogo di riferimento di EMELab (dispositivi usati dalle stazioni EME, valori dei datasheet "
-               "da confermare ⚠️) con le tue correzioni ✅: è da qui che le schede RF Power, TWT e LNA prendono i "
+               "da confermare ⚠️) con le tue correzioni ✅: è da qui che le schede RF Power e LNA prendono i "
                "dispositivi. I tuoi componenti LNA, switch, power device e TWT ci compaiono anche loro.")
     ui._catalog_box(D, ("LNA", "SW", "PA", "TWT", "TRV"), "mcc")
 

@@ -276,11 +276,12 @@ def _map(w: dict, mode: str, my_pol: str, me: tuple, my_loc_txt: str, dxs: list[
     fig.add_trace(go.Scatter(x=[None], y=[None], mode="markers", showlegend=False, hoverinfo="skip",
                              marker=dict(colorscale=[[p, c] for p, c in SCALE], cmin=0, cmax=90, color=[0],
                                          showscale=True, colorbar=dict(
-                                             title=dict(text="|Dpol|" if mode == "dpol" else i18n.tr("|scarto|"),
-                                                        font=dict(color="#dfe7f1")),
                                              tickvals=ticks, ticktext=[f"{v}° · {dpol.loss_db(v):.1f} dB" if 0 < v < 90 else f"{v}°" for v in ticks],
                                              tickfont=dict(color="#dfe7f1", size=11), thickness=14, len=0.9,
                                              outlinewidth=0, x=1.0, xpad=8))))
+    fig.add_annotation(text="|Dpol|" if mode == "dpol" else i18n.tr("|scarto|"), showarrow=False, xref="paper", yref="paper",
+                       x=1.0, y=0.95, xanchor="left", yanchor="bottom", xshift=6, yshift=10,          # clear of «90°»
+                       font=dict(color="#dfe7f1", size=12))
     fig.update_layout(
         title=dict(text=title, font=dict(color="#eef3f9", size=15), x=0.01, y=0.985),
         height=600, margin=dict(l=8, r=8, t=40, b=8), paper_bgcolor="#091626", plot_bgcolor="#091626",
