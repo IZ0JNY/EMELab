@@ -185,6 +185,26 @@ def tab(D):
     _method_box()
 
 
+def name_places(feats, size, width, taken=()) -> list:
+    """Top left corner of each name so that none covers another name, a point or what is already drawn (`taken`):
+    right of its point, or the first free side. The disc turns, so no fixed side is right for long."""
+    h, out = 18, []
+    boxes = [(f["x"] - 3, f["y"] - 3, 6, 6) for f in feats] + list(taken)
+    for i, f in enumerate(feats):
+        w, x, y = width(f["name"]), f["x"], f["y"]
+        spots = [(x + 6, y - 9), (x - 6 - w, y - 9), (x - w / 2, y - 4 - h), (x - w / 2, y + 4),
+                 (x + 4, y - 4 - h), (x + 4, y + 4), (x - 4 - w, y - 4 - h), (x - 4 - w, y + 4)]
+        spots = [p for p in spots if p[0] >= 4 and p[0] + w <= size - 4 and p[1] >= 0 and p[1] + h <= size] or spots
+
+        def covered(p):
+            return sum(max(0.0, min(p[0] + w, b[0] + b[2]) - max(p[0], b[0])) * max(0.0, min(p[1] + h, b[1] + b[3]) - max(p[1], b[1]))
+                       for j, b in enumerate(boxes) if j != i)
+        best = min(spots, key=covered)
+        boxes.append((*best, w, h))
+        out.append(best)
+    return out
+
+
 def _picture(t, lat, lon, h, up, v):
     from PIL import Image, ImageDraw, ImageFont
     img, info = venus_map.render(t, lat, lon, h, size=560, up=up)
@@ -194,15 +214,10 @@ def _picture(t, lat, lon, h, up, v):
         font = ImageFont.load_default(size=15)
     except TypeError:
         font = ImageFont.load_default()
-    for m in info["features"]:
-        x, y = m["x"], m["y"]
-        dr.ellipse((x - 2.5, y - 2.5, x + 2.5, y + 2.5), outline=(255, 240, 200))
-        tw = dr.textlength(m["name"], font=font)
-        tx = x + 6 if x + 6 + tw < info["size"] - 4 else x - 6 - tw
-        dr.text((tx, y - 9), m["name"], fill=(255, 240, 200) if m["lit"] else (215, 200, 170), font=font,
-                stroke_width=2, stroke_fill=(0, 0, 0))
     xn, yn, vis = info["north"]
+    taken = []
     if vis:
+        taken.append((xn - 5, yn - 9, 12, 18))
         dr.text((xn - 5, yn - 9), "N", fill=(120, 200, 255), font=font, stroke_width=2, stroke_fill=(0, 0, 0))
     sx, sy = info["sun_dir"]
     r = math.hypot(sx, sy)
@@ -211,8 +226,14 @@ def _picture(t, lat, lon, h, up, v):
         cx, cy = n / 2 + sx / r * n * 0.47, n / 2 + sy / r * n * 0.47
         dr.ellipse((cx - 7, cy - 7, cx + 7, cy + 7), fill=(255, 200, 40), outline=(255, 240, 160))
         tw = dr.textlength(i18n.tr("Sole"), font=font)
-        dr.text((min(max(cx - tw / 2, 4), n - tw - 4), cy + 9 if cy < n / 2 else cy - 26), i18n.tr("Sole"),
-                fill=(255, 210, 60), font=font, stroke_width=2, stroke_fill=(0, 0, 0))
+        tx, ty = min(max(cx - tw / 2, 4), n - tw - 4), cy + 9 if cy < n / 2 else cy - 26
+        dr.text((tx, ty), i18n.tr("Sole"), fill=(255, 210, 60), font=font, stroke_width=2, stroke_fill=(0, 0, 0))
+        taken += [(tx, ty, tw, 18), (cx - 7, cy - 7, 14, 14)]
+    feats = info["features"]
+    for m, (tx, ty) in zip(feats, name_places(feats, info["size"], lambda x: dr.textlength(x, font=font), taken), strict=True):
+        dr.ellipse((m["x"] - 2.5, m["y"] - 2.5, m["x"] + 2.5, m["y"] + 2.5), outline=(255, 240, 200))
+        dr.text((tx, ty), m["name"], fill=(255, 240, 200) if m["lit"] else (215, 200, 170), font=font,
+                stroke_width=2, stroke_fill=(0, 0, 0))
     _st.image(im, width="stretch")
     lat0, lon0 = info["sub_obs"]
     st.caption(f"{t.astimezone().strftime('%d/%m/%Y %H:%M')} · " +

@@ -3815,10 +3815,15 @@ def _heatsink_box(dev, p_out_w, pae_default, key, n_dev=1, p_dc_w=None, extra_w=
     tj_axis = _np.linspace(max(60.0, min(r["tj_c"] for r, _ in res.values()) - 30), max(tjmax, max(r["tj_c"] for r, _ in res.values()) + 10), 60)
     fig2 = go.Figure(go.Scatter(x=tj_axis, y=[cooling.mttf_h(t, ea, mref, tref) for t in tj_axis], name="MTTF",
                                 line=dict(color="#495057")))
+    side, last = {}, None                                    # close temperatures: the hotter one is written above the curve, the other below
+    for m in sorted(res, key=lambda k: -res[k][0]["tj_c"]):
+        close = last is not None and res[last][0]["tj_c"] - res[m][0]["tj_c"] < 0.04 * (tj_axis[-1] - tj_axis[0])
+        side[m] = "bottom left" if close and side[last] == "top right" else "top right"
+        last = m
     for m, (r, _) in res.items():
         fig2.add_trace(go.Scatter(x=[r["tj_c"]], y=[cooling.mttf_h(r["tj_c"], ea, mref, tref)], mode="markers+text",
                                   marker=dict(size=11, color=_COOL_COLORS[m]), name=i18n.tr(_COOL_NAMES[m]),
-                                  text=[f"{r['tj_c']:.0f} °C"], textposition="top right"))
+                                  text=[f"{r['tj_c']:.0f} °C"], textposition=side[m]))
     fig2.add_vline(x=tjmax, line_dash="dot", line_color="#c92a2a")
     fig2.update_layout(title=i18n.tr("Vita mediana contro temperatura di giunzione") + f" · {tech}, Ea {ea:.2f} eV",
                        xaxis_title=i18n.tr("Temperatura di giunzione (°C)"), yaxis_title=i18n.tr("ore"), yaxis_type="log",
