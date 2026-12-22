@@ -4508,4 +4508,7 @@ ENTRIES = [
     ('**⚪ Controller non collegato.** Collegarsi legge soltanto: i motori restano bloccati finché non li abiliti tu.', '**⚪ Controller not connected.** Connecting only reads: the motors stay locked until you enable them.'),
     ('EA3HMJ Tracking Software Suite (DriverDish, DishController, Astroserver, SNserver): file DriftScan e corrections.txt e server delle effemeridi letti da EMELab', 'EA3HMJ Tracking Software Suite (DriverDish, DishController, Astroserver, SNserver): DriftScan and corrections.txt files and ephemeris servers read by EMELab'),
     ('premi per ingrandire', 'press to enlarge'),
+    ('🆕 Nuova versione di WSJT-X', '🆕 New WSJT-X version'),
+    ('**WSJT-X {new}** è disponibile (stai usando la {cur}).', '**WSJT-X {new}** is available (you are using {cur}).'),
+    ("⬇️ Scarica l'installer di WSJT-X", '⬇️ Download the WSJT-X installer'),
 ]

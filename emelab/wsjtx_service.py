@@ -42,6 +42,7 @@ class Service:
         self.listener: wsjtx.Listener | None = None
         self.status: dict = {}
         self.client: str | None = None
+        self.version: str | None = None         # of WSJT-X, from its heartbeat (wsjtx_update)
         self.last_seen: datetime | None = None
         self.recent = deque(maxlen=300)
         self.logged = deque(maxlen=50)
@@ -196,6 +197,10 @@ class Service:
                 getattr(self, "_on_" + m["type"], lambda m: None)(m)
             except Exception as e:                          # never kill the listener
                 self.errors.append(f"{m['type']}: {e}")
+
+    def _on_heartbeat(self, m):
+        if m["id"].startswith("WSJT-X") and "improved" not in f"{m['version']} {m['revision']}".lower():
+            self.version = m["version"]                   # JTDX and others use the same messages
 
     def _on_status(self, m):
         self.status = m
