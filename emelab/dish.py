@@ -590,11 +590,13 @@ class DishControl:
     def add_offset(self, az: float = 0.0, el: float = 0.0):
         self.set_offset(self.off["az"] + az, self.off["el"] + el)
 
-    def stop(self, why: str = "STOP") -> bool:
+    def stop(self, why: str = "STOP", own: bool = False) -> bool:
         """Stops both axes and takes the control away: nothing is sent any more until arm(). True when the controller has
-        confirmed the order."""
+        confirmed the order. own = the first step of Apply offset, which goes on after it: not counted, so that a STOP of
+        the user pressed in the same moment is never taken for this one."""
         moving = self.motion is not None
-        self._stops += 1
+        if not own:
+            self._stops += 1
         self.message = why
         self.armed = False                                    # before anything else: writes still to come are refused
         self.motion = None
@@ -602,6 +604,7 @@ class DishControl:
             f()
         first = self._order_stop()                            # at once, without waiting for whoever holds the lock
         with self._lk:
+            self.armed = False                                # again: whoever held the lock may have been enabling them
             self.motion = None
             self.message = why
         ok = self._order_stop() or first                      # again: a position already on its way may have come after
@@ -839,17 +842,18 @@ class DishControl:
                     raise DishError(f"offset non applicato: {ax.upper()} diventerebbe {new:.2f}°, fuori dai limiti")
             again = self.motion and (self.motion["key"], dict(self.station), self.radec)
             self.applying, self.applied = "fermo la parabola", ""
-        threading.Thread(target=self._apply, args=(off, again), name="DishApplyOffset", daemon=True).start()
+            mine = self._stops                                # one more STOP from this press on, whoever gives it: give up
+        threading.Thread(target=self._apply, args=(off, again, mine), name="DishApplyOffset", daemon=True).start()
 
-    def _apply(self, off: dict, again):
+    def _apply(self, off: dict, again, mine: int):
         done = []
-        try:
-            self.stop("applico l'offset")
-            mine = self._stops
 
-            def go_on():
-                if self._stops != mine:
-                    raise DishError("fermato dallo STOP")
+        def go_on():
+            if self._stops != mine:
+                raise DishError("fermato dallo STOP")
+        try:
+            go_on()
+            self.stop("applico l'offset", own=True)
             self._wait_still(go_on)
             for ax, v in off.items():
                 go_on()
@@ -877,6 +881,7 @@ class DishControl:
                 with self._lk:
                     go_on()
                     self.arm()
+                    go_on()
                     self.track(*again)
         except (DishError, bus.BusError, OSError) as e:
             self.armed = False

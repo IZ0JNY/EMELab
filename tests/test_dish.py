@@ -1,6 +1,7 @@
 """EMELab driving the dish: the protections are tried one by one on a controller made of numbers (fake_dish)."""
 import json
 import struct
+import threading
 import time
 from datetime import datetime, timedelta, timezone
 
@@ -568,6 +569,40 @@ def test_stop_ends_apply_offset(rig):
     d.stop()
     assert until(lambda: not d.applying, 10)
     assert f.param(2, "OffSet") == zero and d.off["az"] == 0.3 and len(f.positions) == n and not d.armed and not d.motion
+
+
+@pytest.mark.parametrize("when", ["before", "stopping", "writing", "restarting"])
+def test_stop_wins_at_any_moment_of_apply_offset(rig, monkeypatch, when):
+    """The STOP pressed while Apply offset is sending its own stop was taken for that one: the offset was written and the
+    tracking started again by itself."""
+    d, f = rig(az=115.3, el=62.8, speed=20)
+    d.set_offset(0.3, 0.0)
+    d.track("moon", ST)
+    assert until(lambda: abs(d.last["err_az"]) < .01)
+    zero, pressed = f.param(2, "OffSet"), []
+
+    def his_stop():
+        if not pressed:
+            pressed.append(threading.Thread(target=d.stop))
+            pressed[0].start()
+            time.sleep(0.05)
+    order, write, arm = d._order_stop, d.write_params, d.arm
+    if when == "stopping":
+        monkeypatch.setattr(d, "_order_stop", lambda: (order(), his_stop())[0])
+    if when == "writing":
+        monkeypatch.setattr(d, "write_params", lambda *a, **k: (his_stop(), write(*a, **k))[1])
+    if when == "restarting":
+        monkeypatch.setattr(d, "arm", lambda: (his_stop(), arm()))
+    if when == "before":                                          # after the press, before its thread gets to run
+        real = d._apply
+        monkeypatch.setattr(d, "_apply", lambda *a, **k: (his_stop(), pressed[0].join(), real(*a, **k)))
+    d.apply_offset()
+    assert until(lambda: pressed and not d.applying and not pressed[0].is_alive(), 15)
+    n = len(f.positions)
+    time.sleep(0.6)
+    assert not d.armed and not d.motion and len(f.positions) == n and "STOP" in d.message
+    if when in ("before", "stopping"):
+        assert f.param(2, "OffSet") == zero and d.off["az"] == 0.3
 
 
 def test_apply_offset_refused_before_writing(rig):
