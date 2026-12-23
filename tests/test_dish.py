@@ -744,3 +744,44 @@ def test_stop_wins_against_every_command_of_the_same_instant(rig, monkeypatch, c
     time.sleep(0.5)
     assert not d.armed and not d.motion and len(f.positions) == n and "STOP" in d.message
     assert f.param(2, "OffSet") == zero
+
+
+@pytest.mark.parametrize("kind", ["Cross", "Mesh", "Raster"])
+def test_an_answer_lost_on_the_cable_does_not_end_the_noise_centring(rig, monkeypatch, kind):
+    """23/12: one late answer in the instant of a step ended the mesh, and the way back too: the offset of the mesh stayed."""
+    from emelab import recenter as rc
+    monkeypatch.setattr(rotor, "MIN_INTERVAL_S", 0.0)
+    monkeypatch.setattr(dish, "_one", None)
+    d, f = rig(az=115.0, el=63.0, speed=20)
+    monkeypatch.setattr(dish, "_one", d)
+    d.track("moon", ST)
+    d.set_offset(0.1, 0.05)
+    assert until(lambda: not d.last["moving"])
+    read, n = d._read, [0]
+
+    def lossy():                                             # one answer in two is lost
+        n[0] += 1
+        if n[0] % 2:
+            raise bus.BusError("il Controller non risponde")
+        read()
+    monkeypatch.setattr(d, "_read", lossy)
+    job = getattr(rc, kind)(hpbw_deg=.35, get_status=lambda: d.last if d.connected else None, y_db=2.4,
+                            is_moving=lambda: d.last["moving"], settle_s=0, dwell_s=.02, measure=lambda a, b: {"db": -40.0, "sem": .01})
+    job.start()
+    assert until(lambda: job.state != "in corso", 100), job.step
+    assert job.state == "fatta" and not job.error, (job.error, d.message, list(d.events)[-6:])
+    assert d.off["az"] == pytest.approx(0.1, abs=2e-3) and d.off["el"] == pytest.approx(0.05, abs=2e-3) and d.armed
+
+
+def test_a_controller_silent_for_good_ends_the_noise_centring(rig, monkeypatch):
+    monkeypatch.setattr(rotor, "MIN_INTERVAL_S", 0.0)
+    d, f = rig(az=115.0, el=63.0, speed=20)
+    d.track("moon", ST)
+    assert until(lambda: not d.last["moving"])
+    job = _raster(d, monkeypatch)
+    job.get_status = lambda: d.last if d.connected else None
+    job.start()
+    assert until(lambda: len(job.cells) >= 1, 20)
+    f.faults.add("silent")
+    assert until(lambda: job.state != "in corso", 12)
+    assert job.state == "fermata" and not d.armed and not d.motion and d.off["az"] == pytest.approx(0, abs=2e-3)

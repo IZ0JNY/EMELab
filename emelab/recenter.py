@@ -236,6 +236,16 @@ class Cross:
         if self.halted:
             raise RuntimeError("fermata")
 
+    def _reading(self) -> dict:
+        """The status of the dish. One answer of the controller lost on the cable is waited for: when it does not come
+        back within dish.LOST_S the dish stops by itself and this job ends there."""
+        t0 = time.monotonic()
+        while not (st := self.get_status()):
+            if time.monotonic() - t0 > MOVE_TIMEOUT_S or self._stop.is_set():
+                raise RuntimeError("la parabola non risponde")
+            self._pause(0.1)
+        return st
+
     def _back(self):
         """To where the job started; after a STOP only the stored offset goes back, the dish stays where it is."""
         if abs(self.net[0]) <= 1e-6 and abs(self.net[1]) <= 1e-6:
@@ -259,18 +269,20 @@ class Cross:
                 raise RuntimeError("fermata")
             t0 = time.monotonic()
             while True:                               # rotor.preflight: interval, TRACKING ON, not moving
-                st = self.get_status()
+                st = self._reading()
                 why = rotor.preflight(st, asked=True)
                 if why is None:
-                    break
-                if "attendi" not in why and "muovendo" not in why:
+                    r = rotor.apply(a, e, st, self.host, self.port, reason=self.reason, send=self.send, limit=self.limit, asked=True)
+                    if r["ok"]:
+                        break
+                    why = r["error"]
+                    if why != "Controller non collegato":     # an answer lost in this very instant: nothing was sent, again
+                        raise RuntimeError(why)
+                elif "attendi" not in why and "muovendo" not in why:
                     raise RuntimeError(why)
                 if time.monotonic() - t0 > MOVE_TIMEOUT_S or self._stop.is_set():
                     raise RuntimeError(why)
                 self._pause(0.5)
-            r = rotor.apply(a, e, st, self.host, self.port, reason=self.reason, send=self.send, limit=self.limit, asked=True)
-            if not r["ok"]:
-                raise RuntimeError(r["error"])
             self.net[0] = round(self.net[0] + a, 3)
             self.net[1] = round(self.net[1] + e, 3)
             daz, d_el = round(daz - a, 3), round(d_el - e, 3)
@@ -317,12 +329,12 @@ class Cross:
             return m
 
     def run(self):
-        st0 = self.get_status() or {}
-        el = float(st0.get("dish_el") or st0.get("target_el") or 0.0)
-        d = step_deg(self.hpbw_deg)
-        d_az, d_el = az_step(d, el), d
         here = (0, 0)
         try:
+            st0 = self._reading()
+            el = float(st0.get("dish_el") or st0.get("target_el") or 0.0)
+            d = step_deg(self.hpbw_deg)
+            d_az, d_el = az_step(d, el), d
             for name, sa, se in PLAN:
                 if self._stop.is_set():
                     raise RuntimeError("fermata")
@@ -457,15 +469,15 @@ class Raster(Cross):
         return raster_peak(self.cells, self.y_db)
 
     def run(self):
-        st0 = self.get_status() or {}
-        el = float(st0.get("dish_el") or st0.get("target_el") or 0.0)
-        oa, oe = float(st0.get("off_az") or 0.0), float(st0.get("off_el") or 0.0)
         here = (0.0, 0.0)
         end = "errore"
         if self.dwell_s is None:
             self.dwell_s = self.default_dwell()
-        self.grid = [(a, e) for a, e in self.grid_points() if abs(oa + a) <= self.limit + 1e-9 and abs(oe + e) <= self.limit + 1e-9]
         try:
+            st0 = self._reading()
+            el = float(st0.get("dish_el") or st0.get("target_el") or 0.0)
+            oa, oe = float(st0.get("off_az") or 0.0), float(st0.get("off_el") or 0.0)
+            self.grid = [(a, e) for a, e in self.grid_points() if abs(oa + a) <= self.limit + 1e-9 and abs(oe + e) <= self.limit + 1e-9]
             if len(self.grid) < 9:
                 raise RuntimeError(_t("con l'offset attuale (AZ {a}°, EL {b}°) la mappa uscirebbe da ±{c}°: "
                                       "azzera l'offset e avvicinati alla sorgente a mano",

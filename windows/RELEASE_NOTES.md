@@ -16,7 +16,7 @@
 - **🌙 Luna, perigeo e apogeo:** all'apogeo l'eco ora si legge −2.3 dB, più debole, come in Assistente (prima +2.3).
 - **📋 Tabelle:** note e fonti si leggono intere in RF Power, GPSDO, Mercato componenti e Libreria Componenti.
 - **📊 Analisi:** «Superficie della parabola» dava una perdita invece di un guadagno se nella configurazione mancava l'errore RMS.
-- **📡 Centra col rumore:** il riquadro non si taglia più se SDRconnect si chiude dopo una mappa. Durante mappa, mesh e croce la pagina non rallenta più a ogni passo.
+- **📡 Centra col rumore:** il riquadro non si taglia più se SDRconnect si chiude dopo una mappa. Durante mappa, mesh e croce la pagina non rallenta più a ogni passo. Una sola risposta in ritardo del Controller le interrompeva e l'offset restava spostato: ora EMELab aspetta la successiva.
 - **🧹 Cambio scheda:** a volte un pulsante della scheda appena lasciata restava dentro quella nuova. Ora non succede più.
 - **💾 Scelte salvate da sole:** cambiando scheda, l'amplificatore scelto in RF Power poteva essere sostituito, e le coordinate in Stazione spostate al centro del locator, senza toccare niente. Ora si salva solo quello che scegli tu.
 - **🔗 Datasheet e testi in inglese:** con EMELab in inglese alcuni link ai datasheet non si aprivano e alcune parole erano sbagliate.
@@ -37,7 +37,7 @@
 - **🌙 Moon, perigee and apogee:** at apogee the echo now reads −2.3 dB, weaker, as in Assistant (it was +2.3).
 - **📋 Tables:** notes and sources are shown whole in RF Power, GPSDO, Market Survey and Device Library.
 - **📊 Analysis:** «Dish surface» gave a loss instead of a gain if the setup had no RMS error.
-- **📡 Centre on the noise:** the box is no longer cut if SDRconnect closes after a map. During map, mesh and cross the page no longer slows down at every step.
+- **📡 Centre on the noise:** the box is no longer cut if SDRconnect closes after a map. During map, mesh and cross the page no longer slows down at every step. A single late answer of the Controller ended them and the offset stayed moved: now EMELab waits for the next one.
 - **🧹 Changing tab:** at times a button of the tab just left stayed inside the new one. It no longer happens.
 - **💾 Choices saved by themselves:** changing tab, the amplifier chosen in RF Power could be replaced, and the coordinates in Station moved to the centre of the locator, without touching anything. Now only what you choose is saved.
 - **🔗 Datasheets and English texts:** with EMELab in English some datasheet links did not open and some words were wrong.
