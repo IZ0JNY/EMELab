@@ -296,7 +296,8 @@ _PLACEHOLDER = {("selectbox", False): "Scegli un'opzione", ("selectbox", True): 
 def _date_ticks(fig) -> None:
     """Dates of the time axes as numbers (23/12): plotly writes the month names in English («Dec 23»)."""
     day = 86_400_000
-    stops = [dict(dtickrange=[None, day - 1], value="%H:%M\n%d/%m"), dict(dtickrange=[day, "M1"], value="%d/%m\n%Y"),
+    stops = [dict(dtickrange=[None, 59_999], value="%H:%M:%S\n%d/%m"), dict(dtickrange=[60_000, day - 1], value="%H:%M\n%d/%m"),
+             dict(dtickrange=[day, "M1"], value="%d/%m\n%Y"),
              dict(dtickrange=["M1", "M12"], value="%m/%Y"), dict(dtickrange=["M12", None], value="%Y")]
     try:
         import plotly.graph_objects as go

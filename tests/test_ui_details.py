@@ -70,7 +70,8 @@ def test_italian_dates_only_on_time_axes():
     t = datetime(2026, 12, 22)
     f = go.Figure(go.Scatter(x=[t, t + timedelta(days=9)], y=[1, 2]))
     i18n._date_ticks(f)
-    assert f.layout.xaxis.tickformatstops[1].value == "%d/%m\n%Y"
+    assert [x.value for x in f.layout.xaxis.tickformatstops][:3] == ["%H:%M:%S\n%d/%m", "%H:%M\n%d/%m", "%d/%m\n%Y"]
+    assert f.layout.xaxis.tickformatstops[0].dtickrange[1] < 60_000        # few seconds on the axis: the seconds too
     f = go.Figure(go.Scatter(x=[0.05, 0.1, 0.15], y=[1, 2, 3]))
     i18n._date_ticks(f)
     assert not f.layout.xaxis.tickformatstops

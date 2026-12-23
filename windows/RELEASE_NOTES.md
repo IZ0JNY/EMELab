@@ -10,6 +10,7 @@
 - **🧮 Calcolatore QE / SQE:** i valori scritti a mano non si perdono più cambiando tra Sole, Luna, Terra e cielo freddo, e TQ resta in arancione finché non lo cambi tu.
 - **📉 Statistiche QSO:** negli istogrammi mancava il QSO con il valore più alto.
 - **🗺️ Mappe e cielo:** i nomi non si coprono più tra loro e non si tagliano ai bordi in Volta celeste, in Dpol, sulla Luna e su Venere.
+- **📈 Errore di tracking:** nei primi minuti l'asse ripeteva la stessa ora senza i secondi, e la scritta HPBW/10 finiva sotto la legenda.
 - **📋 Tabelle:** note e fonti si leggono intere in RF Power, GPSDO, Mercato componenti e Libreria Componenti.
 - **📊 Analisi:** «Superficie della parabola» dava una perdita invece di un guadagno se nella configurazione mancava l'errore RMS.
 - **📡 Centra col rumore:** il riquadro non si taglia più se SDRconnect si chiude dopo una mappa.
@@ -26,6 +27,7 @@
 - **🧮 QE / SQE calculator:** the values typed by hand are no longer lost when you switch between Sun, Moon, ground and cold sky, and TQ stays orange until you change it.
 - **📉 QSO statistics:** the histograms left out the QSO with the highest value.
 - **🗺️ Maps and sky:** the names no longer cover each other and are no longer cut at the edges in Sky dome, in Dpol, on the Moon and on Venus.
+- **📈 Tracking error:** the HPBW/10 label was hidden under the legend.
 - **📋 Tables:** notes and sources are shown whole in RF Power, GPSDO, Market Survey and Device Library.
 - **📊 Analysis:** «Dish surface» gave a loss instead of a gain if the setup had no RMS error.
 - **📡 Centre on the noise:** the box is no longer cut if SDRconnect closes after a map.

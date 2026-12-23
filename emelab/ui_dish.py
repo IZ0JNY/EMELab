@@ -544,7 +544,8 @@ def _error_chart(D):
     else:
         top = max(top, min(1.0, 1.1 * max(max(abs(x["err_az"]), abs(x["err_el"])) for _, x in h[-60:])))
     fig.update_layout(title=dict(text="Errore di tracking, 10 minuti", font_size=15), height=256, margin=dict(l=5, r=5, t=34, b=5),
-                      yaxis=dict(range=[-top, top], ticksuffix="°"), legend=dict(orientation="h", y=1.0, x=0, yanchor="top"))
+                      yaxis=dict(range=[-top, 1.3 * top], ticksuffix="°"),  # room at the top: the legend stays off «HPBW/10»
+                      legend=dict(orientation="h", y=1.0, x=0, yanchor="top"))
     st.plotly_chart(fig, width="stretch", key="dish_err")
 
 
