@@ -218,7 +218,8 @@ def test_stop_stays_in_the_other_tabs_during_apply_offset(monkeypatch):
 
     from emelab import dish, ui_dish
     shown = []
-    monkeypatch.setattr(ui_dish.st, "button", lambda *a, **k: shown.append(k.get("key")))
+    page = SimpleNamespace(button=lambda *a, **k: shown.append(k.get("key")), container=ui_dish.st.container)
+    monkeypatch.setattr(ui_dish, "st", page)                     # not its button: that proxy is shared by all the pages
     monkeypatch.setattr(ui_dish, "_quick_js", lambda: None)
     for armed, applying, there in ((True, "", True), (False, "fermo la parabola", True), (False, "", False)):
         monkeypatch.setattr(dish, "_one", SimpleNamespace(open=True, armed=armed, applying=applying))
