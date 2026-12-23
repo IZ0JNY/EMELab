@@ -171,7 +171,14 @@ def test_real_windows(tmp_path):
     for k in ("EMELAB_CONFIG", "EMELAB_RENDER", "PYTEST_CURRENT_TEST"):
         env.pop(k, None)
     folder = tmp_path / "EMELab" / "windows"
-    state = lambda: windows.read_json(folder / "state.json", {}) or {}
+
+    def state():
+        for _ in range(20):                                      # Windows refuses it in the instant it is being replaced
+            d = windows.read_json(folder / "state.json", {})
+            if d or not (folder / "state.json").exists():
+                break
+            time.sleep(0.02)
+        return d or {}
 
     def tops(pid):
         out, kind = {}, ctypes.WINFUNCTYPE(ctypes.c_int, ctypes.c_void_p, ctypes.c_void_p)

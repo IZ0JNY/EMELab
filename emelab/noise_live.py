@@ -14,7 +14,7 @@ CSS = """<style>
  .hd{display:flex;align-items:baseline;gap:14px;margin:2px 0}
  .hd b{font-size:15px}.big{font-size:30px;font-weight:700;font-variant-numeric:tabular-nums}
  .st{font-size:13px;opacity:.75}.ov{color:#e03131;font-weight:700}
- canvas{width:100%;display:block;border:1px solid #e6e6ea;border-radius:6px;margin-bottom:6px}
+ canvas{box-sizing:border-box;width:100%;display:block;border:1px solid #e6e6ea;border-radius:6px;margin-bottom:6px}
  .btn{font-size:12px;border:1px solid #ccc;background:#fafafa;border-radius:5px;padding:1px 7px;cursor:pointer}
  .zb{font-size:13px;border:1px solid #adb5bd;color:#343a40;background:#fff;border-radius:5px;height:24px;min-width:30px;cursor:pointer;padding:0 6px}
  .bwb{font-size:15px;font-weight:700;border:1px solid #b38f00;color:#8a6d00;background:#fff;border-radius:5px;width:26px;height:24px;cursor:pointer;padding:0;line-height:20px}
@@ -30,7 +30,7 @@ const T = CFG.txt;
 const host = document.getElementById('nz');
 host.innerHTML = `<div class="hd"><b>${T.power}</b><span class="big" id="pv">—</span><span class="st" id="st">${T.wait}</span>
  <span style="flex:1"></span>${[30,120,600].map(s=>`<button class="btn" data-s="${s}">${s<120?s+' s':(s/60)+' min'}</button>`).join('')}</div>
- <canvas id="cp" height="170"></canvas><div class="hd"><b style="white-space:nowrap">${T.spec}</b><span class="big" id="rfc" style="white-space:nowrap"></span><span style="white-space:nowrap;align-self:center"><span class="st">${T.width}</span> <button class="bwb" data-d="down" title="${T.narrow}">−</button> <b id="bwv" style="font-size:20px;font-variant-numeric:tabular-nums;display:inline-block;min-width:76px;text-align:center"></b> <button class="bwb" data-d="up" title="${T.widen}">+</button></span><span style="white-space:nowrap;align-self:center;margin-left:14px">${[['l','◀',T.back],['o','🔍 −',''],['i','🔍 +',''],['r','↺',T.whole],['f','▶',T.fwd]].map(([k,t,h])=>`<button class="zb" data-z="${k}" title="${h}">${t}</button>`).join(' ')}</span><div class="lg" style="display:flex;gap:18px;font-size:12px;color:#444;margin-left:auto;align-self:center;white-space:nowrap"><span><i style="display:inline-block;width:14px;height:10px;background:rgba(255,224,80,.6);border-left:2px solid #e0b000;margin-right:5px"></i>${T.tband}</span><span><i style="display:inline-block;width:14px;height:10px;background:rgba(120,120,120,.35);margin-right:5px"></i>${T.tdc} <span class="lgi">ⓘ<span class="tipbox">${T.dcnote}</span></span></span><span><i style="display:inline-block;width:14px;height:10px;background:rgba(190,75,219,.45);border-left:2px solid #862e9c;margin-right:5px"></i>${T.tnotch}</span></div></div>
+ <canvas id="cp" height="170"></canvas><div class="hd" style="gap:10px"><b style="white-space:nowrap">${T.spec}</b><span class="big" id="rfc" style="white-space:nowrap"></span><span style="white-space:nowrap;align-self:center"><span class="st">${T.width}</span> <button class="bwb" data-d="down" title="${T.narrow}">−</button> <b id="bwv" style="font-size:20px;font-variant-numeric:tabular-nums;display:inline-block;min-width:76px;text-align:center"></b> <button class="bwb" data-d="up" title="${T.widen}">+</button></span><span style="white-space:nowrap;align-self:center;margin-left:4px">${[['l','◀',T.back],['o','🔍 −',''],['i','🔍 +',''],['r','↺',T.whole],['f','▶',T.fwd]].map(([k,t,h])=>`<button class="zb" data-z="${k}" title="${h}">${t}</button>`).join(' ')}</span><div class="lg" style="display:flex;gap:12px;font-size:12px;color:#444;margin-left:auto;align-self:center;white-space:nowrap"><span><i style="display:inline-block;width:14px;height:10px;background:rgba(255,224,80,.6);border-left:2px solid #e0b000;margin-right:5px"></i>${T.tband}</span><span><i style="display:inline-block;width:14px;height:10px;background:rgba(120,120,120,.35);margin-right:5px"></i>${T.tdc} <span class="lgi">ⓘ<span class="tipbox">${T.dcnote}</span></span></span><span><i style="display:inline-block;width:14px;height:10px;background:rgba(190,75,219,.45);border-left:2px solid #862e9c;margin-right:5px"></i>${T.tnotch}</span></div></div>
  <canvas id="cs" height="130"></canvas><canvas id="cw" height="130"></canvas><div class="st" id="rf" style="margin:4px 0 0 58px;font-size:12px;color:#555"></div><div id="cur" style="position:fixed;display:none;pointer-events:none;z-index:5;white-space:nowrap;font-size:12px;background:rgba(255,255,255,.92);border:1px solid #aaa;border-radius:4px;padding:1px 6px;color:#222"></div>`;
 let span = 120; const btns = host.querySelectorAll('.btn');
 function setSpan(s){span=s;btns.forEach(b=>b.classList.toggle('on',+b.dataset.s===s));}
@@ -48,7 +48,7 @@ function axes(g,w,h,dpr,x0,x1,y0,y1,fx,fy,L){ g.fillStyle='#fff';g.fillRect(0,0,
   g.strokeStyle='#eee';g.fillStyle='#777';g.font=(11*dpr)+'px sans-serif';g.lineWidth=1;
   for(let i=0;i<=4;i++){const y=L.t+(h-L.t-L.b)*i/4; g.beginPath();g.moveTo(L.l,y);g.lineTo(w-L.r,y);g.stroke();
     g.fillText(fy(y1-(y1-y0)*i/4),2,y+4*dpr);}
-  for(let i=0;i<=5;i++){const x=L.l+(w-L.l-L.r)*i/5; g.fillText(fx(x0+(x1-x0)*i/5),x-20*dpr,h-4*dpr);} }
+  for(let i=0;i<=5;i++){const x=L.l+(w-L.l-L.r)*i/5; const s=fx(x0+(x1-x0)*i/5); g.fillText(s,Math.min(x-20*dpr,w-g.measureText(s).width-4*dpr),h-4*dpr);} }
 function rng(v){ let a=Infinity,b=-Infinity; for(const x of v){ if(x==null) continue; if(x<a)a=x; if(x>b)b=x; }
   if(!isFinite(a)) return [-1,0]; const p=Math.max((b-a)*0.12,0.01); return [a-p,b+p]; }
 function drawPower(){ const c=document.getElementById('cp'), g=c.getContext('2d'); const [w,h,dpr]=fit(c);
@@ -60,7 +60,7 @@ function drawPower(){ const c=document.getElementById('cp'), g=c.getContext('2d'
     let on=false; for(const x of v){ if(x[k]==null) continue; const px=X(x[0]),py=Y(x[k]); on?g.lineTo(px,py):g.moveTo(px,py); on=true; } g.stroke(); }
   if (last){ document.getElementById('pv').textContent = (last.r??last.p??NaN).toFixed(3)+' dBFS';
     const age=(Date.now()-lastT)/1000; const s=document.getElementById('st');
-    s.innerHTML = last.ov? `<span class="ov">${T.ov}</span>` : (age>2? T.stale : `${T.live} · ${(last.demo?'DEMO':'')}`); } }
+    s.innerHTML = last.ov? `<span class="ov">${T.ov}</span>` : (age>2? T.stale : T.live + (last.demo?' · DEMO':'')); } }
 function rfOf(d,i,n){ return (d.fc - d.fs/2 + d.fs*(i+0.5)/n + CFG.lo)/1e6; }
 let VMIN=0.05, VMAX=0.95;                         // allowed part: received span ∩ transverter IF (from the frames)
 let v0=VMIN, v1=VMAX, sel=null, pan=null, mv=null, wfImg=null;           // zoom (fraction of the spectrum shown) and drag selection

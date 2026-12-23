@@ -33,7 +33,7 @@ def test_sun_transit_due_south_and_rise_elevation():
 
 def test_locator_round_trip():
     lat, lon = astro.locator_to_latlon("JN45fa")
-    assert astro.latlon_to_locator(lat, lon) == "JN45fa"
+    assert astro.latlon_to_locator(lat, lon) == "JN45FA"
 
 
 def test_atmosphere_itu_values():

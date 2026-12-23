@@ -111,6 +111,7 @@ def tab(D):
         views.cold_sky(D)
     if kind in ("sun", "ground"):
         qe_box(D)
+    S["qe_shown"] = kind in ("sun", "ground")
     _log_box(D, kind)
     st.divider()
     st.caption("RSP1A in SDRconnect sull'uscita IF del transverter (con splitter e protezione TX). AGC spento e "
@@ -381,7 +382,7 @@ def _status(rad) -> str:
     pr = rad.props
     ov = str(pr.get("overload", "")).lower() == "true"
     if not rad.connected:
-        color, txt = BAD, i18n.tr("non collegato") + (f": {rad.error}" if rad.error else "") + " · " + i18n.tr("riprovo ogni 2 s")
+        color, txt = BAD, i18n.tr("non collegato") + (f": {i18n.tr(rad.error)}" if rad.error else "") + " · " + i18n.tr("riprovo ogni 2 s")
     elif ov:
         color, txt = BAD, i18n.tr("SOVRACCARICO: abbassa il guadagno in SDRconnect, la misura non è valida")
     elif rad.frames == 0 and rad.iq_asks < 2:
@@ -402,7 +403,7 @@ def _status(rad) -> str:
             info.append(f"{float(pr['device_center_frequency']) / 1e6:.3f} MHz")
         except (TypeError, ValueError):
             pass
-    if pr.get("lna_state") is not None:
+    if str(pr.get("lna_state") if pr.get("lna_state") is not None else "").strip():
         info.append(f"LNA state {html.escape(str(pr['lna_state']))}")
     if rad.gain_changes:
         info.append(f"<b style='color:{BAD}'>{i18n.tr('guadagno cambiato')} ×{rad.gain_changes}</b>")
@@ -699,13 +700,13 @@ def _measure(D, cfg, rad, w):
                 help=f"{hot['to']:%H:%M:%S} UTC · σ {hot['sd']:.4f} · n {hot['n']}" if hot else None)
     ok = bool(res) and 2 * res["y_err"] <= tgt
     m[2].metric("Y misurato", (f"{res['y_db']:.2f} ± {res['y_err']:.2f} dB " + ("✅" if ok else "⚠️")) if res else "—",
-                help=(f"{res['y_db']:+.3f} ± {res['y_err']:.3f} dB · " if res else "") +
+                help=(f"{res['y_db']:+z.3f} ± {res['y_err']:.3f} dB · " if res else "") +
                 i18n.tr("✅ = incertezza (2σ) entro la precisione voluta") + f" ({tgt:g} dB)")
     m[3].metric("Y atteso", f"{exp:.2f} dB" if exp is not None else "—",
-                delta=f"{res['y_db'] - exp:+.2f} dB" if (res and exp is not None) else None, delta_color="off",
+                delta=f"{res['y_db'] - exp:+z.2f} dB" if (res and exp is not None) else None, delta_color="off",
                 help="Dal modello di EMELab per la configurazione in uso, adesso (flusso solare della scheda Analisi).")
     if el is not None and el <= 0:
-        st.caption(i18n.tr(SOURCES[kind]) + f" {i18n.tr('sotto l’orizzonte')} (EL {el:.1f}°)")
+        st.caption(i18n.tr(SOURCES[kind]) + f" {i18n.tr('sotto l’orizzonte')} (EL {el:z.1f}°)")
     why_txt = {"deriva": "il livello è cambiato durante la lettura (parabola ancora in movimento, sorgente che esce "
                          "dal fascio o guadagno che deriva): ripeti con la parabola ferma.",
                "incerta": "incertezza troppo alta per la precisione voluta: allunga la finestra di lettura o allarga la "
@@ -715,7 +716,7 @@ def _measure(D, cfg, rad, w):
         why = unsteady(r, sc.Params.from_dict(dict(r.get("params") or {}, target_db=tgt))) if r else None
         if why:
             st.warning(i18n.tr(name) + ": " + i18n.tr(why_txt[why]) +
-                       f" (Δ {r.get('drift', 0):+.3f} dB · ± {r['sem']:.3f} dB)")
+                       f" (Δ {r.get('drift', 0):+z.3f} dB · ± {r['sem']:.3f} dB)")
     if (cold and (cold["overload"] or cold["gain_changes"])) or (hot and (hot["overload"] or hot["gain_changes"])):
         st.error("Durante la misura c'è stato un sovraccarico o il guadagno è cambiato: ripeti.")
     if res:
@@ -739,7 +740,7 @@ def _linearity(cfg):
         if a and b:
             d = a["db"] - b["db"]
             ok = abs(d - att) <= max(0.1, 0.02 * att)
-            c[3].metric("Differenza letta", f"{d:.3f} dB", delta=f"{d - att:+.3f} dB", delta_color="normal" if ok else "inverse")
+            c[3].metric("Differenza letta", f"{d:.3f} dB", delta=f"{d - att:+z.3f} dB", delta_color="normal" if ok else "inverse")
             (st.success if ok else st.warning)(
                 i18n.tr("Lineare") if ok else i18n.tr("Non lineare: abbassa il guadagno in SDRconnect o nel transverter e ripeti."))
 
@@ -756,6 +757,7 @@ def _qe_take(force: bool = False):
 
 def _qe_defaults_cb(tq, te, sfu):
     S["qe_tq"], S["qe_te"], S["qe_sfu"] = round(tq, 1), te, round(sfu, 1)
+    S["qe_start"] = {"qe_tq": S["qe_tq"], "qe_te": te, "qe_sfu": S["qe_sfu"]}
 
 
 def qe_box(D):
@@ -777,11 +779,12 @@ def qe_box(D):
     tq0 = qe_calc.tq_suggested(f, el)
     flux = float(openems_local.load_settings().get("emelab_flux") or 550.0)
     sfu0 = qe_calc.sfu_at(flux, f)
-    S.setdefault("qe_tq", round(tq0, 1))
-    S.setdefault("qe_te", qe_calc.TE_DEFAULT)
-    S.setdefault("qe_sfu", round(sfu0, 1))
-    S.setdefault("qe_yeq", 0.0)
-    S.setdefault("qe_ysq", 0.0)
+    # Streamlit forgets the fields while Moon or cold sky is shown: the values are kept apart and put back
+    keep = S.setdefault("qe_keep", {})
+    # what EMELab put in at the start: TQ follows the elevation, so later on its suggestion is another one
+    start = S.setdefault("qe_start", {"qe_tq": round(tq0, 1), "qe_te": qe_calc.TE_DEFAULT, "qe_sfu": round(sfu0, 1)})
+    for k, v in (*start.items(), ("qe_yeq", 0.0), ("qe_ysq", 0.0)):
+        S[k] = S[k] if k in S and S.get("qe_shown") else keep.get(k, v)
     _qe_take()
 
     st.markdown("#### 🧮 " + i18n.tr("Calcolatore QE / SQE di W7PUA") + f" · {stations.band_label(f)}")
@@ -804,8 +807,9 @@ def qe_box(D):
                 args=(tq0, qe_calc.TE_DEFAULT, sfu0))
     if S.get("nz_y_ground") or S.get("nz_y_sun"):
         c[5].button("⬇️ " + i18n.tr("Ultime letture"), key="qe_take", width="stretch", on_click=_qe_take, args=(True,))
-    assumed = [n for n, v, v0 in (("TQ", tq, tq0), ("TE", te, qe_calc.TE_DEFAULT), ("SFU", sfu, sfu0))
-               if abs(v - v0) < 0.06]
+    keep.update(qe_tq=tq, qe_te=te, qe_yeq=yeq, qe_ysq=ysq, qe_sfu=sfu)
+    assumed = [n for n, v, v0, k in (("TQ", tq, tq0, "qe_tq"), ("TE", te, qe_calc.TE_DEFAULT, "qe_te"),
+                                     ("SFU", sfu, sfu0, "qe_sfu")) if min(abs(v - v0), abs(v - start[k])) < 0.06]
     if assumed:
         st.markdown(f"<span style='color:{ASSUMED_COLOR};font-size:0.85rem'>● {', '.join(assumed)} "
                     + html.escape(i18n.tr("presunto")) + " · " + html.escape(i18n.tr(
@@ -819,7 +823,7 @@ def qe_box(D):
                 help=(f"{rng[0]:.0f}–{rng[1]:.0f} K " + i18n.tr("con ±0.1 dB su Terra − cielo")) if rng else None)
     nf_exp = float(setup["nf_db"]) if setup and setup.get("nf_db") else None
     m[1].metric("NF ricevitore", f"{r['nf_db']:.2f} dB" if r else "—",
-                delta=f"{r['nf_db'] - nf_exp:+.2f} dB" if (r and nf_exp is not None) else None, delta_color="inverse",
+                delta=f"{r['nf_db'] - nf_exp:+z.2f} dB" if (r and nf_exp is not None) else None, delta_color="inverse",
                 help=(i18n.tr("Differenza dalla NF della configurazione in uso") + f" ({nf_exp:g} dB)") if nf_exp else None)
     m[2].metric("T sistema (cielo freddo)", f"{r['t_sys']:.0f} K" if r else "—", help="TR + TQ")
     m[3].metric("G/T", f"{q['gt_db']:.1f} dB/K" if q else "—",
@@ -836,7 +840,7 @@ def qe_box(D):
         if g_exp:
             ghelp += f" · {i18n.tr('configurazione')} {g_exp:g} dBi"
     m[4].metric("Guadagno antenna", gtxt,
-                delta=f"{(q.get('g_dbi_corr', q['g_dbi']) - g_exp) + 0.0:+.1f} dB".replace("-0.0", "0.0").replace("+0.0", "0.0")
+                delta=f"{(q.get('g_dbi_corr', q['g_dbi']) - g_exp) + 0.0:+z.1f} dB".replace("-0.0", "0.0").replace("+0.0", "0.0")
                 if (q and g_exp) else None,
                 delta_color="normal", help=ghelp)
     if yeq > 0 and not r:

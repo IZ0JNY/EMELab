@@ -169,6 +169,17 @@ def _done(job):
         _ACTIVE.remove(job)
 
 
+def steady_offset() -> tuple[float, float]:
+    """The offset (AZ, EL) of the dish without the steps of a map, a mesh or a cross at work: they go away at the end.
+    It is the one of when the job started; reading «offset now − steps done» caught a step half written.
+    The correction of «Applica» stays, so it counts."""
+    base = next((j.base for j in list(_ACTIVE) if j.state == "in corso" and j.base), None)
+    if base is None:
+        off = dish.get().off
+        base = off["az"], off["el"]
+    return base
+
+
 def halt_all():
     for j in list(_ACTIVE):
         j.halt()
@@ -199,6 +210,7 @@ class Cross:
     result: dict | None = None
     points: dict = field(default_factory=dict)
     net: list = field(default_factory=lambda: [0.0, 0.0])
+    base: tuple | None = None                         # the offset of the dish when the job started
     started: datetime | None = None
     limit: float = rotor.OFFSET_LIMIT_DEG
     move_times: list = field(default_factory=list)
@@ -209,6 +221,8 @@ class Cross:
 
     def start(self):
         self.started = datetime.now(timezone.utc)
+        off = dish.get().off
+        self.base = off["az"], off["el"]
         self.state = "in corso"
         _ACTIVE.append(self)
         threading.Thread(target=self.run, name="MoonCross", daemon=True).start()
@@ -228,6 +242,16 @@ class Cross:
             self.sleep(s)
         if self.halted:
             raise RuntimeError("fermata")
+
+    def _reading(self) -> dict:
+        """The status of the dish. One answer of the controller lost on the cable is waited for: when it does not come
+        back within dish.LOST_S the dish stops by itself and this job ends there."""
+        t0 = time.monotonic()
+        while not (st := self.get_status()):
+            if time.monotonic() - t0 > MOVE_TIMEOUT_S or self._stop.is_set():
+                raise RuntimeError("la parabola non risponde")
+            self._pause(0.1)
+        return st
 
     def _back(self):
         """To where the job started; after a STOP only the stored offset goes back, the dish stays where it is."""
@@ -252,18 +276,20 @@ class Cross:
                 raise RuntimeError("fermata")
             t0 = time.monotonic()
             while True:                               # rotor.preflight: interval, TRACKING ON, not moving
-                st = self.get_status()
+                st = self._reading()
                 why = rotor.preflight(st, asked=True)
                 if why is None:
-                    break
-                if "attendi" not in why and "muovendo" not in why:
+                    r = rotor.apply(a, e, st, self.host, self.port, reason=self.reason, send=self.send, limit=self.limit, asked=True)
+                    if r["ok"]:
+                        break
+                    why = r["error"]
+                    if why != "Controller non collegato":     # an answer lost in this very instant: nothing was sent, again
+                        raise RuntimeError(why)
+                elif "attendi" not in why and "muovendo" not in why:
                     raise RuntimeError(why)
                 if time.monotonic() - t0 > MOVE_TIMEOUT_S or self._stop.is_set():
                     raise RuntimeError(why)
                 self._pause(0.5)
-            r = rotor.apply(a, e, st, self.host, self.port, reason=self.reason, send=self.send, limit=self.limit, asked=True)
-            if not r["ok"]:
-                raise RuntimeError(r["error"])
             self.net[0] = round(self.net[0] + a, 3)
             self.net[1] = round(self.net[1] + e, 3)
             daz, d_el = round(daz - a, 3), round(d_el - e, 3)
@@ -310,12 +336,12 @@ class Cross:
             return m
 
     def run(self):
-        st0 = self.get_status() or {}
-        el = float(st0.get("dish_el") or st0.get("target_el") or 0.0)
-        d = step_deg(self.hpbw_deg)
-        d_az, d_el = az_step(d, el), d
         here = (0, 0)
         try:
+            st0 = self._reading()
+            el = float(st0.get("dish_el") or st0.get("target_el") or 0.0)
+            d = step_deg(self.hpbw_deg)
+            d_az, d_el = az_step(d, el), d
             for name, sa, se in PLAN:
                 if self._stop.is_set():
                     raise RuntimeError("fermata")
@@ -450,19 +476,19 @@ class Raster(Cross):
         return raster_peak(self.cells, self.y_db)
 
     def run(self):
-        st0 = self.get_status() or {}
-        el = float(st0.get("dish_el") or st0.get("target_el") or 0.0)
-        oa, oe = float(st0.get("off_az") or 0.0), float(st0.get("off_el") or 0.0)
         here = (0.0, 0.0)
         end = "errore"
         if self.dwell_s is None:
             self.dwell_s = self.default_dwell()
-        self.grid = [(a, e) for a, e in self.grid_points() if abs(oa + a) <= self.limit + 1e-9 and abs(oe + e) <= self.limit + 1e-9]
         try:
+            st0 = self._reading()
+            el = float(st0.get("dish_el") or st0.get("target_el") or 0.0)
+            oa, oe = float(st0.get("off_az") or 0.0), float(st0.get("off_el") or 0.0)
+            self.grid = [(a, e) for a, e in self.grid_points() if abs(oa + a) <= self.limit + 1e-9 and abs(oe + e) <= self.limit + 1e-9]
             if len(self.grid) < 9:
                 raise RuntimeError(_t("con l'offset attuale (AZ {a}°, EL {b}°) la mappa uscirebbe da ±{c}°: "
                                       "azzera l'offset e avvicinati alla sorgente a mano",
-                                      a=f"{oa:+.2f}", b=f"{oe:+.2f}", c=self.limit))
+                                      a=f"{oa:+z.2f}", b=f"{oe:+z.2f}", c=self.limit))
             for i, (a, e) in enumerate(self.grid):
                 if self._stop.is_set():
                     raise RuntimeError("fermata")
@@ -548,14 +574,14 @@ def verdict(after: dict, res: dict, points: dict, hpbw_deg: float, y_db: float) 
     best = max(p["db"] for p in points.values()) - res["ref_db"]
     if gain >= max(want, best) - tol:
         return {"ok": True, "gain_db": round(gain, 3), "want_db": round(want, 3),
-                "msg": _t("di nuovo centrati: {a} dB rispetto al centro della croce (atteso {b} dB)", a=f"{gain:+.2f}",
-                          b=f"{want:+.2f}")}
+                "msg": _t("di nuovo centrati: {a} dB rispetto al centro della croce (atteso {b} dB)", a=f"{gain:+z.2f}",
+                          b=f"{want:+z.2f}")}
     if gain < -tol:
         return {"ok": False, "gain_db": round(gain, 3), "want_db": round(want, 3),
                 "msg": _t("il rumore è sceso di {a} dB invece di salire: il verso di ao/eo potrebbe essere invertito. "
                           "Riporta la correzione indietro e controlla il verso", a=f"{-gain:.2f}")}
     return {"ok": False, "gain_db": round(gain, 3), "want_db": round(want, 3),
-            "msg": _t("salito di {a} dB ma ne aspettavo {b}: rifai la croce", a=f"{gain:+.2f}", b=f"{want:+.2f}")}
+            "msg": _t("salito di {a} dB ma ne aspettavo {b}: rifai la croce", a=f"{gain:+z.2f}", b=f"{want:+z.2f}")}
 
 
 class Verify:
@@ -587,9 +613,9 @@ class Verify:
                 ok = gain >= want - max(0.03, 3 * (self.after.get("sem") or 0.0) * 1.414)
                 self.verdict = {"ok": ok, "gain_db": round(gain, 3), "want_db": round(want, 3),
                                 "msg": _t("di nuovo centrati: {a} dB rispetto alla partenza (il punto migliore della "
-                                          "mesh era {b} dB)", a=f"{gain:+.2f}", b=f"{want:+.2f}")
-                                if ok else (_t("salito di {a} dB ma la mesh diceva {b} dB: ", a=f"{gain:+.2f}",
-                                               b=f"{want:+.2f}")
+                                          "mesh era {b} dB)", a=f"{gain:+z.2f}", b=f"{want:+z.2f}")
+                                if ok else (_t("salito di {a} dB ma la mesh diceva {b} dB: ", a=f"{gain:+z.2f}",
+                                               b=f"{want:+z.2f}")
                                             + i18n.tr("il verso di ao/eo potrebbe essere invertito" if gain < -0.03
                                                       else "rifai la mesh"))}
             elif isinstance(c, Raster):
@@ -598,9 +624,9 @@ class Verify:
                 ok = gain >= want - max(0.05, 0.1 * want)
                 self.verdict = {"ok": ok, "gain_db": round(gain, 3), "want_db": round(want, 3),
                                 "msg": _t("sulla sorgente: {a} dB rispetto alla partenza (il punto migliore della mappa era "
-                                          "{b} dB). Ora fai la croce per centrare fine", a=f"{gain:+.2f}",
-                                          b=f"{want:+.2f}")
-                                if ok else (_t("salito di {a} dB ma la mappa diceva {b} dB: ", a=f"{gain:+.2f}", b=f"{want:+.2f}")
+                                          "{b} dB). Ora fai la croce per centrare fine", a=f"{gain:+z.2f}",
+                                          b=f"{want:+z.2f}")
+                                if ok else (_t("salito di {a} dB ma la mappa diceva {b} dB: ", a=f"{gain:+z.2f}", b=f"{want:+z.2f}")
                                             + i18n.tr("il verso di ao/eo potrebbe essere invertito" if gain < 0
                                                       else "rifai il raster"))}
             else:

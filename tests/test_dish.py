@@ -1,6 +1,7 @@
 """EMELab driving the dish: the protections are tried one by one on a controller made of numbers (fake_dish)."""
 import json
 import struct
+import threading
 import time
 from datetime import datetime, timedelta, timezone
 
@@ -23,12 +24,18 @@ def until(f, t=6.0):
     return False
 
 
+def stop_done(d, n=1):
+    """The n-th stop is over, not only begun: from here on the motors can be enabled again."""
+    return until(lambda: sum(w.startswith("STOP") for _, w, _ in d.events) >= n and time.monotonic() > d._settle
+                 and not any(d.coils[1:3]))
+
+
 @pytest.fixture
 def rig(tmp_path, monkeypatch):
     monkeypatch.setenv("EMELAB_CONFIG", str(tmp_path))
     monkeypatch.setattr(dish, "PERIOD_S", 0.05)
     monkeypatch.setattr(dish, "SETTLE_S", 0.3)
-    monkeypatch.setattr(dish, "LOST_S", 0.6)
+    monkeypatch.setattr(dish, "LOST_S", 2.5)                 # the real one: with less, a busy test PC is a «PC stood still»
     monkeypatch.setattr(dish, "JUMP_DEG_S", 200.0)
     t0 = time.time()
     shift = [0.0]
@@ -274,17 +281,18 @@ def test_log_says_where_the_dish_stopped(rig):
 def test_clock_jump_no_page_and_closing_stop(rig, monkeypatch):
     monkeypatch.setattr(dish, "NO_PAGE_S", 0.3)
     d, f = rig(speed=60)
+    d.events.clear()
     d.track("moon", ST)
     time.sleep(0.3)
     d.shift[0] = 5
     assert until(lambda: not d.armed) and "orologio" in d.message
-    assert until(lambda: time.monotonic() > d._settle and not any(d.coils[1:3]))
+    assert stop_done(d, 1)
     d.arm()
     d.track("moon", ST)
     d.pages = lambda: 0
     assert until(lambda: not d.armed) and "pagina" in d.message
     d.pages = lambda: 1
-    assert until(lambda: time.monotonic() > d._settle)
+    assert stop_done(d, 2)
     d.arm()
     d.track("moon", ST)
     n = f.stops
@@ -335,6 +343,19 @@ def test_moon_windows():
     assert [(a.strftime("%d %H:%M"), b.strftime("%d %H:%M")) for a, b, _ in w][:2] == [("22 16:55", "22 22:28"), ("23 18:05", "23 23:37")] \
         or abs((w[0][0] - datetime(2026, 12, 22, 16, 56, tzinfo=timezone.utc)).total_seconds()) < 120
     assert 74 < w[0][2] < 77 and len(w) == 3
+
+
+def test_windows_from_a_kept_path_are_the_same_and_quick(monkeypatch):
+    """23/12: at every step of a noise map the week of the Moon was worked out again, and the page stood still."""
+    t0, lim = datetime(2026, 12, 21, 22, tzinfo=timezone.utc), {"az": (80, 210), "el": (-1, 90)}
+    path, n, real = dish.sky_path("moon", ST, t0, 7.75), [], dish.target_azel
+    monkeypatch.setattr(dish, "target_azel", lambda *a: (n.append(1), real(*a))[1])
+    for off in ((0.0, 0.0), (2.0, -2.0), (-1.3, 0.4)):
+        kept = dish.windows("moon", ST, lim, t0, 7.75, off, path=path)
+        few = len(n)
+        assert kept == dish.windows("moon", ST, lim, t0, 7.75, off) and len(kept) >= 7
+        assert few < 150 < len(n) - few
+        n.clear()
 
 
 @pytest.mark.parametrize("fw,custom,track", [(4, False, False), (5, True, False), (6, True, True)])
@@ -419,6 +440,23 @@ def test_stop_ends_the_noise_map_and_nothing_moves_after(rig, monkeypatch):
     time.sleep(0.5)
     assert len(f.positions) == n                             # not even back to the start
     assert d.off["az"] == pytest.approx(0.1, abs=2e-3) and d.off["el"] == pytest.approx(0.05, abs=2e-3)
+
+
+def test_offset_refused_by_a_stop_in_the_same_instant_is_not_kept(rig, monkeypatch):
+    d, f = rig(az=115.0, el=63.0, speed=20)
+    d.track("moon", ST)
+    d.set_offset(0.1, 0.05)
+    assert until(lambda: not d.last["moving"])
+    write = d._write
+
+    def stopped(cmd):
+        d.armed = False                                      # the STOP comes between the check and the command
+        write(cmd)
+    monkeypatch.setattr(d, "_write", stopped)
+    with pytest.raises(dish.DishError):
+        d.add_offset(az=0.25)
+    assert d.off == {"az": 0.1, "el": 0.05} and not d.armed
+    assert dish.openems_local.load_settings()["dish_off_az"] == 0.1
 
 
 def test_map_that_leaves_the_limits_is_refused_by_the_dish(rig, monkeypatch):
@@ -553,6 +591,77 @@ def test_stop_ends_apply_offset(rig):
     assert f.param(2, "OffSet") == zero and d.off["az"] == 0.3 and len(f.positions) == n and not d.armed and not d.motion
 
 
+@pytest.mark.parametrize("when", ["before", "stopping", "writing", "restarting"])
+def test_stop_wins_at_any_moment_of_apply_offset(rig, monkeypatch, when):
+    """The STOP pressed while Apply offset is sending its own stop was taken for that one: the offset was written and the
+    tracking started again by itself."""
+    d, f = rig(az=115.3, el=62.8, speed=20)
+    d.set_offset(0.3, 0.0)
+    d.track("moon", ST)
+    assert until(lambda: abs(d.last["err_az"]) < .01)
+    zero, pressed = f.param(2, "OffSet"), []
+
+    def his_stop():
+        if not pressed:
+            pressed.append(threading.Thread(target=d.stop))
+            pressed[0].start()
+            time.sleep(0.05)
+    order, write, arm = d._order_stop, d.write_params, d.arm
+    if when == "stopping":
+        monkeypatch.setattr(d, "_order_stop", lambda: (order(), his_stop())[0])
+    if when == "writing":
+        monkeypatch.setattr(d, "write_params", lambda *a, **k: (his_stop(), write(*a, **k))[1])
+    if when == "restarting":
+        monkeypatch.setattr(d, "arm", lambda: (his_stop(), arm()))
+    if when == "before":                                          # after the press, before its thread gets to run
+        real = d._apply
+        monkeypatch.setattr(d, "_apply", lambda *a, **k: (his_stop(), pressed[0].join(), real(*a, **k)))
+    d.apply_offset()
+    assert until(lambda: pressed and not d.applying and not pressed[0].is_alive(), 15)
+    n = len(f.positions)
+    time.sleep(0.6)
+    assert not d.armed and not d.motion and len(f.positions) == n and "STOP" in d.message
+    if when in ("before", "stopping"):
+        assert f.param(2, "OffSet") == zero and d.off["az"] == 0.3
+
+
+@pytest.mark.parametrize("where", ["_trim", "_check", "_write"])
+def test_a_stop_in_the_middle_of_a_tracking_step_is_one_stop(rig, monkeypatch, where):
+    """23/12: the step under way found the motors locked and gave a second stop: Apply offset took it for the user's STOP
+    and gave up by itself; after a real STOP the page said «motori bloccati» instead."""
+    d, f = rig(az=115.3, el=62.8, speed=20)
+    d.set_offset(0.3, 0.0)
+    d.track("moon", ST)
+    assert until(lambda: abs(d.last["err_az"]) < .01)
+    real, hit, stops = getattr(d, where), [], []
+
+    def slow(*a, **k):
+        if threading.current_thread() is d._thread and not hit:
+            hit.append(threading.Thread(target=d.stop, args=("STOP",)))
+            stops.append(d._stops)
+            hit[0].start()
+            assert until(lambda: not d.armed)
+        return real(*a, **k)
+    monkeypatch.setattr(d, where, slow)
+    assert until(lambda: hit and not hit[0].is_alive())
+    n = len(f.positions)
+    time.sleep(0.5)
+    assert d._stops == stops[0] + 1 and d.message == "STOP" and d.connected and not d.motion and len(f.positions) == n
+
+
+def test_apply_offset_handled_just_after_a_stop_does_nothing(rig):
+    """The two presses close together and the STOP handled first (seen 23/12): the zero is not written, the STOP stays."""
+    d, f = rig(az=115.3, el=62.8, speed=20)
+    d.track("moon", ST)
+    d.set_offset(0.2, 0.0)
+    zero = d.params["az"]["OffSet"]
+    d.stop("STOP")
+    with pytest.raises(dish.DishError, match="ancora ferma"):
+        d.apply_offset()
+    time.sleep(0.2)
+    assert d.params["az"]["OffSet"] == zero and d.message == "STOP" and not d.armed and not d.applying
+
+
 def test_apply_offset_refused_before_writing(rig):
     d, f = rig(az=81.0, el=40.0)
     with pytest.raises(dish.DishError, match="già zero"):
@@ -586,3 +695,93 @@ def test_slow_reading_is_not_a_jump(rig, monkeypatch):
     d.goto(az=108.0)
     time.sleep(3)
     assert "salto" not in d.message
+
+
+COMMANDS = {
+    "arm": lambda d: d.arm(), "track": lambda d: d.track("moon", ST), "goto": lambda d: d.goto(120.0, 50.0),
+    "jog": lambda d: d.jog("az", 1.0), "park": lambda d: d.park(), "set_offset": lambda d: d.set_offset(0.5, 0.2),
+    "take_back": lambda d: d.take_back(0.1, 0.1), "apply_offset": lambda d: d.apply_offset()}
+
+
+@pytest.mark.parametrize("at", ["first", "before order", "after order", "end"])
+@pytest.mark.parametrize("command", list(COMMANDS))
+def test_stop_wins_against_every_command_of_the_same_instant(rig, monkeypatch, command, at):
+    """Two presses at once, on a busy PC: the command is handled while the STOP is at work. In the third round of 0.2.9
+    Apply offset took that STOP for an old one and wrote the offset."""
+    d, f = rig(az=115.3, el=62.8, speed=20)
+    d.set_offset(0.3, 0.0)
+    d.track("moon", ST)
+    assert until(lambda: abs(d.last["err_az"]) < .01)
+    zero, order, ran = f.param(2, "OffSet"), d._order_stop, []
+
+    def press():
+        if not ran:
+            def go():
+                try:
+                    COMMANDS[command](d)
+                except dish.DishError:
+                    pass
+            ran.append(threading.Thread(target=go))
+            ran[0].start()
+            ran[0].join(0.4)
+
+    def ordered():
+        if at == "before order":
+            press()
+        ok = order()
+        if at == "after order":
+            press()
+        return ok
+    monkeypatch.setattr(d, "_order_stop", ordered)
+    if at == "first":
+        monkeypatch.setattr(dish, "ON_STOP", [press])
+    d.stop()
+    if at == "end":
+        press()
+    ran[0].join(5)
+    assert until(lambda: not d.applying and not d._stopping, 15)
+    n = len(f.positions)
+    time.sleep(0.5)
+    assert not d.armed and not d.motion and len(f.positions) == n and "STOP" in d.message
+    assert f.param(2, "OffSet") == zero
+
+
+@pytest.mark.parametrize("kind", ["Cross", "Mesh", "Raster"])
+def test_an_answer_lost_on_the_cable_does_not_end_the_noise_centring(rig, monkeypatch, kind):
+    """23/12: one late answer in the instant of a step ended the mesh, and the way back too: the offset of the mesh stayed."""
+    from emelab import recenter as rc
+    monkeypatch.setattr(rotor, "MIN_INTERVAL_S", 0.0)
+    monkeypatch.setattr(dish, "_one", None)
+    d, f = rig(az=115.0, el=63.0, speed=20)
+    monkeypatch.setattr(dish, "_one", d)
+    d.track("moon", ST)
+    d.set_offset(0.1, 0.05)
+    assert until(lambda: not d.last["moving"])
+    read, n = d._read, [0]
+
+    def lossy():                                             # one answer in two is lost
+        n[0] += 1
+        if n[0] % 2:
+            raise bus.BusError("il Controller non risponde")
+        read()
+    monkeypatch.setattr(d, "_read", lossy)
+    job = getattr(rc, kind)(hpbw_deg=.35, get_status=lambda: d.last if d.connected else None, y_db=2.4,
+                            is_moving=lambda: d.last["moving"], settle_s=0, dwell_s=.02, measure=lambda a, b: {"db": -40.0, "sem": .01})
+    job.start()
+    assert until(lambda: job.state != "in corso", 100), job.step
+    assert job.state == "fatta" and not job.error, (job.error, d.message, list(d.events)[-6:])
+    assert d.off["az"] == pytest.approx(0.1, abs=2e-3) and d.off["el"] == pytest.approx(0.05, abs=2e-3) and d.armed
+
+
+def test_a_controller_silent_for_good_ends_the_noise_centring(rig, monkeypatch):
+    monkeypatch.setattr(rotor, "MIN_INTERVAL_S", 0.0)
+    d, f = rig(az=115.0, el=63.0, speed=20)
+    d.track("moon", ST)
+    assert until(lambda: not d.last["moving"])
+    job = _raster(d, monkeypatch)
+    job.get_status = lambda: d.last if d.connected else None
+    job.start()
+    assert until(lambda: len(job.cells) >= 1, 20)
+    f.faults.add("silent")
+    assert until(lambda: job.state != "in corso", 12)
+    assert job.state == "fermata" and not d.armed and not d.motion and d.off["az"] == pytest.approx(0, abs=2e-3)

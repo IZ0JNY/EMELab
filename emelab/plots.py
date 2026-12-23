@@ -17,7 +17,7 @@ from datetime import datetime
 
 import numpy as np
 
-from .stations import band_label
+from .stations import band_label, sig
 
 LABELS = {
     "rst_sent_db": "Rapporto inviato (dB)", "rst_rcvd_db": "Rapporto ricevuto (dB)", "snr_db": "SNR misurato (dB)",
@@ -185,7 +185,7 @@ def equation(c) -> str:
     terms = []
     for i, a in enumerate(c):
         p = deg - i
-        t = f"{a:+.4g}"
+        t = sig(a, 4, sign=True)
         terms.append(t + ("·x" if p == 1 else f"·x^{p}" if p > 1 else ""))
     return "y = " + " ".join(terms).lstrip("+")
 

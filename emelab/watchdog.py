@@ -81,14 +81,14 @@ def checks(*, now: datetime | None = None, gpsdo: dict | None = None, gpsdo_on: 
         else:
             off = (ntp or {}).get("offset_s")
             if off is not None and abs(off) > DT_BAD_S:
-                add("bkt", "BktTimeSync", "bad", f"orologio del PC fuori di {off:+.2f} s")
+                add("bkt", "BktTimeSync", "bad", f"orologio del PC fuori di {off:+z.2f} s")
             elif off is not None and abs(off) > DT_WARN_S:
-                add("bkt", "BktTimeSync", "warn", f"orologio del PC fuori di {off:+.2f} s")
+                add("bkt", "BktTimeSync", "warn", f"orologio del PC fuori di {off:+z.2f} s")
             else:
-                add("bkt", "BktTimeSync", "ok", "in esecuzione" + (f", orologio {off:+.2f} s" if off is not None else ""))
+                add("bkt", "BktTimeSync", "ok", "in esecuzione" + (f", orologio {off:+z.2f} s" if off is not None else ""))
     if dt is not None:
         st = "ok" if abs(dt) <= DT_WARN_S else "warn" if abs(dt) <= DT_BAD_S else "bad"
-        add("dt", "DT", st, f"DT medio {dt:+.1f} s")
+        add("dt", "DT", st, f"DT medio {dt:+z.1f} s")
     if cam_on:
         if cam_kind in CAM_NOT_REAL:
             add("camera", "Telecamera", "warn", CAM_NOT_REAL[cam_kind])

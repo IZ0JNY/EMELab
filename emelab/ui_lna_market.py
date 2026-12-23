@@ -9,6 +9,7 @@ from __future__ import annotations
 import streamlit as _st
 
 from emelab import i18n, lna_market, parts
+from emelab.stations import sig
 
 st = i18n.wrap(_st)
 BANDS = [10.368, 24.048, 47.088, 76.032, 122.25, 134.928]
@@ -32,7 +33,7 @@ def _fmt(f: str | None) -> str:
 
 
 def _w(p: dict) -> str:
-    return "" if p.get("psat_dbm") is None else f"{10 ** ((p['psat_dbm'] - 30) / 10):.3g} W"
+    return "" if p.get("psat_dbm") is None else f"{sig(10 ** ((p['psat_dbm'] - 30) / 10))} W"
 
 
 def _line(p: dict) -> str:
@@ -172,11 +173,13 @@ def tab(D):
                       "Tecnologia": p.get("tech") or "", "Stato": i18n.tr(p.get("status") or ""),
                       "Prezzo": i18n.tr(lna_market.price(p)), "Negozio": p.get("price_source") or ""})
             if lna and mine:
-                r["ΔG/T se sostituisce il tuo (dB)"] = _n(gt.get(p["part"]), "{:+.2f}")
+                r["ΔG/T se sostituisce il tuo (dB)"] = _n(gt.get(p["part"]), "{:+z.2f}")
             r.update({"Nota": p.get("note") or "", "Datasheet": lna_market.link(p)})
             out.append(r)
+        from emelab import ui
         st.dataframe(out, hide_index=True, width="stretch",
-                     column_config={"Datasheet": _st.column_config.LinkColumn("Datasheet", display_text="📄"),
+                     column_config=ui.whole_cells(out, {"Sigla": 1500, "Produttore": 1500, "Formato": 1500, "Tecnologia": 1500, "Prezzo": 1500, "Nota": 1500})[0]
+                     | {"Datasheet": _st.column_config.LinkColumn("Datasheet", display_text="📄"),
                                     "Negozio": _st.column_config.LinkColumn(i18n.tr("Negozio"), display_text="🛒")})
         st.caption(i18n.tr("Clic su 📄 per aprire il datasheet nel browser, su 🛒 per la pagina del prezzo. Prezzi per 1 pezzo "
                            "come letti dal distributore nel giorno indicato, IVA e spedizione escluse; vuoto = prezzo non "

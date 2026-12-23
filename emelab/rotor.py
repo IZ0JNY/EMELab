@@ -116,7 +116,7 @@ def apply(daz: float, d_el: float, status: dict | None, host: str = "127.0.0.1",
             if cur is None:
                 return {"ok": False, "sent": [], "error": f"offset {axis.upper()} della parabola non letto"}
             if abs(cur + d) > limit + 1e-9:
-                return {"ok": False, "sent": [], "error": f"l'offset {axis.upper()} della parabola andrebbe a {cur + d:+.3f}°, "
+                return {"ok": False, "sent": [], "error": f"l'offset {axis.upper()} della parabola andrebbe a {cur + d:+z.3f}°, "
                                                             f"oltre ±{limit}°: controlla puntamento e allineamento "
                                                             "della telecamera"}
             cmds.append((axis, d, key, check_command(command(axis, d))))

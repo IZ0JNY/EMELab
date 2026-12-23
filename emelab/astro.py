@@ -195,7 +195,7 @@ def locator_to_latlon(loc: str) -> tuple[float, float]:
 
 
 def latlon_to_locator(lat: float, lon: float, n: int = 6) -> str:
-    """Maidenhead locator of 4, 6, 8 or 10 characters (10: about 20 m × 20 m in Italy)."""
+    """Maidenhead locator of 4, 6, 8 or 10 characters, all capitals (10: about 20 m × 20 m in Italy)."""
     lon = min(max(lon, -180.0), 179.9999999) + 180
     lat = min(max(lat, -90.0), 89.9999999) + 90
     s = chr(65 + int(lon // 20)) + chr(65 + int(lat // 10))
@@ -205,7 +205,7 @@ def latlon_to_locator(lat: float, lon: float, n: int = 6) -> str:
     lon, lat = lon % 2, lat % 1
     if n >= 6:
         lon, lat = lon * 12, lat * 24
-        s += chr(97 + int(lon)) + chr(97 + int(lat))
+        s += chr(65 + int(lon)) + chr(65 + int(lat))
         lon, lat = lon % 1, lat % 1
     if n >= 8:
         lon, lat = lon * 10, lat * 10
@@ -213,7 +213,7 @@ def latlon_to_locator(lat: float, lon: float, n: int = 6) -> str:
         lon, lat = lon % 1, lat % 1
     if n >= 10:
         lon, lat = lon * 24, lat * 24
-        s += chr(97 + int(lon)) + chr(97 + int(lat))
+        s += chr(65 + int(lon)) + chr(65 + int(lat))
     return s
 
 

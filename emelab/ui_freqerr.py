@@ -44,7 +44,7 @@ def _unc(x) -> str:
     return f"{x:.1f}" if x < 10 else f"{x:.0f}"
 
 
-def _v(x, fmt="{:+.0f}"):
+def _v(x, fmt="{:+z.0f}"):
     return "" if x is None else fmt.format(x)
 
 
@@ -119,12 +119,12 @@ def _summary(est, split):
     for i, (b, v) in enumerate(est.items()):
         unc = f" ± {_unc(v['uncertainty_hz'])}" if v["uncertainty_hz"] else ""
         c[i].markdown(f"<div style='font-size:0.9em'>{html.escape(_bl(b))}</div>"
-                      f"<div style='font-size:1.9em;color:{ASSUMED_COLOR};font-weight:600'>{v['error_hz']:+.0f}{unc} Hz</div>"
-                      f"<div style='font-size:0.85em'>{v['ppb']:+.1f} ppb · {v['stations']} " + html.escape(i18n.tr("stazioni")) +
+                      f"<div style='font-size:1.9em;color:{ASSUMED_COLOR};font-weight:600'>{v['error_hz']:+z.0f}{unc} Hz</div>"
+                      f"<div style='font-size:0.85em'>{v['ppb']:+z.1f} ppb · {v['stations']} " + html.escape(i18n.tr("stazioni")) +
                       f" · {v['n']} " + html.escape(i18n.tr("decodifiche")) + "</div>", unsafe_allow_html=True)
     _orange_table([{"Banda": _bl(b), "Decodifiche usate": v["n"], "Stazioni": v["stations"],
                     "Errore stimato (Hz)": _v(v["error_hz"]), "Incertezza (Hz)": "" if v["uncertainty_hz"] is None else "±" + _unc(v["uncertainty_hz"]),
-                    "Errore (ppb)": _v(v["ppb"], "{:+.1f}"),
+                    "Errore (ppb)": _v(v["ppb"], "{:+z.1f}"),
                     "Solo riferimenti (Hz)": _v(v["error_ref_hz"]), "Dispersione fra stazioni (Hz)": _v(v["spread_hz"], "{:.0f}"),
                     "Dal": f"{v['first']:%Y-%m-%d}", "Al": f"{v['last']:%Y-%m-%d}",
                     "Nota": i18n.tr("poche stazioni") if v["few"] else ""} for b, v in est.items()],
@@ -133,8 +133,8 @@ def _summary(est, split):
               "nominale e correggano il proprio Doppler. Positivo = il tuo ricevitore è sintonizzato più in alto di quanto "
               "dice il dial (i segnali arrivano più in basso); con lo stesso riferimento anche il tuo Tx è più alto.")
     if split:
-        st.markdown(i18n.tr("Scomposizione fra le bande") + f": **{split['if_hz']:+.0f} Hz** " +
-                    i18n.tr("costanti (radio a 144 MHz") + f", {split['if_ppm']:+.2f} ppm) + **{split['lo_ppb']:+.1f} ppb** " +
+        st.markdown(i18n.tr("Scomposizione fra le bande") + f": **{split['if_hz']:+z.0f} Hz** " +
+                    i18n.tr("costanti (radio a 144 MHz") + f", {split['if_ppm']:+z.2f} ppm) + **{split['lo_ppb']:+z.1f} ppb** " +
                     i18n.tr("dell'oscillatore locale dei transverter."))
         _presunto("la parte costante in Hz viene dalla radio della media frequenza, quella che cresce con la "
                   "frequenza dall'oscillatore locale dei transverter (agganciati allo stesso riferimento).")
@@ -198,7 +198,7 @@ def _doppler_warning(res, band, cfg):
         s = chk.get(k)
         if s is not None and abs(s) > 0.3:
             st.warning(i18n.tr("L'errore stimato segue il Doppler") + f" {i18n.tr(name)} (" + i18n.tr("pendenza") +
-                       f" {s:+.2f}): " + i18n.tr("la correzione Doppler non è quella supposta nelle ipotesi (CFOM o "
+                       f" {s:+z.2f}): " + i18n.tr("la correzione Doppler non è quella supposta nelle ipotesi (CFOM o "
                                                  "nessuna). Controlla la finestra Astro di WSJT-X e le ipotesi qui sopra."))
 
 
@@ -209,7 +209,7 @@ def _sessions_table(sess, band):
     st.markdown("**" + i18n.tr("Per sessione") + "**")
     _orange_table([{"Inizio (UTC)": f"{s['start']:%Y-%m-%d %H:%M}", "Fine (UTC)": f"{s['end']:%H:%M}", "Decodifiche": s["n"],
                     "Stazioni": s["stations"], "Errore stimato (Hz)": _v(s["error_hz"]),
-                    "Deriva (Hz/ora)": _v(s["drift_hz_h"], "{:+.1f}")} for s in reversed(sb[-50:])],
+                    "Deriva (Hz/ora)": _v(s["drift_hz_h"], "{:+z.1f}")} for s in reversed(sb[-50:])],
                   ["Errore stimato (Hz)", "Deriva (Hz/ora)"])
 
 
@@ -274,10 +274,10 @@ def _wav(band):
     err = expected - r["f_hz"]
     st.markdown(i18n.tr("Portante a") + f" **{r['f_hz']:.1f} Hz** (" + i18n.tr("attesa") + f" {expected:.1f} Hz) · "
                 f"S/N {r['snr_db']:.0f} dB · {r['seconds']:.0f} s")
-    st.metric(i18n.tr("Errore misurato della tua catena in ricezione"), f"{err:+.1f} Hz",
+    st.metric(i18n.tr("Errore misurato della tua catena in ricezione"), f"{err:+z.1f} Hz",
               help=i18n.tr("positivo = il ricevitore è sintonizzato più in alto del dial"))
     if r["drift_hz_min"] is not None:
-        st.caption(i18n.tr("Deriva durante la registrazione") + f": {r['drift_hz_min']:+.2f} Hz/min · " +
+        st.caption(i18n.tr("Deriva durante la registrazione") + f": {r['drift_hz_min']:+z.2f} Hz/min · " +
                    i18n.tr("escursione") + f" {r['spread_hz']:.1f} Hz")
     if r["snr_db"] < 15:
         st.warning("Portante debole: la misura può essere sbagliata. Avvicina il marker o allunga la registrazione.")

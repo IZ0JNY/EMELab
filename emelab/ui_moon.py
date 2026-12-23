@@ -131,7 +131,9 @@ def _dec_plot(dec, ext, t_now):
                                name=i18n.tr("Declinazione")))
     fig.add_vline(x=t_now, line_dash="dot", line_color="#e8590c")
     for t, d, k in ext:
-        fig.add_annotation(x=t, y=d, text=f"{d:+.1f}°", showarrow=False, yshift=10 if k == "max" else -10)
+        on_line = abs((t - t_now).total_seconds()) < 43200                    # the line of now would cross the number
+        fig.add_annotation(x=t_now if on_line else t, y=d, text=f"{d:+z.1f}°", showarrow=False, yshift=10 if k == "max" else -10,
+                           **(dict(xanchor="left", xshift=4) if on_line else {}))
     fig.update_layout(height=260, margin=dict(l=10, r=10, t=10, b=10), yaxis_title=i18n.tr("Declinazione (°)"),
                       showlegend=False)
     return fig
@@ -174,16 +176,16 @@ def _live(D, stn):
     st.caption(i18n.tr("Vista da") + f" {stn.get('callsign') or ''} {stn.get('locator') or ''} · " +
                i18n.tr("si aggiorna da sola ogni 30 secondi"))
     if n["el_radio"] < 0:
-        st.warning(i18n.tr("La Luna è sotto l'orizzonte") + f" (EL {n['el']:.1f}°).")
+        st.warning(i18n.tr("La Luna è sotto l'orizzonte") + f" (EL {n['el']:z.1f}°).")
 
     ph = n["phase"]
     c = st.columns(4)
     c[0].metric("Azimut", f"{n['az']:.2f}°", help="dal nord in senso orario, topocentrico (parallasse inclusa)")
     c[1].metric("Elevazione", f"{n['el_radio']:.2f}°",
-                help=i18n.tr("con la rifrazione radio (ITU-R P.834); geometrica") + f" {n['el']:.2f}°")
+                help=i18n.tr("con la rifrazione radio (ITU-R P.834); geometrica") + f" {n['el']:z.2f}°")
     c[2].metric("Distanza", f"{n['dist_km']:,.0f} km",
                 help=i18n.tr("dalla tua stazione; dal centro della Terra") + f" {n['geo_km']:,.0f} km, "
-                + f"{n['bands']['10G']['perigee_db']:+.2f} dB " + i18n.tr("rispetto al perigeo") + " (356 400 km)")
+                + f"{round(-n['bands']['10G']['perigee_db'], 2) + 0.0:+z.2f} dB " + i18n.tr("rispetto al perigeo") + " (356 400 km)")
     c[3].metric("Angolo Sole–Luna", f"{n['sun_moon_deg']:.1f}°",
                 help="sotto 10–15° il Sole entra nel fascio o nei lobi laterali e alza il rumore")
     c = st.columns(4)
@@ -192,13 +194,13 @@ def _live(D, stn):
     c[1].metric("Età della Luna", f"{ph['age_days']:.1f} " + i18n.tr("giorni"),
                 help="giorni dalla Luna nuova (stima dall'elongazione)")
     c[2].metric("Ascensione retta", moon.ra_hms(n["ra"]), help="geocentrica, J2000")
-    c[3].metric("Declinazione", moon.dec_dms(n["dec"]), delta=f"{n['dec_rate_deg_h'] * 24:+.1f}°/" + i18n.tr("giorno"),
+    c[3].metric("Declinazione", moon.dec_dms(n["dec"]), delta=f"{round(n['dec_rate_deg_h'] * 24, 1) + 0.0:+z.1f}°/" + i18n.tr("giorno"),
                 delta_color="off", help="geocentrica, J2000. Declinazione alta (nord) = Luna alta e a lungo sopra l'orizzonte in Europa")
     c = st.columns(4)
     c[0].metric("Diametro apparente", f"{n['diam_deg'] * 60:.2f}′")
-    c[1].metric("Librazione (long.)", f"{n['libration_lon']:+.2f}°",
+    c[1].metric("Librazione (long.)", f"{n['libration_lon']:+z.2f}°",
                 help="librazione ottica geocentrica (Meeus): + = bordo est verso di noi")
-    c[2].metric("Librazione (lat.)", f"{n['libration_lat']:+.2f}°", help="+ = si vede la zona del polo nord lunare")
+    c[2].metric("Librazione (lat.)", f"{n['libration_lat']:+z.2f}°", help="+ = si vede la zona del polo nord lunare")
     c[3].metric("Velocità di librazione", f"{n['libration_rate_deg_min'] * 60:.2f}°/h",
                 help="rotazione apparente della Luna vista da te: è lei che allarga le eco (spread)")
 
@@ -212,31 +214,31 @@ def _live(D, stn):
         with col:
             st.markdown(_band_header(key) + (" <span style='font-size:0.85em'>· " + html.escape(i18n.tr("in uso")) +
                                              "</span>" if key == cur else ""), unsafe_allow_html=True)
-            st.metric("Doppler eco", f"{b['doppler_hz']:+,.0f} Hz", delta=f"{b['doppler_rate_hz_min']:+.1f} Hz/min",
+            st.metric("Doppler eco", f"{b['doppler_hz']:+z,.0f} Hz", delta=f"{b['doppler_rate_hz_min']:+z.1f} Hz/min",
                       delta_color="off", help="spostamento della tua eco (andata e ritorno) e quanto cambia al minuto")
             cc = st.columns(2)
             cc[0].metric("Spread", f"{b['spread_hz']:.0f} Hz",
                          help="allargamento delle eco da bordo a bordo per la librazione")
             cc[1].metric("Perdita di tratta", f"{b['path_loss_db']:.0f} dB",
-                         help=i18n.tr("perdita isotropa di andata e ritorno via Luna") + f" {b['path_loss_db']:.2f} dB; {b['perigee_db']:+.2f} dB " +
+                         help=i18n.tr("perdita isotropa di andata e ritorno via Luna") + f" {b['path_loss_db']:.2f} dB; {b['perigee_db']:+z.2f} dB " +
                          i18n.tr("rispetto al perigeo"))
             cc = st.columns(2)
             cc[0].metric("Cielo verso la Luna", _fmt(b["t_sky"], "{:.0f} K"),
                          help=i18n.tr("atmosfera alla tua elevazione più fondo cosmico; attenuazione") +
                          f" {_fmt(b['a_slant_db'], '{:.2f}')} dB " + i18n.tr("per tratta") + ". " +
                          i18n.tr("Fondo galattico dietro la Luna") + f" ≈ {n['t_gal_10g']:.2f} K " + i18n.tr("a 10 GHz") +
-                         f" (b = {n['gal_b']:+.0f}°): " + i18n.tr("trascurabile da 10 GHz in su"))
+                         f" (b = {n['gal_b']:+z.0f}°): " + i18n.tr("trascurabile da 10 GHz in su"))
             cc[1].metric("Luna (Tb)", f"{b['t_moon']:.0f} K",
                          help="emissione termica della Luna nel fascio: cambia con la fase e con la banda")
+            dg = b["dgrd"]
+            st.metric("Degradazione", _fmt(dg["total"], "{:.1f} dB"),
+                         help=i18n.tr("rispetto al caso ideale: Luna al perigeo e allo zenit, stesso meteo e ricevitore.") +
+                         " " + i18n.tr("Distanza") + f" {dg['dist']:+z.2f} dB · " + i18n.tr("atmosfera (andata e ritorno)") +
+                         f" {_fmt(dg['atm'], '{:+z.2f}')} dB · " + i18n.tr("rumore di cielo") + f" {_fmt(dg['noise'], '{:+z.2f}')} dB")
             if key in ("76G", "134G"):
                 st.markdown(f"<span style='color:{ASSUMED_COLOR};font-size:0.85em'>" + html.escape(
                     i18n.tr("Tb della Luna presunta: estrapolata dalle misure a 10–47 GHz")) + "</span>",
                     unsafe_allow_html=True)
-            dg = b["dgrd"]
-            st.metric("Degradazione", _fmt(dg["total"], "{:.1f} dB"),
-                         help=i18n.tr("rispetto al caso ideale: Luna al perigeo e allo zenit, stesso meteo e ricevitore.") +
-                         " " + i18n.tr("Distanza") + f" {dg['dist']:+.2f} dB · " + i18n.tr("atmosfera (andata e ritorno)") +
-                         f" {_fmt(dg['atm'], '{:+.2f}')} dB · " + i18n.tr("rumore di cielo") + f" {_fmt(dg['noise'], '{:+.2f}')} dB")
             if b["setup_assumed"]:
                 st.markdown(f"<span style='color:{ASSUMED_COLOR};font-size:0.85em'>" +
                             html.escape(i18n.tr("ricevitore presunto (NF 1 dB): nessuna configurazione per questa banda")) +
@@ -284,10 +286,10 @@ def _live(D, stn):
         st.caption("Sorge e tramonta con il centro della Luna a 0° di elevazione radio (rifrazione inclusa).")
         st.markdown("#### " + i18n.tr("📅 Prossimi eventi"))
         evs = [(p[0], ("🔻 " + i18n.tr("Perigeo") if p[2] == "perigeo" else "🔺 " + i18n.tr("Apogeo")) + f" · {p[1]:,.0f} km · "
-                + f"{40 * math.log10(p[1] / moon.PERIGEE_KM):+.1f} dB") for p in per]
+                + f"{round(-40 * math.log10(p[1] / moon.PERIGEE_KM), 1) + 0.0:+z.1f} dB") for p in per]
         evs += [(tt, i18n.tr(PHASE_EVENT[k])) for tt, k in phases]
         evs += [(tt, ("⤴️ " + i18n.tr("Declinazione massima") if k == "max" else "⤵️ " + i18n.tr("Declinazione minima"))
-                 + f" {d:+.1f}°") for tt, d, k in ext if tt > t]
+                 + f" {d:+z.1f}°") for tt, d, k in ext if tt > t]
         evs.sort(key=lambda x: x[0])
         st.markdown("\n".join(f"- **{_t(tt, day=True)}** — {txt}" for tt, txt in evs[:8]))
     with c[1]:
@@ -298,8 +300,29 @@ def _live(D, stn):
     st.markdown("#### " + i18n.tr("📈 Andamento della declinazione"))
     st.plotly_chart(_dec_plot(dec, ext, t), width="stretch", key="moon_dec")
     st.caption("Con la declinazione alta la Luna resta più ore sopra l'orizzonte e sale di più; vicino al perigeo "
-               "l'eco è più forte (fino a 2.2 dB rispetto all'apogeo).")
+               "l'eco è più forte (fino a 2.3 dB rispetto all'apogeo).")
     _map_box(t, lat, lon, h, n)
+
+
+def _name_sides(feats, n) -> list:
+    """Where each name goes so that none covers another: above its point, or the first free side. The Moon turns with
+    the hour, so no fixed choice is right for long. A letter is about 6.2 × 15 pixels on a map 640 pixels high."""
+    k = n / 640.0
+    boxes, out = [(f["x"] - 4 * k, f["y"] - 4 * k, 8 * k, 8 * k) for f in feats], []
+    for i, f in enumerate(feats):
+        w, h, x, y = (6.2 * len(f["name"]) + 4) * k, 15 * k, f["x"], f["y"]
+        sides = {"top center": (x - w / 2, y - 4 * k - h), "bottom center": (x - w / 2, y + 4 * k),
+                 "middle right": (x + 5 * k, y - h / 2), "middle left": (x - 5 * k - w, y - h / 2),
+                 "top right": (x, y - 4 * k - h), "top left": (x - w, y - 4 * k - h),
+                 "bottom right": (x, y + 4 * k), "bottom left": (x - w, y + 4 * k)}
+
+        def covered(p):
+            return sum(max(0.0, min(p[0] + w, b[0] + b[2]) - max(p[0], b[0])) * max(0.0, min(p[1] + h, b[1] + b[3]) - max(p[1], b[1]))
+                       for j, b in enumerate(boxes) if j != i)
+        side = min(sides, key=lambda s: covered(sides[s]))          # the first free one, else the least covered
+        boxes.append((*sides[side], w, h))
+        out.append(side)
+    return out
 
 
 def _map_fig(img, info):
@@ -308,8 +331,9 @@ def _map_fig(img, info):
     feats = info["features"]
     if feats:
         fig.add_trace(go.Scatter(x=[f["x"] for f in feats], y=[f["y"] for f in feats], mode="markers+text",
-                                 text=[f["name"] for f in feats], textposition="top center",
-                                 textfont=dict(size=11, color=["#ffe08a" if f["lit"] else "#9fb3c8" for f in feats]),
+                                 text=[f["name"] for f in feats], textposition=_name_sides(feats, n),
+                                 textfont=dict(size=11, shadow="0 0 2px #000, 0 0 3px #000, 0 0 4px #000",      # also on the bright limb
+                                               color=["#ffe08a" if f["lit"] else "#9fb3c8" for f in feats]),
                                  marker=dict(size=4, color=["#ffe08a" if f["lit"] else "#9fb3c8" for f in feats]),
                                  customdata=[(f["lat"], f["lon"]) for f in feats],
                                  hovertemplate="%{text}<br>lat %{customdata[0]:.1f}° · lon %{customdata[1]:.1f}°<extra></extra>",
@@ -346,7 +370,7 @@ def _map_box(t, lat, lon, h, n):
     ob, ss = info["sub_obs"], info["sub_sun"]
     st.caption(i18n.tr("Fase") + f" {i18n.tr(n['phase']['name'])}, " + i18n.tr("illuminata al") +
                f" {100 * n['phase']['illum']:.0f} % · " + i18n.tr("centro visto da te") +
-               f": lat {ob[0]:+.1f}°, lon {ob[1]:+.1f}° · " + i18n.tr("Sole allo zenit su") +
-               f" lat {ss[0]:+.1f}°, lon {ss[1]:+.1f}° · " + i18n.tr("in giallo i punti illuminati, in azzurro quelli al buio"))
+               f": lat {ob[0]:+z.1f}°, lon {ob[1]:+z.1f}° · " + i18n.tr("Sole allo zenit su") +
+               f" lat {ss[0]:+z.1f}°, lon {ss[1]:+z.1f}° · " + i18n.tr("in giallo i punti illuminati, in azzurro quelli al buio"))
     st.caption("Mappa della superficie: texture di Celestia ricavata dalle immagini LRO e dal «CGI Moon Kit» della NASA "
                "(pubblico dominio). Il lato in ombra è schiarito un po' per riconoscere i mari.")

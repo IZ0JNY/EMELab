@@ -56,14 +56,14 @@ def test_weather_station_first_then_open_meteo():
     def bad(url):
         raise OSError("timeout")
     w = autofill.read_weather(1, 2, now, "http://x", bad, om_fn)
-    assert w["wx_source"] == "Open-Meteo" and w["tried"] == [("station", "timeout")]
+    assert w["wx_source"] == "Open-Meteo" and w["tried"] == [("stazione", "nessuna risposta")]
     # an old measurement never uses the station (it only knows the present)
     assert autofill.read_weather(1, 2, now - timedelta(days=1), "http://x", stn_fn, om_fn)["wx_source"] == "Open-Meteo"
 
     def om_bad(*a):
         raise OSError("offline")
     w = autofill.read_weather(1, 2, now, "", None, om_bad)
-    assert w["tried"] == [("Open-Meteo", "offline")] and "t_c" not in w
+    assert w["tried"] == [("Open-Meteo", "nessuna risposta")] and "t_c" not in w
 
 
 def test_collect_every_source_and_fallbacks():

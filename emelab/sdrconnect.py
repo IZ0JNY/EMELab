@@ -252,6 +252,13 @@ def quality_of(q: list[tuple]) -> dict | None:
             "gain_changes": int(q[-1][4] - q[0][4])}
 
 
+def error_text(e: BaseException) -> str:
+    """The connection error in plain words (Italian: the page translates it)."""
+    if isinstance(e, (OSError, TimeoutError)):
+        return "SDRconnect non risponde: aprilo e accendi il server WebSocket (Preferences → Connections)"
+    return str(e) or type(e).__name__
+
+
 def iq_from_bytes(b: bytes) -> np.ndarray:
     a = np.frombuffer(b, dtype="<i2").astype(np.float32) / 32768.0
     if a.size % 2:
@@ -650,7 +657,7 @@ class Radiometer:
             try:
                 self._demo_loop() if self.demo else self._ws_loop()
             except Exception as e:                        # noqa: BLE001 - shown in the page, retried
-                self.error = f"{type(e).__name__}: {e}"
+                self.error = error_text(e)
             self.connected = False
             self._stop.wait(2.0)
 

@@ -29,6 +29,18 @@ def band_of(freq_mhz: float | None) -> str | None:
     return None
 
 
+def sig(v: float, n: int = 3, sign: bool = False) -> str:
+    """A number with n significant digits as people write it: «1010», not «1.01e+03»; very small and very large ones as
+    «1.2·10⁻⁷»."""
+    v = float(f"{v:.{n - 1}e}")
+    if v and not 1e-5 <= abs(v) < 1e7:
+        m, e = f"{v:.{n - 1}e}".split("e")
+        s = f"{float(m):g}·10" + str(int(e)).translate(str.maketrans("-0123456789", "⁻⁰¹²³⁴⁵⁶⁷⁸⁹"))
+    else:
+        s = f"{v:.10f}".rstrip("0").rstrip(".") if v else "0"
+    return "+" + s if sign and v >= 0 else s
+
+
 def band_label(band) -> str:
     """Band as shown to the user: «10GHz», «24GHz», «122GHz»… from the internal key ("10G") or a frequency in GHz
     (10.368). The internal keys and the ADIF bands stay as they are; only what is displayed changes."""

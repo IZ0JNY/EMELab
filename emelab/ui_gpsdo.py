@@ -24,7 +24,7 @@ def _mine(models, sets):
 
 def _status_box(sets):
     st.markdown("#### " + i18n.tr("📡 Stato del GPSDO"))
-    c = st.columns([2, 2, 2])
+    c = st.columns([2, 2, 2], vertical_alignment="center")
     use = c[0].checkbox("Uso un GPSDO (promemoria prima di operare)", bool(sets.get("gpsdo_use", True)), key="gp_use")
     if use != bool(sets.get("gpsdo_use", True)):
         openems_local.save_settings(gpsdo_use=use)
@@ -65,7 +65,7 @@ def _status_box(sets):
                 st.code(r.get("raw", ""))
     with st.expander(i18n.tr("Altri GPSDO: porta seriale con NMEA (LBE-142x, Thunderbolt con convertitore…)")):
         ports = gpsdo.serial_ports()
-        c = st.columns([3, 1, 1])
+        c = st.columns([3, 1, 1], vertical_alignment="bottom")
         port = c[0].selectbox("Porta", [p for p, _ in ports] or ["—"], key="gp_port",
                               format_func=lambda p: next((f"{p} · {d}" for pp, d in ports if pp == p), p))
         baud = c[1].selectbox("Baud", [9600, 4800, 19200, 38400, 115200], key="gp_baud")
@@ -116,7 +116,9 @@ def _catalogue(models, sets):
         row.update({"Uscite": m.get("outputs", ""), "Interfaccia": m.get("interface", ""),
                     "Stato": "✅ " + i18n.tr("verificato da te") if m.get("verified") else "", "Fonte": m.get("source", "")})
         rows.append(row)
-    st.dataframe(rows, hide_index=True, width="stretch")
+    from emelab import ui
+    st.dataframe(rows, hide_index=True, width="stretch",
+                 column_config=ui.whole_cells(rows, {"Modello": 700, "Costruttore": 700, "Uscite": 700, "Interfaccia": 700, "Fonte": 700})[0])
 
 
 def _editor(m):
@@ -139,7 +141,7 @@ def _editor(m):
             v = c[i].text_input(f"{f if f < 1000 else str(f // 1000) + 'k'} Hz (dBc/Hz)", "" if pn.get(f) is None else f"{pn[f]:g}",
                                 key=f"gp_pn_{key}_{f}_{len(found)}")
             vals[f] = v
-        c = st.columns(3)
+        c = st.columns([1, 2])
         fref = c[0].number_input("f ref (MHz)", 0.001, 2000.0, float(m.get("f_ref_mhz") or 10.0), key=f"gp_fref_{key}")
         src = c[1].text_input("Fonte o link al datasheet", m.get("source", ""), key=f"gp_src_{key}")
         c2 = st.columns(3)

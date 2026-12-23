@@ -166,3 +166,26 @@ def test_quality_warnings():
     lv = [l for l, _ in ui_eve.quality_warnings(qd)]
     assert lv == ["bad", "warn"]
     assert ui_eve.quality_warnings(sc.quality_of([(t0, 0, 5.0, 0, 0), (t0, 0, 5.0, 1, 0)]))[0][0] == "bad"
+
+
+def test_venus_names_never_cover_each_other():
+    """The disc turns: with celestial north up Ovda, Thetis and Aphrodite were written one over the other (22/12/2026)."""
+    from datetime import UTC, datetime, timedelta
+
+    from emelab import ui_eve, venus_map
+    for d in range(0, 480, 16):
+        for up in ("zenith", "north"):
+            _, info = venus_map.render(datetime(2026, 12, 22, 23, tzinfo=UTC) + timedelta(days=d), 41.9, 12.5, 50, size=560, up=up)
+            fs = info["features"]
+            boxes = [(x, y, 7.6 * len(f["name"]), 18) for f, (x, y) in
+                     zip(fs, ui_eve.name_places(fs, 560, lambda s: 7.6 * len(s)), strict=True)]
+            for i, a in enumerate(boxes):
+                for b in boxes[i + 1:]:
+                    w = min(a[0] + a[2], b[0] + b[2]) - max(a[0], b[0])
+                    h = min(a[1] + a[3], b[1] + b[3]) - max(a[1], b[1])
+                    assert w <= 1 or h <= 4, (d, up, fs)
+
+
+def test_same_assumed_sun_in_every_tab():
+    from emelab import skydome, ui_eve
+    assert ui_eve.SUN_SFU_ASSUMED == skydome.QUIET_SUN_SFU_15G4 >= 500      # 200 is a value at 10.7 cm, not at 15.4 GHz

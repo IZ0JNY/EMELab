@@ -9,6 +9,7 @@ from __future__ import annotations
 import streamlit as _st
 
 from emelab import i18n, parts, parts_pdf as pp
+from emelab.stations import sig
 
 st = i18n.wrap(_st)
 TECHS = ["", "GaN", "GaAs", "InP", "SiGe", "LDMOS", "CMOS", "TWT"]
@@ -41,8 +42,8 @@ def tab(D):
     ss = _st.session_state
     st.subheader("📚 Libreria Componenti")
     st.caption("I componenti che hai davvero, in laboratorio o nei tuoi setup: LNA, switch in guida, cavi, power device, "
-               "TWT, transistor… ognuno con i valori del suo datasheet e il PDF salvato su questo PC. È diverso dai "
-               "«💡 Suggerimenti» della scheda LNA, che sono solo una rassegna di mercato da consultare: i componenti di "
+               "TWT, transistor… ognuno con i valori del suo datasheet e il PDF salvato su questo PC. È diversa dalla "
+               "scheda 🛒 Mercato componenti, che è solo una rassegna di mercato da consultare: i componenti di "
                "questa scheda sono quelli che EMELab usa nei calcoli (preset di potenza, dissipatore, confronto LNA).")
     for kind_msg, msg in ss.pop("mc_flash", None) or []:
         getattr(st, kind_msg)(msg)
@@ -59,9 +60,15 @@ def tab(D):
     st.divider()
     from emelab import ui
     st.caption("Qui sotto il catalogo di riferimento di EMELab (dispositivi usati dalle stazioni EME, valori dei datasheet "
-               "da confermare ⚠️) con le tue correzioni ✅: è da qui che le schede RF Power, TWT e LNA prendono i "
+               "da confermare ⚠️) con le tue correzioni ✅: è da qui che le schede RF Power e LNA prendono i "
                "dispositivi. I tuoi componenti LNA, switch, power device e TWT ci compaiono anche loro.")
     ui._catalog_box(D, ("LNA", "SW", "PA", "TWT", "TRV"), "mcc")
+
+
+def _wide(tab, *cols) -> dict:
+    """The columns that the automatic width cuts: as wide as their text («0.105 dB/m @ 10.368 GHz», the notes)."""
+    from emelab import ui
+    return ui.whole_cells(tab.to_dict("records"), {i18n.tr(c): 1500 for c in cols})[0]
 
 
 def _key_value(r: dict, ex: dict) -> str:
@@ -102,11 +109,11 @@ def _starter_box(D):
                              "Produttore": i18n.tr(r["maker"]), "Da GHz": _n(r.get("f_lo_ghz")), "A GHz": _n(r.get("f_hi_ghz")),
                              "Guadagno (dB)": _n(r.get("gain_db")), "NF (dB)": _n(r.get("nf_db")),
                              "Psat (dBm)": _n(r.get("psat_dbm")), "Dato chiave": _key_value(r, r.get("extra") or {}),
-                             "Note": i18n.tr(r.get("notes") or ""),
-                             "Già tuo": "✅" if parts._key(r["part"], r["maker"]) in have else ""} for r in rows])
+                             "Già tuo": "✅" if parts._key(r["part"], r["maker"]) in have else "",
+                             "Note": i18n.tr(r.get("notes") or "")} for r in rows])
         tab.columns = [i18n.tr(x) for x in tab.columns]
         ev = st.dataframe(tab, hide_index=True, width="stretch", key=f"mc_st_tab_{band:g}", on_select="rerun",
-                          selection_mode="multi-row")
+                          selection_mode="multi-row", column_config=_wide(tab, "Sigla", "Produttore", "Dato chiave", "Note"))
         picked = [rows[i] for i in (getattr(getattr(ev, "selection", None), "rows", None) or []) if 0 <= i < len(rows)]
         if st.button(f"➕ {i18n.tr('Aggiungi alla Libreria Componenti')} ({len(picked)})", key="mc_st_add", type="primary",
                      disabled=not picked):
@@ -149,7 +156,7 @@ def _library(D, rows):
                       "Verificato": "⚠️" if r.get("verified") == 0 else "✅"})
     tab = pd.DataFrame(table)
     tab.columns = [i18n.tr(x) for x in tab.columns]
-    st.dataframe(tab, hide_index=True, width="stretch")
+    st.dataframe(tab, hide_index=True, width="stretch", column_config=_wide(tab, "Sigla", "Produttore", "Tecnologia", "Dato chiave", "Connettori", "Dove"))
     st.caption("📄 = datasheet salvato su questo PC. ✅ = valori controllati e salvati da te. ⚠️ = preso dai componenti "
                "comuni: controllalo sul tuo datasheet («✏️ Modifica», poi salva).")
     if not show:
@@ -227,7 +234,7 @@ def form(D, key: str, init: dict | None = None, kind: str | None = None):
 
     flds = pp.FIELDS[cat]
     vals, any_pdf = {}, cat_from_pdf or any(k in found for k in ("part", "maker", "tech"))
-    per_row = 6
+    per_row = 7 if len(flds) == 7 else 6                     # no field left alone on a second row
     for j in range(0, len(flds), per_row):
         cc = st.columns(per_row)
         for col, k in zip(cc, flds[j:j + per_row]):
@@ -239,7 +246,7 @@ def form(D, key: str, init: dict | None = None, kind: str | None = None):
                                        key=f"{stamp}_{cat}_{k}", format="%g",
                                        help=(i18n.tr("letto nel PDF") + f": «{lines[k]}»") if o and k in lines else None)
             if k == "psat_dbm" and vals[k] is not None:
-                col.caption(f"= {10 ** (vals[k] / 10) / 1000:.3g} W")
+                col.caption(f"= {sig(10 ** (vals[k] / 10) / 1000)} W")
     texts = {}
     tf = pp.TEXT_FIELDS.get(cat, [])
     if tf:
@@ -253,7 +260,8 @@ def form(D, key: str, init: dict | None = None, kind: str | None = None):
                 cur = i18n.tr(v) if v else ""
                 opts = opts if cur in opts else opts + [cur]
                 texts[k] = col.selectbox(f":orange[{i18n.tr(lab)}]" if o else lab, opts, index=opts.index(cur),
-                                         key=f"{stamp}_{cat}_{k}", accept_new_options=True)
+                                         key=f"{stamp}_{cat}_{k}", accept_new_options=True,
+                                         placeholder="Scegli o aggiungi")      # the long one is cut in a narrow column
             else:
                 texts[k] = col.text_input(f":orange[{i18n.tr(lab)}]" if o else lab, v or "", key=f"{stamp}_{cat}_{k}",
                                           placeholder="WR-42" if k == "waveguide" else "100 × 80 × 40")

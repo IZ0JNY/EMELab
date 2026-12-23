@@ -70,7 +70,7 @@ def _step(samples):
 
 
 def perigees(start: datetime, days: int = 400) -> list[tuple[datetime, float, str]]:
-    """Moon perigees and apogees (geocentric distance minima/maxima) in the period: the echo is up to 2.2 dB
+    """Moon perigees and apogees (geocentric distance minima/maxima) in the period: the echo is up to 2.3 dB
     stronger at perigee."""
     import numpy as np
     start = astro.utc(start)

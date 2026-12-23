@@ -12,6 +12,7 @@ from __future__ import annotations
 import base64
 import html
 import io
+import math
 from datetime import datetime, timedelta, timezone
 
 import numpy as np
@@ -166,13 +167,15 @@ def _image(w: dict, mode: str, my_pol: str) -> tuple[str, np.ndarray]:
     return "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode(), a
 
 
-def _isolines(w: dict, a_full: np.ndarray | None = None):
-    """Lines of equal |Dpol| (where the Moon is up), as plotly traces with a label each."""
+def _isolines(w: dict, me: tuple | None = None):
+    """Lines of equal |Dpol| (where the Moon is up), as plotly traces with a label each, away from each other, from
+    your station and from the Moon at the zenith."""
     import contourpy
     z = np.abs(w["dpol"])
     z = np.ma.masked_invalid(z)
     gen = contourpy.contour_generator(w["lon"], w["lat"], z, line_type="SeparateCode")
     tr, labels = [], []
+    busy = [(w["sub"][1] + d, w["sub"][0]) for d in (0, 15, 30)] + ([(me[1] + d, me[0]) for d in (0, 15, 30)] if me else [])
     for lev in ISO_DEG:
         xs, ys = [], []
         best = None
@@ -182,14 +185,26 @@ def _isolines(w: dict, a_full: np.ndarray | None = None):
             xs += seg[:, 0].tolist() + [None]               # tolist: ten times faster than list() of numpy floats
             ys += seg[:, 1].tolist() + [None]
             k = len(seg) // 2
-            if (best is None or len(seg) > best[0]) and LAT_MIN + 5 < seg[k, 1] < LAT_MAX - 5:
-                best = (len(seg), seg[k, 0], seg[k, 1])
+            for j in range(0, len(seg), max(1, len(seg) // 40)):
+                x, y = float(seg[j, 0]), float(seg[j, 1])
+                if not (LAT_MIN + 5 < y < LAT_MAX - 5 and -172 < x < 172):
+                    continue
+                room = min([24.0] + [math.hypot((x - a) * 0.6, y - b) for a, b in busy])     # clear of the other names
+                score = (room, -abs(j - k) / len(seg))
+                if best is None or score > best[0]:
+                    best = (score, x, y)
         if xs:
             tr.append(go.Scatter(x=xs, y=ys, mode="lines", hoverinfo="skip", showlegend=False,
                                  line=dict(color="rgba(255,255,255,0.55)", width=1, dash="dot")))
         if best:
             labels.append((best[1], best[2], f"{lev}°"))
+            busy.append((best[1], best[2]))
     return tr, labels
+
+
+def _beside(lon: float, px: int) -> dict:
+    """A name on the right of its point; on the left near the east edge of the map, or it covers the colour bar."""
+    return dict(xanchor="right", xshift=-px) if lon > 135 else dict(xanchor="left", xshift=px)
 
 
 def _map(w: dict, mode: str, my_pol: str, me: tuple, my_loc_txt: str, dxs: list[dict], dx_now: list[dict],
@@ -213,7 +228,7 @@ def _map(w: dict, mode: str, my_pol: str, me: tuple, my_loc_txt: str, dxs: list[
         fig.add_trace(go.Scatter(x=[lon, lon], y=[LAT_MIN, LAT_MAX], mode="lines", hoverinfo="skip", showlegend=False,
                                  line=dict(color="rgba(255,255,255,0.07)", width=1)))
     if mode == "dpol":
-        iso, labels = _isolines(w)
+        iso, labels = _isolines(w, me)
         for t in iso:
             fig.add_trace(t)
         for x, y, txt in labels:
@@ -240,7 +255,7 @@ def _map(w: dict, mode: str, my_pol: str, me: tuple, my_loc_txt: str, dxs: list[
                 marker=dict(size=9, color=[abs(v["dpol"]) for _, v in vis], cmin=0, cmax=90,
                             colorscale=[[p, c] for p, c in SCALE], line=dict(color="white", width=1.2)),
                 name=i18n.tr("Stazioni EME con la Luna"),
-                text=[f"<b>{html.escape(s['call'])}</b> {s['locator']}<br>{dlab} {v['dpol']:+.0f}° · " +
+                text=[f"<b>{html.escape(s['call'])}</b> {s['locator']}<br>{dlab} {v['dpol']:+z.0f}° · " +
                       i18n.tr("perdita") + f" {v['loss_db']:.1f} dB<br>" + i18n.tr("Luna") +
                       f" El {v['el_dx']:.0f}°" + ("" if v["el_me"] > 0 else " · " + i18n.tr("da te non c'è"))
                       for s, v in vis], hovertemplate="%{text}<extra></extra>"))
@@ -251,26 +266,27 @@ def _map(w: dict, mode: str, my_pol: str, me: tuple, my_loc_txt: str, dxs: list[
                                  marker=dict(size=size, color=col, line=dict(width=0))))
     fig.add_trace(go.Scatter(x=[slo], y=[sla], mode="markers", showlegend=False, marker=dict(size=13, opacity=0),
                              hovertemplate=i18n.tr("Luna allo zenit") + f" (El 90°)<br>{sla:.1f}°, {slo:.1f}°<extra></extra>"))
-    fig.add_annotation(x=slo, y=sla, text="🌕 " + i18n.tr("Luna allo zenit"), showarrow=False, xanchor="left", xshift=16,
+    fig.add_annotation(x=slo, y=sla, text="🌕 " + i18n.tr("Luna allo zenit"), showarrow=False, **_beside(slo, 16),
                        font=dict(size=12, color="#fff4d6"), bgcolor="rgba(9,22,38,0.65)", borderpad=3)
     # our station
     fig.add_trace(go.Scatter(x=[me[1]], y=[me[0]], mode="markers", showlegend=False,
                              marker=dict(symbol="star", size=20, color="#ffd43b", line=dict(color="#1b1b1b", width=1.2)),
                              hovertemplate=f"{html.escape(my_loc_txt)}<br>" + i18n.tr("Luna") +
-                                           f" Az {w['me_az']:.0f}° El {w['me_el']:.1f}°<extra></extra>"))
-    fig.add_annotation(x=me[1], y=me[0], text=f"<b>{html.escape(my_loc_txt)}</b> · El {w['me_el']:.1f}°", showarrow=False,
-                       xanchor="left", xshift=14, yshift=10, font=dict(size=12, color="#1b1b1b"),
+                                           f" Az {w['me_az']:.0f}° El {w['me_el']:z.1f}°<extra></extra>"))
+    fig.add_annotation(x=me[1], y=me[0], text=f"<b>{html.escape(my_loc_txt)}</b> · El {w['me_el']:z.1f}°", showarrow=False,
+                       **_beside(me[1], 14), yshift=10, font=dict(size=12, color="#1b1b1b"),
                        bgcolor="rgba(255,212,59,0.92)", borderpad=3)
     # colour bar
     ticks = [0, 15, 30, 45, 60, 75, 90]
     fig.add_trace(go.Scatter(x=[None], y=[None], mode="markers", showlegend=False, hoverinfo="skip",
                              marker=dict(colorscale=[[p, c] for p, c in SCALE], cmin=0, cmax=90, color=[0],
                                          showscale=True, colorbar=dict(
-                                             title=dict(text="|Dpol|" if mode == "dpol" else i18n.tr("|scarto|"),
-                                                        font=dict(color="#dfe7f1")),
                                              tickvals=ticks, ticktext=[f"{v}° · {dpol.loss_db(v):.1f} dB" if 0 < v < 90 else f"{v}°" for v in ticks],
                                              tickfont=dict(color="#dfe7f1", size=11), thickness=14, len=0.9,
                                              outlinewidth=0, x=1.0, xpad=8))))
+    fig.add_annotation(text="|Dpol|" if mode == "dpol" else i18n.tr("|scarto|"), showarrow=False, xref="paper", yref="paper",
+                       x=1.0, y=0.95, xanchor="left", yanchor="bottom", xshift=6, yshift=10,          # clear of «90°»
+                       font=dict(color="#dfe7f1", size=12))
     fig.update_layout(
         title=dict(text=title, font=dict(color="#eef3f9", size=15), x=0.01, y=0.985),
         height=600, margin=dict(l=8, r=8, t=40, b=8), paper_bgcolor="#091626", plot_bgcolor="#091626",
@@ -393,7 +409,7 @@ def _body(D, live_built: bool):
     st.caption("Con antenne lineari (V o H) l'antenna di un'altra stazione, vista dalla Luna, è girata rispetto alla tua: "
                "è lo scarto spaziale di polarizzazione, il «Dpol» di WSJT-X. Verde: arriva la stessa polarizzazione; "
                "rosso: girata fino a 90° (incrociata). È geometria pura, uguale su tutte le bande: la rotazione di "
-               "Faraday, enorme a 144 MHz, da 10 GHz in su è di centesimi di grado.")
+               "Faraday, enorme a 144 MHz, da 10 GHz in su è di qualche decimo di grado al massimo.")
 
     now = datetime.now(timezone.utc).replace(second=0, microsecond=0)
     c = st.columns([3.6, 2.1, 0.9, 1.1])
@@ -422,7 +438,7 @@ def _body(D, live_built: bool):
         ("📻", i18n.tr("Frequenza"), f"{f_mhz:,.3f} MHz".replace(",", "."), src,
          i18n.tr("WSJT-X acceso: la sua frequenza (con la media frequenza a 144 MHz si aggiunge l'oscillatore del "
                  "transverter della configurazione in uso); WSJT-X spento: la configurazione in uso"), None),
-        ("🌙", i18n.tr("Luna da te") + f" {_hhmm(t_sel)}", f"El {w['me_el']:.1f}°", f"Az {w['me_az']:.0f}°", "", None),
+        ("🌙", i18n.tr("Luna da te") + f" {_hhmm(t_sel)}", f"El {w['me_el']:z.1f}°", f"Az {w['me_az']:.0f}°", "", None),
         ("👥", i18n.tr("Luna in comune"), f"{n_vis} " + i18n.tr("stazioni"), f"{n_good} " + i18n.tr("con |Dpol| sotto 30°"),
          i18n.tr("stazioni EME attive su questa banda (EME Directory, ascolti, log)") if scope == "band" else
          i18n.tr("stazioni EME da 10 GHz in su (nessuna risulta attiva su questa banda)"), None),
@@ -500,8 +516,8 @@ def _body(D, live_built: bool):
                     unsafe_allow_html=True)
         st.dataframe([{i18n.tr("Banda"): (f"{r['f_mhz']:.0f} MHz" if r["f_mhz"] < 10000 else stations.band_label(r["f_mhz"] / 1000.0))
                        + (" ◀" if r["current"] else ""),
-                       i18n.tr("Solo andata (°)"): f"{r['one_way_deg']:.3g}", i18n.tr("Andata e ritorno, caso peggiore (°)"): f"{r['path_deg']:.3g}",
-                       i18n.tr("Effetto"): (i18n.tr("più giri: la polarizzazione arriva a caso") if r["path_deg"] >= 180 else
+                       i18n.tr("Solo andata (°)"): stations.sig(r['one_way_deg']), i18n.tr("Andata e ritorno, caso peggiore (°)"): stations.sig(r['path_deg']),
+                       i18n.tr("Effetto"): (i18n.tr("mezzo giro o più: la polarizzazione arriva a caso") if r["path_deg"] >= 180 else
                                             i18n.tr("da compensare") if r["path_deg"] >= 10 else
                                             i18n.tr("piccolo") if r["path_deg"] >= 1 else i18n.tr("trascurabile"))}
                       for r in fara], hide_index=True, width="stretch")
@@ -512,7 +528,7 @@ def _body(D, live_built: bool):
 
 _PHYSICS = """**Scarto spaziale di polarizzazione (Dpol).** Il campo elettrico di un'antenna lineare, visto dalla Luna, è girato dell'angolo parallattico della Luna in quel posto: tan q = cos φ · sin Az / (sin φ · cos El − cos φ · cos Az · sin El). La Luna conserva l'orientamento di una polarizzazione lineare (inverte solo il senso di quella circolare), quindi tra due stazioni con lo stesso tipo di antenna Dpol = q(DX) − q(tu), riportato tra −90° e +90°, e la perdita è −10·log(cos² Dpol). Dpol è nullo lungo il cerchio massimo che passa per te e per il punto con la Luna allo zenit, e vicino a quel punto cambia rapidamente.
 
-**Rotazione di Faraday.** Nella ionosfera il piano di polarizzazione gira di Ω = 2,36·10⁴ · B∥ · N_T / f² radianti (B∥ in tesla lungo il raggio, N_T contenuto elettronico obliquo in elettroni/m², f in Hz). Con 1/f²: a 144 MHz più giri, a 432 MHz decine di gradi, a 1296 MHz pochi gradi, a 10 GHz centesimi di grado.
+**Rotazione di Faraday.** Nella ionosfera il piano di polarizzazione gira di Ω = 2,36·10⁴ · B∥ · N_T / f² radianti (B∥ in tesla lungo il raggio, N_T contenuto elettronico obliquo in elettroni/m², f in Hz). Con 1/f²: a 144 MHz da mezzo giro a più giri, a 432 MHz da decine a centinaia di gradi, a 1296 MHz da pochi gradi a decine, a 10 GHz da centesimi a decimi di grado: poco di notte, di più col Sole alto.
 
 **Fonti**
 - J. Taylor K1JT, WSJT-X, lib/astro.f90 (calcolo di «Dpol» nella finestra Astronomical Data) e WSJT-X User Guide, sezione Astronomical Data.

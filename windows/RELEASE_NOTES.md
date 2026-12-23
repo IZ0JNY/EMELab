@@ -1,3 +1,49 @@
+## EMELab 0.2.9 BETA TEST per Windows / for Windows
+
+**Installazione / Installation:** `EMELab-Setup-0.2.9.exe` (senza diritti di amministratore / no admin rights) oppure / or `EMELab-0.2.9-portable.zip` → `EMELab.bat`. Controllo del file scaricato / check the download: `SHA256SUMS.txt`.
+
+### 🇮🇹 Novità
+- **📐 Menu fermo:** il menu in alto e la colonna a sinistra sono nello stesso punto in tutte le schede, come in Tracking.
+- **🔎 Tutte le schede ricontrollate,** in italiano e in inglese, anche nelle finestre extra: scritte tagliate o sovrapposte, pulsanti non allineati, unità e titoli mancanti nei grafici, date e testi non tradotti.
+- **🛑 STOP durante «Applica offset»:** premuto subito dopo «Applica offset» poteva essere ignorato, e il tracking ripartiva da solo. Ora ferma tutto in qualunque istante, e il pulsante resta visibile anche nelle altre schede. «Applica offset» non rinuncia più da solo se il PC è molto carico.
+- **🎯 STOP durante la mappa del rumore:** premuto nell'istante esatto di un passo, l'offset poteva restare spostato di 0,25°. Ora torna sempre al valore di partenza. La parabola restava comunque ferma.
+- **🧮 Calcolatore QE / SQE:** i valori scritti a mano non si perdono più cambiando tra Sole, Luna, Terra e cielo freddo, e TQ resta in arancione finché non lo cambi tu.
+- **📉 Statistiche QSO:** negli istogrammi mancava il QSO con il valore più alto.
+- **🗺️ Mappe e cielo:** i nomi non si coprono più tra loro e non si tagliano ai bordi in Volta celeste, in Dpol, sulla Luna e su Venere.
+- **📈 Errore di tracking:** nei primi minuti l'asse ripeteva la stessa ora senza i secondi, e la scritta HPBW/10 finiva sotto la legenda.
+- **🌙 Finestra utile:** a passaggio già iniziato l'ora «dalle» e la durata partivano dall'ora attuale. Ora sono quelle vere.
+- **🟡 EVE:** il disturbo del Sole era calcolato con un flusso presunto troppo basso (200 SFU invece di 600).
+- **🌙 Luna, perigeo e apogeo:** all'apogeo l'eco ora si legge −2.3 dB, più debole, come in Assistente (prima +2.3).
+- **📋 Tabelle:** note e fonti si leggono intere in RF Power, GPSDO, Mercato componenti e Libreria Componenti.
+- **📊 Analisi:** «Superficie della parabola» dava una perdita invece di un guadagno se nella configurazione mancava l'errore RMS.
+- **📡 Centra col rumore:** il riquadro non si taglia più se SDRconnect si chiude dopo una mappa. Durante mappa, mesh e croce la pagina non rallenta più a ogni passo. Una sola risposta in ritardo del Controller le interrompeva e l'offset restava spostato: ora EMELab aspetta la successiva.
+- **🧹 Cambio scheda:** a volte un pulsante della scheda appena lasciata restava dentro quella nuova. Ora non succede più.
+- **💾 Scelte salvate da sole:** cambiando scheda, l'amplificatore scelto in RF Power poteva essere sostituito, e le coordinate in Stazione spostate al centro del locator, senza toccare niente. Ora si salva solo quello che scegli tu.
+- **🔗 Datasheet e testi in inglese:** con EMELab in inglese alcuni link ai datasheet non si aprivano e alcune parole erano sbagliate.
+- **🔢 Numeri:** uno scarto nullo non si legge più «−0.000», né in Tracking né nelle altre schede. In Dpol, di giorno, la rotazione a 144 MHz si leggeva «1.01e+03»: ora «1010». Alcuni testi non erano d'accordo con i numeri accanto (Dpol, buchi neri, Venere, LNA raffreddato, perigeo, guida, aiuti): corretti.
+- **📍 Locator** sempre in maiuscolo, anche quando cambi le coordinate a mano.
+
+### 🇬🇧 What's new
+- **📐 Steady menu:** the top menu and the left column are at the same point in every tab, as in Tracking.
+- **🔎 Every tab checked again,** in Italian and in English, in the extra windows too: cut or overlapping texts, buttons out of line, missing units and axis titles in the charts, dates and texts not translated.
+- **🛑 STOP during «Apply offset»:** pressed right after «Apply offset» it could be ignored, and the tracking started again by itself. Now it stops everything at any moment, and the button stays in sight in the other tabs too. «Apply offset» no longer gives up by itself when the PC is very busy.
+- **🎯 STOP during the noise map:** pressed in the very instant of a step, the offset could stay moved by 0.25°. Now it always goes back to its starting value. The dish stayed still in any case.
+- **🧮 QE / SQE calculator:** the values typed by hand are no longer lost when you switch between Sun, Moon, ground and cold sky, and TQ stays orange until you change it.
+- **📉 QSO statistics:** the histograms left out the QSO with the highest value.
+- **🗺️ Maps and sky:** the names no longer cover each other and are no longer cut at the edges in Sky dome, in Dpol, on the Moon and on Venus.
+- **📈 Tracking error:** the HPBW/10 label was hidden under the legend.
+- **🌙 Useful window:** with the pass already going on, «from» and the duration started at the current hour. Now they are the true ones.
+- **🟡 EVE:** the disturbance of the Sun was worked out with an assumed flux that was too low (200 SFU instead of 600).
+- **🌙 Moon, perigee and apogee:** at apogee the echo now reads −2.3 dB, weaker, as in Assistant (it was +2.3).
+- **📋 Tables:** notes and sources are shown whole in RF Power, GPSDO, Market Survey and Device Library.
+- **📊 Analysis:** «Dish surface» gave a loss instead of a gain if the setup had no RMS error.
+- **📡 Centre on the noise:** the box is no longer cut if SDRconnect closes after a map. During map, mesh and cross the page no longer slows down at every step. A single late answer of the Controller ended them and the offset stayed moved: now EMELab waits for the next one.
+- **🧹 Changing tab:** at times a button of the tab just left stayed inside the new one. It no longer happens.
+- **💾 Choices saved by themselves:** changing tab, the amplifier chosen in RF Power could be replaced, and the coordinates in Station moved to the centre of the locator, without touching anything. Now only what you choose is saved.
+- **🔗 Datasheets and English texts:** with EMELab in English some datasheet links did not open and some words were wrong.
+- **🔢 Numbers:** a value of zero no longer reads «−0.000», in Tracking and in the other tabs. In Dpol, by day, the rotation at 144 MHz read «1.01e+03»: now «1010». Some texts did not agree with the numbers beside them (Dpol, black holes, Venus, cooled LNA, perigee, guide, help texts): corrected.
+- **📍 Locator** always in capitals, also when you change the coordinates by hand.
+
 ## EMELab 0.2.8 BETA TEST per Windows / for Windows
 
 **Installazione / Installation:** `EMELab-Setup-0.2.8.exe` (senza diritti di amministratore / no admin rights) oppure / or `EMELab-0.2.8-portable.zip` → `EMELab.bat`. Controllo del file scaricato / check the download: `SHA256SUMS.txt`.

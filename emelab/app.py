@@ -251,6 +251,13 @@ def _reset_tab_order():
 # The main menu: the tabs in your order, the first row full, then the second, the third with the rest (Ivan, 28/11/2026:
 # «menu in alto a 3 file e senza categorie»), with the look of the tab bar. Low rows, so 🔴 Live still fits 1920×1030 without scrolling.
 _MENU_CSS = """<style>
+/* the menu is at the same point in every tab: same space above, room for the scroll bar (10 px) always kept */
+.stMainBlockContainer{padding-top:2.1rem!important;padding-right:calc(5rem - 10px)!important}
+[data-testid=stMain]{scrollbar-gutter:stable}
+[data-testid=stHeader]{background:transparent!important}[data-testid=stHeader],[data-testid=stHeader] *{pointer-events:none}[data-testid=stHeader] button,[data-testid=stHeader] button *{pointer-events:auto}
+/* the chosen items of a list go on more rows instead of being cut at the right edge */
+[data-testid=stMultiSelect] div:has(>[data-testid=stMultiSelectTagsContainer]){height:auto!important;max-height:none!important;min-height:40px}
+[data-testid=stMultiSelectTagsContainer]{flex-wrap:wrap!important;height:auto!important;max-height:none!important;overflow:visible!important}
 .st-key-main_menu{gap:0 !important;margin-top:-30px;border-bottom:1px solid rgba(49,51,63,.2)}
 .st-key-main_menu [data-testid=stButtonGroup] div{gap:0 11px !important;flex-wrap:wrap}
 .st-key-main_menu [data-testid=stButtonGroup] button{min-height:30px !important;height:30px;padding:0 2px !important;
@@ -260,6 +267,13 @@ _MENU_CSS = """<style>
 .st-key-main_menu [data-testid=stButtonGroup] button[aria-checked=true]{border-bottom-color:#ff4b4b !important}
 .st-key-main_menu [data-testid=stButtonGroup] button[aria-checked=true] p{color:#ff4b4b}
 .st-key-main_menu [data-testid=stButtonGroup] button p{font-size:0.88rem}
+</style>"""
+# Streamlit's own words, English only: «Upload» in the file boxes and «view more» in the pop-ups
+_IT_CSS = """<style>
+[data-testid=stFileUploaderDropzone]>span button p{font-size:0!important}
+[data-testid=stFileUploaderDropzone]>span button p::after{content:"Carica";font-size:14px}
+[data-testid=stToastViewButton]{font-size:0!important}
+[data-testid=stToastText]:not([style*="max-height: none"])~[data-testid=stToastViewButton]::after{content:"tutto / meno";font-size:14px}
 </style>"""
 
 
@@ -344,7 +358,7 @@ def _menu_pick():
 
 
 with _st.sidebar:                                    # in the sidebar: no empty gap above the menu
-    _st.markdown(_MENU_CSS, unsafe_allow_html=True)
+    _st.markdown(_MENU_CSS + (_IT_CSS if i18n.get_lang() == "it" else ""), unsafe_allow_html=True)
 with _st.container(key="main_menu"):          # one row after the other, each as full as the screen allows
     S["menu_tabs"] = _active
     _st.pills(i18n.tr("Schede"), _shown_keys, selection_mode="single", key="menu_tabs", format_func=_menu_label,
@@ -359,9 +373,15 @@ _all = os.environ.get("EMELAB_RENDER") == "all"     # tests: every tab drawn one
 if (_active != "radio" and not _all and "emelab.radio_scope" in sys.modules
         and not windows.shown_elsewhere("radio")):
     sys.modules["emelab.radio_scope"].stop()        # the Radio scope lets go of the IC-9700 audio once you leave the tab
-for k, _, fn in shown:
-    if k != _active and not _all:
-        continue
+# Two places for the page, used in turn at each change of tab. The one left is emptied outright: at times the browser
+# skips Streamlit's own clean-up (a part that refreshes by itself has already started) and a button of the tab just
+# left stayed inside the new one.
+if S.get("page_tab") != _active:
+    S["page_tab"], S["page_place"] = _active, 1 - S.get("page_place", 1)
+_places = [_st.container(key=f"page_place{i}") if i == S["page_place"] else _st.empty() for i in (0, 1)]
+
+
+def _draw(k, fn):
     if k == "station":
         ui._station(D)
         st.divider()
@@ -379,6 +399,12 @@ for k, _, fn in shown:
         fn(D, k == _active)
     else:
         fn(D)
+
+
+with _places[S["page_place"]]:
+    for k, _, fn in shown:
+        if k == _active or _all:
+            _draw(k, fn)
 
 nav.toast_hook()
 _show_counters()                            # QSO/measurements added or deleted in this run (ADIF import, WSJT-X…)

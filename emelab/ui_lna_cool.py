@@ -80,10 +80,10 @@ def box(D, nf1: float, g1: float, nf2: float, l_pre: float, t_ant: float, tphys:
     st.divider()
     st.subheader("❄️ LNA raffreddato o criogenico")
     st.caption("Il rumore di un LNA a HEMT/pHEMT scende quasi in proporzione alla sua temperatura fisica (modello di "
-               "Pospieszalski): una cella di Peltier toglie qualche decimo di dB, l'azoto liquido o un criocooler molto di "
+               "Pospieszalski): una cella di Peltier toglie da qualche centesimo a uno o due decimi di dB, l'azoto liquido o un criocooler molto di "
                "più. Qui scegli come raffreddi e vedi cosa cambia per ogni banda: NF, Tsys, G/T, rumore di Sole e Luna, eco.")
     ss = _st.session_state
-    c = st.columns([2, 1, 1, 1])
+    c = st.columns([2, 0.8, 0.8, 1.4], vertical_alignment="center")
     what = c[0].radio("Cosa vuoi provare", ["Raffreddare il mio LNA", "Un LNA criogenico dal catalogo"], key="lc_what",
                       horizontal=True)
     t_amb = c[1].number_input("Temperatura ambiente (°C)", -30.0, 45.0, 15.0, 1.0, key="lc_tamb",
@@ -148,10 +148,10 @@ def box(D, nf1: float, g1: float, nf2: float, l_pre: float, t_ant: float, tphys:
     t_w, t_k = tsys(nf1, tphys), tsys(nf_c, t_line)
     m = st.columns(5)
     m[0].metric("Temperatura dell'LNA", f"{t_c:.0f} °C", f"{t_c + cooling.ZERO_C:.0f} K", delta_color="off", delta_arrow="off")
-    m[1].metric("NF LNA", f"{nf_c:.2f} dB", f"{nf_c - nf1:+.2f} dB", delta_color="inverse")
-    m[2].metric("Te LNA", f"{te_c:.0f} K", f"{te_c - cooling.te_of_nf(nf1):+.0f} K", delta_color="inverse")
-    m[3].metric("Tsys", f"{t_k:.0f} K", f"{t_k - t_w:+.0f} K", delta_color="inverse")
-    m[4].metric("G/T e eco propria", f"{10 * math.log10(t_w / t_k):+.2f} dB", delta_color="off",
+    m[1].metric("NF LNA", f"{nf_c:.2f} dB", f"{nf_c - nf1:+z.2f} dB", delta_color="inverse")
+    m[2].metric("Te LNA", f"{te_c:.0f} K", f"{te_c - cooling.te_of_nf(nf1):+z.0f} K", delta_color="inverse")
+    m[3].metric("Tsys", f"{t_k:.0f} K", f"{t_k - t_w:+z.0f} K", delta_color="inverse")
+    m[4].metric("G/T e eco propria", f"{10 * math.log10(t_w / t_k):+z.2f} dB", delta_color="off",
                 help=i18n.tr("in ricezione l'eco guadagna quanto il G/T: stessa potenza, meno rumore"))
     if t_c < t_amb:
         dp = cooling.dew_point_c(t_amb, rh)

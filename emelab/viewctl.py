@@ -78,12 +78,11 @@ def zoom_bar(key: str, box=None) -> int:
     S = _st.session_state
     box = box or st
     z = int(S.get(key + "_zoom", 0))
-    b = box.columns([1, 1, 1, 1.4])
-    b[0].button("🔍 −", key=key + "_zout", on_click=_zoom, args=(key, -1), width="stretch", disabled=z <= 0)
-    b[1].button("🔍 +", key=key + "_zin", on_click=_zoom, args=(key, 1), width="stretch", disabled=z >= ZOOM_MAX)
-    b[2].button("↺", key=key + "_zreset", on_click=_reset, args=(key,), width="stretch", disabled=z == 0,
-                help=i18n.tr("vista intera"))
-    b[3].markdown(f"<div style='padding-top:6px;color:#868e96'>× {2 ** z}</div>", unsafe_allow_html=True)
+    b = box.container(horizontal=True, horizontal_alignment="right", vertical_alignment="center", gap="small")
+    b.markdown(f"<span style='color:#868e96'>×&nbsp;{2 ** z}</span>", unsafe_allow_html=True, width="content")
+    b.button("🔍 −", key=key + "_zout", on_click=_zoom, args=(key, -1), disabled=z <= 0)
+    b.button("🔍 +", key=key + "_zin", on_click=_zoom, args=(key, 1), disabled=z >= ZOOM_MAX)
+    b.button("↺", key=key + "_zreset", on_click=_reset, args=(key,), disabled=z == 0, help=i18n.tr("vista intera"))
     return z
 
 

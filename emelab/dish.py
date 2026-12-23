@@ -103,13 +103,22 @@ def valid_limits(p: dict | None) -> bool:
 def reachable(key, when, station, lims, off=(0.0, 0.0), radec=None) -> tuple[bool, float]:
     """(inside the limits and above the horizon, EL) of a target. lims = {"az": (lo, hi), "el": (lo, hi)}, None = unknown."""
     az, el = target_azel(key, when, station, radec)
-    ok = el > 0 and all(lims.get(a) and lims[a][0] <= v + o <= lims[a][1] for a, v, o in (("az", az, off[0]), ("el", el, off[1])))
-    return ok, el
+    return _inside(az, el, lims, off), el
 
 
-def windows(key, station, lims, start: datetime, days: float = 7.0, off=(0.0, 0.0), radec=None, step_min: float = 10.0):
+def _inside(az: float, el: float, lims: dict, off) -> bool:
+    return el > 0 and all(lims.get(a) and lims[a][0] <= v + o <= lims[a][1] for a, v, o in (("az", az, off[0]), ("el", el, off[1])))
+
+
+def sky_path(key, station, start: datetime, days: float = 7.0, radec=None, step_min: float = 10.0) -> list[tuple[float, float]]:
+    """AZ and EL of a target every step_min: the slow part of windows(), the same for every offset and limit."""
+    return [target_azel(key, start + timedelta(minutes=i * step_min), station, radec) for i in range(int(days * 1440 / step_min) + 1)]
+
+
+def windows(key, station, lims, start: datetime, days: float = 7.0, off=(0.0, 0.0), radec=None, step_min: float = 10.0, path=None):
     """Times when the dish can follow a target: [(from, to, highest EL)], edges to about 10 s. A window already open
-    at `start` begins at `start`."""
+    at `start` begins at `start`. path: sky_path() with the same key, station, start, days, radec and step_min."""
+    path = path or sky_path(key, station, start, days, radec, step_min)
     f = lambda t: reachable(key, t, station, lims, off, radec)
 
     def edge(a, b, inside_b):
@@ -124,7 +133,7 @@ def windows(key, station, lims, start: datetime, days: float = 7.0, off=(0.0, 0.
     out, cur, prev = [], None, None
     for i in range(int(days * 1440 / step_min) + 1):
         t = start + timedelta(minutes=i * step_min)
-        ok, el = f(t)
+        ok, el = _inside(*path[i], lims, off), path[i][1]
         if ok and cur is None:
             cur = [start if prev is None else edge(prev, t, True), t, el]
         if ok:
@@ -171,6 +180,7 @@ class DishControl:
         self._log_rest = 0.0             # when to write in the log where the dish stopped
         self._written = 0                # parameter writings so far
         self._stops = 0                  # orders to stop so far: one more = give up what was being done
+        self._stopping: list = []        # a stop at work, from its first instant to its end
         self.applying = ""               # what «Applica offset» is doing now
         self.applied = ""                # how the last one went
         self._rest: dict = {}            # where each axis was left still
@@ -459,7 +469,7 @@ class DishControl:
                 raise DishError(why)
             if len(self.coils) > bus.COIL_STOW and self.coils[bus.COIL_STOW]:
                 raise DishError("ingresso di emergenza (stow) attivo sul Controller")
-            if any(self.coils[1:3]) or self._owed or time.monotonic() < self._settle:
+            if any(self.coils[1:3]) or self._stopping or self._owed or time.monotonic() < self._settle:
                 raise DishError("la parabola non è ancora ferma: riprova fra qualche secondo")
             self.armed, self.message = True, ""
         self.log("motori abilitati")
@@ -566,15 +576,19 @@ class DishControl:
                 t = target_azel(m["key"], self._clock(), self.station, self.radec)
                 cmd = {"az": t[0] + new["az"], "el": t[1] + new["el"]}
                 self._check(cmd["az"], cmd["el"])
-                self.off = new
+                old, self.off = self.off, new
                 m.update(cmd=cmd, best={}, t={}, errs=[])
-                self._send_first(cmd)
+                try:
+                    self._send_first(cmd)
+                except DishError:                             # a STOP in this very instant: the dish did not get it
+                    self.off = old
+                    raise
             else:
                 self.off = new
                 if self.params["az"] and self.last:
                     self._publish()
         openems_local.save_settings(dish_off_az=round(new["az"], 4), dish_off_el=round(new["el"], 4))
-        self.log("offset", f"AZ {new['az']:+.3f}° EL {new['el']:+.3f}°")
+        self.log("offset", f"AZ {new['az']:+z.3f}° EL {new['el']:+z.3f}°")
 
     def take_back(self, az: float, el: float):
         """After a STOP: a temporary offset (map or cross of the noise) leaves the books. Moves nothing: with a tracking
@@ -586,11 +600,20 @@ class DishControl:
     def add_offset(self, az: float = 0.0, el: float = 0.0):
         self.set_offset(self.off["az"] + az, self.off["el"] + el)
 
-    def stop(self, why: str = "STOP") -> bool:
+    def stop(self, why: str = "STOP", own: bool = False) -> bool:
         """Stops both axes and takes the control away: nothing is sent any more until arm(). True when the controller has
-        confirmed the order."""
+        confirmed the order. own = the first step of Apply offset, which goes on after it: not counted, so that a STOP of
+        the user pressed in the same moment is never taken for this one."""
+        self._stopping.append(own)                            # first of all: whoever looks from now on sees a stop at work
+        try:
+            return self._stop(why, own)
+        finally:
+            self._stopping.pop()
+
+    def _stop(self, why: str, own: bool) -> bool:
         moving = self.motion is not None
-        self._stops += 1
+        if not own:
+            self._stops += 1
         self.message = why
         self.armed = False                                    # before anything else: writes still to come are refused
         self.motion = None
@@ -598,6 +621,7 @@ class DishControl:
             f()
         first = self._order_stop()                            # at once, without waiting for whoever holds the lock
         with self._lk:
+            self.armed = False                                # again: whoever held the lock may have been enabling them
             self.motion = None
             self.message = why
         ok = self._order_stop() or first                      # again: a position already on its way may have come after
@@ -754,9 +778,15 @@ class DishControl:
                     self._check(cmd["az"], cmd["el"])
                 except DishError as e:
                     why = str(e)
+            if not self.armed:                                # stopped while this step was being worked out: nothing to send,
+                return                                        # and no second stop, which Apply offset takes for the user's
             if why is None:
                 m["cmd"] = cmd
-                self._write(cmd)
+                try:
+                    self._write(cmd)
+                except bus.BusError:
+                    if self.armed:
+                        raise                                 # a real fault of the link
         if why:
             self.stop(why)
 
@@ -818,6 +848,7 @@ class DishControl:
         """Ivan's press: the pointing offset goes into the zero of the encoders and EMELab's offset returns to 0. The dish
         does not move: it is stopped first, because the controller holds its goal in degrees of the old zero; a tracking
         that was on starts again from there. Works on its own, so the page and the STOP stay free."""
+        mine = self._stops            # one more STOP from this press on, whoever gives it: give up. Read before the check below
         with self._lk:
             if self.applying:
                 raise DishError("sto già applicando l'offset")
@@ -825,6 +856,9 @@ class DishControl:
                 raise DishError("Controller non collegato")
             if self.motion and self.motion["kind"] != "track":
                 raise DishError("ferma prima la parabola")
+            # the two presses close together, STOP handled first or still at work: STOP wins
+            if self._stopping or self._owed or time.monotonic() < self._settle:
+                raise DishError("la parabola non è ancora ferma: riprova fra qualche secondo")
             off = {ax: v for ax, v in self.off.items() if abs(v) > 5e-4}
             if not off:
                 raise DishError("l'offset è già zero")
@@ -835,17 +869,17 @@ class DishControl:
                     raise DishError(f"offset non applicato: {ax.upper()} diventerebbe {new:.2f}°, fuori dai limiti")
             again = self.motion and (self.motion["key"], dict(self.station), self.radec)
             self.applying, self.applied = "fermo la parabola", ""
-        threading.Thread(target=self._apply, args=(off, again), name="DishApplyOffset", daemon=True).start()
+        threading.Thread(target=self._apply, args=(off, again, mine), name="DishApplyOffset", daemon=True).start()
 
-    def _apply(self, off: dict, again):
+    def _apply(self, off: dict, again, mine: int):
         done = []
-        try:
-            self.stop("applico l'offset")
-            mine = self._stops
 
-            def go_on():
-                if self._stops != mine:
-                    raise DishError("fermato dallo STOP")
+        def go_on():
+            if self._stops != mine:
+                raise DishError("fermato dallo STOP")
+        try:
+            go_on()
+            self.stop("applico l'offset", own=True)
             self._wait_still(go_on)
             for ax, v in off.items():
                 go_on()
@@ -873,6 +907,7 @@ class DishControl:
                 with self._lk:
                     go_on()
                     self.arm()
+                    go_on()
                     self.track(*again)
         except (DishError, bus.BusError, OSError) as e:
             self.armed = False

@@ -450,7 +450,7 @@ def overlay(frame: np.ndarray, det: dict | None, ref: tuple[float, float], tol_p
                 x, y = rx + sgn * i * g, ry - sgn * i * g
                 d.line([(x, 0), (x, H)], fill=GRID_COLOR, width=1)
                 d.line([(0, y), (W, y)], fill=GRID_COLOR, width=1)
-                lab = f"{sgn * i * grid_deg:+.2f}°"
+                lab = f"{sgn * i * grid_deg:+z.2f}°"
                 if i % max(1, math.ceil(45 / g)):        # labels at least ~45 px apart
                     continue
                 if 0 < x < W - 30:

@@ -154,7 +154,7 @@ def advice(rows: list[dict], setup: dict) -> list[str]:
         d = np.array([e["gt_delta"] for _, e in sun])
         el = np.array([r["calc"]["sun"]["el"] for r, _ in sun])
         tips.append(f"Sole: G/T misurato {np.mean([e['gt_measured'] for _, e in sun]):.2f} dB/K, atteso "
-                    f"{np.mean([e['gt_expected'] for _, e in sun]):.2f} dB/K (differenza media {d.mean():+.2f} dB su {len(d)} misure).")
+                    f"{np.mean([e['gt_expected'] for _, e in sun]):.2f} dB/K (differenza media {d.mean():+z.2f} dB su {len(d)} misure).")
         if d.mean() < -1.0:
             tips.append("Ti mancano più di 1 dB rispetto al previsto: controlla nell'ordine fuoco del feed (spostamento "
                         "assiale), perdite tra feed e LNA, NF reale del preamplificatore, puntamento (correzione al picco) "
@@ -162,20 +162,20 @@ def advice(rows: list[dict], setup: dict) -> list[str]:
         if len(d) >= 4 and np.ptp(el) > 15:
             k = np.polyfit(el, d, 1)[0]
             if abs(k) * 30 > 0.5:
-                tips.append(f"La differenza cambia con l'elevazione ({k * 10:+.2f} dB ogni 10°): " +
+                tips.append(f"La differenza cambia con l'elevazione ({k * 10:+z.2f} dB ogni 10°): " +
                             ("a bassa elevazione perdi più del previsto: rumore di terra (spillover) o ostacoli."
                              if k > 0 else "in alto perdi di più: deformazione della parabola o del supporto (gravità)."))
         rh = np.array([r.get("rh") or np.nan for r, _ in sun], float)
         ok = ~np.isnan(rh)
         if ok.sum() >= 4 and np.ptp(rh[ok]) > 20:
             k = np.polyfit(rh[ok], d[ok], 1)[0]
-            tips.append(f"Con l'umidità la differenza varia di {k * 10:+.2f} dB ogni 10 %: " +
+            tips.append(f"Con l'umidità la differenza varia di {k * 10:+z.2f} dB ogni 10 %: " +
                         ("il modello atmosferico la descrive bene." if abs(k * 10) < 0.15 else
                          "più del modello: possibile condensa o acqua sul feed / sulla parabola, o radome bagnato."))
     pm = pointing_model(rows)
     if pm:
-        tips.append(f"Puntamento ({pm['n']} misure): zero AZ {pm['az_zero']:+.3f}°, zero EL {pm['el_zero']:+.3f}°, "
-                    f"inclinazione dell'asse {pm['az_tilt']:+.3f}°, cedimento {pm['el_sag']:+.3f}°·cos(EL); "
+        tips.append(f"Puntamento ({pm['n']} misure): zero AZ {pm['az_zero']:+z.3f}°, zero EL {pm['el_zero']:+z.3f}°, "
+                    f"inclinazione dell'asse {pm['az_tilt']:+z.3f}°, cedimento {pm['el_sag']:+z.3f}°·cos(EL); "
                     f"residui {pm['rms_az']:.3f}°/{pm['rms_el']:.3f}°. Correggi gli zeri nel programma di inseguimento.")
         hp = hpbw_of(setup)
         if max(abs(pm["az_zero"]), abs(pm["el_zero"])) > hp / 4:
@@ -184,7 +184,7 @@ def advice(rows: list[dict], setup: dict) -> list[str]:
     echo = [(r, e) for r, e in ev if "snr_delta" in e]
     if echo:
         d = np.array([e["snr_delta"] for _, e in echo])
-        tips.append(f"Eco: SNR misurato {d.mean():+.1f} dB rispetto al previsto (in 1 Hz, {len(d)} misure). "
+        tips.append(f"Eco: SNR misurato {d.mean():+z.1f} dB rispetto al previsto (in 1 Hz, {len(d)} misure). "
                     "Se la differenza è stabile, è la riflettività efficace della Luna con il tuo fascio: EMELab la usa "
                     "per tarare le previsioni.")
     if not tips:
@@ -222,7 +222,7 @@ def improvements(setup: dict, el_deg: float = 30.0, t_c: float = 15.0, rh: float
         ts = tsys_cold(s, atmos.sky_temperature(a, t_c))["sys"]
         g = float(s.get("gain_dbi", 0)) - float(s.get("line_loss_db", 0))
         if rms is not None:                            # Ruze relative to the setup's own surface error
-            r0 = float(s.get("rms_mm", 0.0))
+            r0 = float(s.get("rms_mm", 0.3))
             g += -10 * math.log10(math.e) * ((4 * math.pi * rms / lam) ** 2 - (4 * math.pi * r0 / lam) ** 2)
         hp = hpbw_of(s)
         pl = 12.04 * (point_err / hp) ** 2

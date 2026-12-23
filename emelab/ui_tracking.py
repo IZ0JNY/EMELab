@@ -50,7 +50,7 @@ def _driftscan(D, hp_expected):
     hp_th = (sunscan.hpbw_deg(f, Dm) if f and Dm else hp_expected)
     m = st.columns(4)
     m[0].metric("HPBW misurata", f"{fit['hpbw_deg']:.3f}°",
-                f"{fit['hpbw_deg'] - hp_th:+.3f}° " + i18n.tr("rispetto al calcolo") if hp_th else None, delta_color="off")
+                f"{fit['hpbw_deg'] - hp_th:+z.3f}° " + i18n.tr("rispetto al calcolo") if hp_th else None, delta_color="off")
     m[1].metric("Fattore Y", f"{fit['y_db']:.2f} dB")
     m[2].metric("Diametro del disco", f"{diam:.4f}°")
     m[3].metric("k = HPBW·D/λ", f"{fit['hpbw_deg'] * Dm / (0.299792458 / f):.1f}°" if f and Dm else "—")
@@ -94,7 +94,7 @@ def _corrections(D):
             el = np.interp(az, taz[o], tel[o])
     m = st.columns(4)
     m[0].metric("Punti", len(pts))
-    m[1].metric("Correzione media", f"{off.mean():+.3f}°")
+    m[1].metric("Correzione media", f"{off.mean():+z.3f}°")
     m[2].metric("Escursione", f"{off.max() - off.min():.3f}°")
     m[3].metric("Data", c.get("date") or "—")
     fig = go.Figure(go.Scatter(x=az, y=off, mode="lines+markers", name="correzione AZ"))
@@ -104,8 +104,8 @@ def _corrections(D):
         cross = off * np.cos(np.radians(el))
         coef, *_ = np.linalg.lstsq(A, cross, rcond=None)
         res = cross - A @ coef
-        st.markdown(i18n.tr("Scomposizione (errore AZ·cos EL)") + f": zero AZ **{coef[0]:+.3f}°**, " + i18n.tr("inclinazione dell'asse") +
-                    f" **{coef[1]:+.3f}°** · " + i18n.tr("residuo") + f" {res.std():.3f}°")
+        st.markdown(i18n.tr("Scomposizione (errore AZ·cos EL)") + f": zero AZ **{coef[0]:+z.3f}°**, " + i18n.tr("inclinazione dell'asse") +
+                    f" **{coef[1]:+z.3f}°** · " + i18n.tr("residuo") + f" {res.std():.3f}°")
     fig.update_layout(title="Mappa delle correzioni in azimut", xaxis_title="AZ (°)", yaxis_title=i18n.tr("correzione (°)"),
                       yaxis2=dict(overlaying="y", side="right", title="EL (°)"), height=320, margin=dict(l=10, r=10, t=40, b=10))
     st.plotly_chart(fig, width="stretch")

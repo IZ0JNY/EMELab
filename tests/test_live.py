@@ -127,8 +127,9 @@ def test_sdrconnect_watchdog_states():
     assert not [i for i in watchdog.checks(sdrc_on=False, sdrc={"open": True}) if i["key"] == "sdrconnect"]
 
 
-def test_sdrconnect_live_state_closed_port():
+def test_sdrconnect_live_state_closed_port(monkeypatch):
     from emelab import sdrconnect
+    monkeypatch.setattr(sdrconnect, "_RADIO", None)              # a reader left open by another test
     s = sdrconnect.live_state("127.0.0.1", 1)
     assert s["open"] is False and s["measuring"] is False
 

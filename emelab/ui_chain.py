@@ -36,7 +36,7 @@ def _summary(vals: dict, assumed: set, kind: str, role: str) -> str:
     for f in cd.FIELDS[kind][role]:
         t = f"{i18n.tr(cd.LABELS[f])} {_fmt(vals.get(f), f)}"
         parts.append(f'<span style="color:{_orange()}">{html.escape(t)}</span>' if f in assumed else html.escape(t))
-    return '<div style="font-size:0.82rem;line-height:1.25;padding-top:0.35rem">' + " · ".join(parts) + "</div>"
+    return '<div style="font-size:0.82rem;line-height:1.25;position:relative;top:-8px">' + " · ".join(parts) + "</div>"
 
 
 def _targets(D) -> list[dict]:
@@ -78,15 +78,15 @@ def _save():
 def _stage_rows(kind: str, stages: list[dict], band: float, survey: dict):
     """Draw the stages of one chain; returns, per stage, (options, values A, assumed A, values B, assumed B)."""
     roles = cd.RX_ROLES if kind == "rx" else cd.TX_ROLES
-    W = [1.6, 1.4, 2.6, 2.0, 0.7, 2.6, 2.0, 0.7, 0.6, 0.6]
-    h = st.columns(W)
+    W = [1.75, 2.15, 2.25, 1.75, 0.75, 2.25, 1.75, 0.75, 0.6, 0.6]
+    h = st.columns(W, gap="small")
     for c, t in zip(h, ["Stadio", "Tipo", "🅰️ Dispositivo A (in uso)", "Valori A", "", "🅱️ Alternativa B", "Valori B"]):
         if t:
             c.markdown(f"**{i18n.tr(t)}**")
     out, action = [], None
     for i, s in enumerate(stages):
         sid = s["id"]
-        c = st.columns(W, vertical_alignment="top")
+        c = st.columns(W, vertical_alignment="center", gap="small")
         s["name"] = c[0].text_input("Stadio", s["name"], key=f"cd_{sid}_name", label_visibility="collapsed")
         rk = list(roles)
         s["role"] = c[1].selectbox("Tipo", rk, rk.index(s["role"]) if s["role"] in rk else 0, key=f"cd_{sid}_role",
@@ -103,7 +103,7 @@ def _stage_rows(kind: str, stages: list[dict], band: float, survey: dict):
                                        format_func=lambda k: lab.get(k, k), label_visibility="collapsed")
             if side == "b" and s["b"] == cd.SAME:
                 vals, ass = res[0], res[1]
-                c[vcol].markdown('<div style="font-size:0.82rem;padding-top:0.35rem;opacity:0.6">= A</div>',
+                c[vcol].markdown('<div style="font-size:0.82rem;opacity:0.6;position:relative;top:-8px">= A</div>',
                                  unsafe_allow_html=True)
                 res += [vals, ass]
                 continue
@@ -157,7 +157,7 @@ def _cell(label, a, b, fmt, unit, has_b, better_low, only_delta=False) -> str:
     col = "#2f9e44" if good else "#e03131"
     sub = ""
     if has_b and abs(dd) > 1e-9 and not only_delta:
-        sub = f'<div style="color:{col};font-size:0.85rem">{dd:+.2f} {unit}</div>'
+        sub = f'<div style="color:{col};font-size:0.85rem">{dd:+z.2f} {unit}</div>'
     style = f"color:{col}" if only_delta and has_b and abs(dd) > 1e-9 else ""
     return (f'<div><div style="font-size:0.8rem;opacity:0.75">{lab}</div>'
             f'<div style="font-size:1.35rem;font-weight:600;{style}">{html.escape(main)}</div>{sub}</div>')
@@ -177,7 +177,7 @@ def tab(D):
     from emelab import active                       # starts from the «Configurazione in uso», follows it when it changes
     act = (active.setup(D) or {}).get("id")
     ids = [t["id"] for t in tg]
-    c = st.columns([3, 1.4, 1.4, 4])
+    c = st.columns([3, 1.4, 1.4, 1.9], vertical_alignment="bottom")
     active.follow("cd_target", act if act in ids else ids[0], D)
     if ss.get("cd_target") not in ids:
         ss["cd_target"] = ids[0]
@@ -192,8 +192,8 @@ def tab(D):
                                      help="cielo freddo + spillover al feed; dalla configurazione o da FeedLab")
     cfg["p_in"] = c[2].number_input("Potenza in ingresso TX (dBm)", -30.0, 40.0, float(cfg.get("p_in") or 10.0), 0.5,
                                     key=f"cd_pin_{tid}")
-    c[3].markdown(
-        f'<div style="font-size:0.8rem;padding-top:1.9rem">📚 {i18n.tr("tuoi componenti")} · ✅ {i18n.tr("corretti da te")} · '
+    st.markdown(
+        f'<div style="font-size:0.8rem">📚 {i18n.tr("tuoi componenti")} · ✅ {i18n.tr("corretti da te")} · '
         f'⚠️ {i18n.tr("catalogo EMELab da confermare")} · 🛒 {i18n.tr("rassegna di mercato")} · '
         f'<span style="color:{_orange()}">{i18n.tr("presunto")}</span></div>', unsafe_allow_html=True)
     if c[3].button("↺ Ricomincia dalla configurazione", key=f"cd_reset_{tid}"):
@@ -220,12 +220,12 @@ def tab(D):
         if A["rx"]:
             cells += [_cell("NF del sistema", A["rx"]["nf_db"], B["rx"]["nf_db"], "{:.2f}", "dB", has_b, True),
                       _cell("Tsys", A["rx"]["tsys_K"], B["rx"]["tsys_K"], "{:.0f}", "K", has_b, True),
-                      _cell("G/T", 0.0, d.get("d_gt_db", 0.0), "{:+.2f}", "dB", has_b, False, only_delta=True)]
+                      _cell("G/T", 0.0, d.get("d_gt_db", 0.0), "{:+z.2f}", "dB", has_b, False, only_delta=True)]
         if A["tx"]:
             cells += [_cell("Potenza al feed", A["tx"]["p_out_w"], B["tx"]["p_out_w"], "{:.1f}", "W", has_b, False),
                       _cell("Consumo DC", A["tx"]["dc_w"], B["tx"]["dc_w"], "{:.0f}", "W", has_b, True),
                       _cell("Calore da dissipare", A["tx"]["heat_w"], B["tx"]["heat_w"], "{:.0f}", "W", has_b, True)]
-        cells.append(_cell("Sulla tua eco", 0.0, d["d_echo_db"], "{:+.2f}", "dB", has_b, False, only_delta=True))
+        cells.append(_cell("Sulla tua eco", 0.0, d["d_echo_db"], "{:+z.2f}", "dB", has_b, False, only_delta=True))
         head = "🅰️ " + i18n.tr("in uso") + ("  →  🅱️ " + i18n.tr("con le alternative scelte") if has_b else "")
         st.markdown(f'<div style="font-weight:600;margin-bottom:0.3rem">{html.escape(head)}</div>'
                     f'<div style="display:grid;grid-template-columns:repeat({len(cells)},1fr);gap:0.6rem">{"".join(cells)}</div>',
@@ -252,13 +252,14 @@ def tab(D):
                 xs = [i18n.tr("ingresso")] + [s["name"] for s in R["tx"]["stages"]]
                 ys = [cfg["p_in"]] + [s["p_out_dbm"] for s in R["tx"]["stages"]]
                 fig.add_scatter(name=nm, x=xs, y=ys, mode="lines+markers+text", line_color=col,
-                                text=[f"{y:.1f}" for y in ys], textposition="top center")
+                                text=[f"{y:.1f}" for y in ys], textposition="top center",
+                                cliponaxis=False)             # the highest value is on the edge: its number stays whole
             fig.update_layout(title=i18n.tr("Potenza lungo la catena (dBm)"), height=290,
                               margin=dict(l=10, r=10, t=40, b=10), legend=dict(orientation="h", y=1.12, x=1, xanchor="right"))
             st.plotly_chart(fig, width="stretch", key="cd_tx_chart")
             st.dataframe(pd.DataFrame([{i18n.tr("Stadio"): s["name"], i18n.tr("Ingresso (dBm)"): round(s["p_in_dbm"], 2),
                                         i18n.tr("Uscita (dBm)"): round(s["p_out_dbm"], 2),
-                                        i18n.tr("Margine dal P1dB (dB)"): "" if s["p1db_margin_db"] is None else f"{s['p1db_margin_db']:.1f}",
+                                        i18n.tr("Margine dal P1dB (dB)"): None if s["p1db_margin_db"] is None else round(s["p1db_margin_db"], 1),
                                         i18n.tr("Consumo DC (W)"): round(s["dc_w"])} for s in A["tx"]["stages"]]),
                          hide_index=True, width="stretch")
     with tabs[2]:
@@ -278,9 +279,9 @@ def tab(D):
             for r in rows:
                 a_l, b_l = lab(r["chain"], r["index"], "a"), lab(r["chain"], r["index"], "b")
                 tbl.append({i18n.tr("Catena"): r["chain"], i18n.tr("Stadio"): r["stage"], "🅰️ A": a_l, "🅱️ B": b_l,
-                            "ΔNF (dB)": _d(r, "d_nf_db", "{:+.2f}"), "ΔTsys (K)": _d(r, "d_tsys_K", "{:+.1f}"),
-                            "ΔG/T (dB)": _d(r, "d_gt_db", "{:+.2f}"), i18n.tr("ΔPotenza al feed (dB)"): _d(r, "d_p_db", "{:+.2f}"),
-                            i18n.tr("ΔCalore (W)"): _d(r, "d_heat_w", "{:+.0f}"), i18n.tr("Sulla tua eco (dB)"): f"{r['d_echo_db']:+.2f}"})
+                            "ΔNF (dB)": _d(r, "d_nf_db", "{:+z.2f}"), "ΔTsys (K)": _d(r, "d_tsys_K", "{:+z.1f}"),
+                            "ΔG/T (dB)": _d(r, "d_gt_db", "{:+z.2f}"), i18n.tr("ΔPotenza al feed (dB)"): _d(r, "d_p_db", "{:+z.2f}"),
+                            i18n.tr("ΔCalore (W)"): _d(r, "d_heat_w", "{:+z.0f}"), i18n.tr("Sulla tua eco (dB)"): f"{r['d_echo_db']:+z.2f}"})
             st.dataframe(pd.DataFrame(tbl), hide_index=True, width="stretch")
     with tabs[3]:
         sug = cd.suggest(D, band, setup, cfg, [r[0] for r in rx_rows], [r[0] for r in tx_rows], [r[1] for r in rx_rows],

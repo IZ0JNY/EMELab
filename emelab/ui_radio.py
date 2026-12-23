@@ -182,7 +182,7 @@ def render_display(state: dict, now: datetime | None = None, scope: dict | None 
         t1, t2 = fmt_freq(tx_hz)
         txline = f"TX {t1}{t2}"
         if state.get("doppler_hz") is not None:
-            txline += f" · Doppler {state['doppler_hz']:+,.0f} Hz".replace(",", ".")
+            txline += f" · Doppler {state['doppler_hz']:+z,.0f} Hz".replace(",", ".")
     head = (f'<div class="top"><span class="tx {"" if tx else "off"}">TX</span>{icons}'
             f'<span class="clk">{now:%H:%M}</span><span class="pbt">UTC</span></div>'
             f'<div class="vfo"><div><div class="boxes"><span class="mode"{mode_st}>{html.escape(mode)}</span>'
@@ -300,6 +300,7 @@ _PANEL_CSS = """
 .rp .kv span{color:#8d98a5}.rp .kv b{color:#fff;font-weight:500;text-align:right}
 .rp .src{display:flex;align-items:center;gap:8px;font-size:12px}
 .rp .src .dot{width:10px;height:10px;border-radius:50%;background:#3cff7a;box-shadow:0 0 8px #3cff7a}
+.rp .src .dot.off{background:#4a5058;box-shadow:none}
 .rp .src .dot.warn{background:#ffb000;box-shadow:0 0 8px #ffb000}
 </style>"""
 
@@ -364,15 +365,16 @@ def render_panel(state: dict, scope: dict | None = None, now: datetime | None = 
     src = {"serial": "CI-V USB", "rigctld": "rigctld · Hamlib", "wsjtx": "WSJT-X (UDP)", "lan": "LAN · Ethernet"}.get(
         state.get("source"), "—")
     warn = bool(state.get("error"))
+    link = "warn" if warn else "" if state.get("source") else "off"            # nothing read from the radio: no green light
     from emelab import icom as _icom
     trvs = openems_local.load_settings().get("radio_trvs") or _icom.DEFAULT_TRANSVERTERS
     cur_band = _band(v.get("freq_hz"))
     bands = "".join(f'<span class="{"on" if x["name"] == cur_band or _band(x["rf_mhz"] * 1e6) == cur_band else ""}">'
                     f'{html.escape(x["name"])}</span>' for x in trvs if x.get("on", True))
-    right = (f'<div><div class="txrx"><span class="rx {"" if tx else "on"}">RX</span><span class="tx {"on" if tx else ""}">TX</span></div>'
+    right = (f'<div><div class="txrx"><span class="rx {"" if tx or link == "off" else "on"}">RX</span><span class="tx {"on" if tx else ""}">TX</span></div>'
              f'<div class="card"><h4>Band</h4><div class="bands">{bands}</div></div>'
              f'<div class="card"><h4>Meter</h4>{meters}</div>{trv}'
-             f'<div class="card"><h4>{html.escape(i18n.tr("Collegamento"))}</h4><div class="src"><span class="dot {"warn" if warn else ""}">'
+             f'<div class="card"><h4>{html.escape(i18n.tr("Collegamento"))}</h4><div class="src"><span class="dot {link}">'
              f'</span>{html.escape(src)}</div></div></div>')
     return _PANEL_CSS + f'<div class="rp">{left}{center}{right}</div>'
 
@@ -673,7 +675,7 @@ def _commands(sets, state):
         if on and state.get("tx"):
             st.warning("La radio è in trasmissione.")
         sel = state.get("sel") or {}
-        c = st.columns([3, 1, 2, 1, 3, 1])
+        c = st.columns([3, 1, 2, 1, 3, 1], vertical_alignment="bottom")
         f = c[0].number_input("Frequenza (Hz)", 0, 200_000_000_000, int(sel.get("freq_hz") or 0), 10, key="rad_set_f",
                               disabled=disabled)
         if c[1].button("Invia", key="rad_go_f", disabled=disabled,
@@ -694,7 +696,7 @@ def _commands(sets, state):
             cur = cur not in (None, "OFF", False)
             if c[i].button(f"{label} → {'OFF' if cur else 'ON'}", key=f"rad_tg_{key}", disabled=disabled):
                 _send(sets, key, not cur)
-        c = st.columns(4)
+        c = st.columns(4, vertical_alignment="bottom")
         agc = c[0].selectbox("AGC", ["FAST", "MID", "SLOW"], key="rad_set_agc", disabled=disabled)
         if c[1].button("Invia", key="rad_go_agc", disabled=disabled):
             _send(sets, "agc", agc)

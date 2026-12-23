@@ -258,9 +258,9 @@ def suggest(D, band: float, setup: dict | None, cfg: dict, opts_rx: list[dict], 
                 cur = next((x["label"] for x in op if x["key"] == s.get("a")), None)
                 area = RX_ROLES.get(s["role"]) if kind == "rx" else TX_ROLES.get(s["role"])
                 src = "mercato" if o["origin"] == "market" else "catena"
-                kw = dict(name=s["name"], new=o["label"], cur=cur or "", tsys=f"{d.get('d_tsys_K', 0):+.0f}",
-                          gt=f"{d.get('d_gt_db', 0):+.2f}", p=f"{d.get('d_p_db', 0):+.2f}", w=f"{d.get('d_p_w', 0):+.0f}",
-                          heat=f"{d.get('d_heat_w', 0):+.0f}")
+                kw = dict(name=s["name"], new=o["label"], cur=cur or "", tsys=f"{d.get('d_tsys_K', 0):+z.0f}",
+                          gt=f"{d.get('d_gt_db', 0):+z.2f}", p=f"{d.get('d_p_db', 0):+z.2f}", w=f"{d.get('d_p_w', 0):+z.0f}",
+                          heat=f"{d.get('d_heat_w', 0):+z.0f}")
                 if kind == "rx":
                     t = ("«{name}»: {new} al posto di {cur}: Tsys {tsys} K, G/T {gt} dB." if cur else
                          "«{name}»: {new} al posto dei valori a mano: Tsys {tsys} K, G/T {gt} dB.")
@@ -354,7 +354,7 @@ def suggest(D, band: float, setup: dict | None, cfg: dict, opts_rx: list[dict], 
             add(None, "G/T misurato",
                 "Il G/T misurato col Sole è in linea con l'atteso ({db} dB): il ricevitore funziona come previsto, i "
                 "miglioramenti sono quelli della catena.", "mediana di {n} misure di Sole", "misure",
-                db=f"{gt:+.1f}", n=nsun)
+                db=f"{gt:+z.1f}", n=nsun)
         ym = _med([e.get("y_delta") for m, e in ev if m["kind"] == "moon"])
         ys = _med([e.get("y_delta") for m, e in ev if m["kind"] == "sun"])
         if ym is not None and ys is not None and ym - ys < -1.0:

@@ -167,7 +167,7 @@ def _partner(D, sets, band, f_ghz, moon, dx_call, dx, dx_loc, me=None, on=False)
         st.markdown("**👤 " + i18n.tr("Corrispondente") + "**")
         c = st.columns(2)
         call = c[0].text_input("Nominativo", value=dx_call, key="cw_dx_call").strip().upper()
-        loc = c[1].text_input("Locatore", value=(dx or {}).get("locator") or "", key="cw_dx_loc",
+        loc = c[1].text_input("Locator", value=(dx or {}).get("locator") or "", key="cw_dx_loc",
                               help="dalla scheda 👥 Stazioni EME se il nominativo c'è; altrimenti scrivilo").strip().upper()
         if call != sets.get("cw_dx_call", ""):
             openems_local.save_settings(cw_dx_call=call)
@@ -213,16 +213,16 @@ def _partner(D, sets, band, f_ghz, moon, dx_call, dx, dx_loc, me=None, on=False)
             return (f'<div><div style="font-size:12.5px;color:#6b6f7b">{html.escape(k)}</div>'
                     f'<div style="font-family:Source Code Pro,Consolas,monospace;font-size:19px;font-weight:600">{v}</div>'
                     f'<div style="font-size:12px;color:#6b6f7b">{sub}</div></div>')
-        cells = [cell(i18n.tr("Doppler proprio eco"), f"{d0 / 1000:+.2f} kHz"),
+        cells = [cell(i18n.tr("Doppler proprio eco"), f"{d0 / 1000:+z.2f} kHz"),
                  cell(i18n.tr("Doppler verso il corrispondente"),
-                      f"{d / 1000:+.2f} kHz" if d is not None else "n.d.",
-                      "" if d is not None else html.escape(i18n.tr("serve il locatore del corrispondente"))),
-                 cell("RX · IF", hz(icom.rf_to_if(int(f + rx), trvs)), f"{rx:+.0f} Hz · RF {hz(f + rx)}"),
-                 cell("TX · IF", hz(icom.rf_to_if(int(f + tx), trvs)), f"{tx:+.0f} Hz · RF {hz(f + tx)}")]
+                      f"{d / 1000:+z.2f} kHz" if d is not None else "n.d.",
+                      "" if d is not None else html.escape(i18n.tr("serve il locator del corrispondente"))),
+                 cell("RX · IF", hz(icom.rf_to_if(int(f + rx), trvs)), f"{rx:+z.0f} Hz · RF {hz(f + rx)}"),
+                 cell("TX · IF", hz(icom.rf_to_if(int(f + tx), trvs)), f"{tx:+z.0f} Hz · RF {hz(f + tx)}")]
         h = '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px 14px">' + "".join(cells) + "</div>"
         st.html(h) if hasattr(_st, "html") else _st.markdown(h, unsafe_allow_html=True)
         echo = cw_doppler.own_echo_offset(mode, d0, d)
-        st.caption(i18n.tr("Il mio eco arriva a {x:+.0f} Hz dal pitch.").format(x=echo))
+        st.caption(i18n.tr("Il mio eco arriva a {x:+z.0f} Hz dal pitch.").format(x=echo))
     return call, loc, mode, fmhz
 
 
@@ -295,8 +295,8 @@ def _keyer(sets, me, call, loc, kmac, kshift, on):
         st.caption("⌨️ " + i18n.tr("F1–F8 macro · Shift+F1–F8 seconda fila · Esc ferma subito · le macro premute nel "
                                    "suo periodo partono all'inizio del mio."))
     with st.expander("✏️ " + i18n.tr("Modifica le macro")):
-        st.caption("{CALL} = corrispondente · {MYCALL} = il mio nominativo · {MYLOC} = il mio locatore · "
-                   "{CALLLOC} = il suo locatore · |SK| = segno unito")
+        st.caption("{CALL} = corrispondente · {MYCALL} = il mio nominativo · {MYLOC} = il mio locator · "
+                   "{CALLLOC} = il suo locator · |SK| = segno unito")
         out = {}
         for key, bank, pre in (("cw_macros", kmac, "F"), ("cw_shift", kshift, "⇧F")):
             rows = []

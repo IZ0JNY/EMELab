@@ -25,15 +25,17 @@ def _dst(e, lang):
 
 _lang = "it"
 _tables: dict = {}
+_URL = r"https?://[^\s)\]>\"'«»]+"
+WHOLE_ONLY = {"discrete"}                 # also English words: translated only as a whole text, never inside a sentence
 
 
 def _build(lang: str):
-    from .i18n_catalog import ENTRIES
+    from .i18n_catalog import ENTRIES, KEEP
     m = {}
     exact = {}
     for e in ENTRIES:
         src, dst = e[0], _dst(e, lang)
-        if len(src) <= 3:                 # short words: whole-text match only, never inside sentences
+        if len(src) <= 3 or src in WHOLE_ONLY:      # short words: whole-text match only, never inside sentences
             exact[src] = dst
             continue
         m[src] = dst
@@ -42,17 +44,24 @@ def _build(lang: str):
             if low not in m:
                 m[low] = dst if (len(dst) > 1 and dst[:2].isupper()) or not dst[:1].isalpha() \
                     else dst[0].lower() + dst[1:]
-    keys = sorted(m, key=len, reverse=True)
-    parts = []
-    for k in keys:
+    m.update((t, t) for t in KEEP if t not in m)        # English texts that a second translation would spoil
+    return m, _regex(m), exact
+
+
+def _regex(m):
+    parts = [_URL]                        # links are never touched: a word changed in a link makes it open nothing
+    for k in sorted(m, key=len, reverse=True):
         p = re.escape(k)
         if re.match(r"\w", k):
             p = r"(?<![\w-])" + p          # not inside words or hyphenated names (Open-Meteo, WSJT-X)
         if re.search(r"\w$", k):
             p = p + r"(?![\w-])"
         parts.append(p)
-    rx = re.compile("|".join(parts)) if parts else None
-    return m, rx, exact
+    return re.compile("|".join(parts))
+
+
+def _sub(m, rx, s):
+    return rx.sub(lambda mo: m.get(mo.group(0), mo.group(0)), s)          # a link is not in m: it stays as it is
 
 
 def set_lang(lang: str) -> str:
@@ -94,9 +103,9 @@ def _tr(s, lang):
         return s.replace(core, m[core])
     if len(s) > 20000 or "base64," in s:          # embedded files: translate only the text around them
         parts = re.split(r"(data:[\w/+.-]+;base64,[A-Za-z0-9+/=]+)", s)
-        return "".join(x if i % 2 else (rx.sub(lambda mo: m[mo.group(0)], x) if rx and len(x) < 20000 else x)
+        return "".join(x if i % 2 else (_sub(m, rx, x) if len(x) < 20000 else x)
                        for i, x in enumerate(parts))
-    return rx.sub(lambda mo: m[mo.group(0)], s) if rx else s
+    return _sub(m, rx, s)
 
 
 def default_lang() -> str:
@@ -210,8 +219,8 @@ _ARG0 = {"title", "header", "subheader", "markdown", "caption", "text", "info", 
 _CHOICE = {"selectbox", "radio", "multiselect", "select_slider", "pills", "segmented_control"}
 _CONTAINERS = {"columns", "tabs", "expander", "popover", "container", "empty", "form"}
 _KW = ("help", "label", "text", "placeholder", "caption")
-_HANDLED = _ARG0 | _CHOICE | _CONTAINERS | {"metric", "write", "tabs", "dataframe", "table", "plotly_chart", "progress",
-                                            "set_page_config"}
+_HANDLED = _ARG0 | _CHOICE | _CONTAINERS | {"metric", "write", "tabs", "dataframe", "data_editor", "table", "plotly_chart",
+                                            "progress", "set_page_config"}
 
 
 def _tr_data(data):
@@ -284,7 +293,32 @@ _PLACEHOLDER = {("selectbox", False): "Scegli un'opzione", ("selectbox", True): 
                 ("multiselect", False): "Scegli le opzioni", ("multiselect", True): "Scegli o aggiungi opzioni"}
 
 
+def _date_ticks(fig) -> None:
+    """Dates of the time axes as numbers (23/12): plotly writes the month names in English («Dec 23»)."""
+    day = 86_400_000
+    stops = [dict(dtickrange=[None, 59_999], value="%H:%M:%S\n%d/%m"), dict(dtickrange=[60_000, day - 1], value="%H:%M\n%d/%m"),
+             dict(dtickrange=[day, "M1"], value="%d/%m\n%Y"),
+             dict(dtickrange=["M1", "M12"], value="%m/%Y"), dict(dtickrange=["M12", None], value="%Y")]
+    try:
+        import plotly.graph_objects as go
+        from emelab import charts
+        if not isinstance(fig, go.Figure):
+            return
+        x = charts._extent(fig, "x")
+        if x is None or not x[2]:                           # not a time axis
+            return
+        for ax in fig.select_xaxes():
+            if not ax.tickformat and not ax.tickformatstops and ax.tickvals is None:
+                ax.tickformatstops = stops
+    except Exception:                                       # noqa: BLE001 - only how the dates are written
+        pass
+
+
 def _call(fn, name, *args, **kw):
+    if name in ("dataframe", "data_editor"):
+        kw.setdefault("placeholder", "")                    # an empty cell is empty, never "None"
+    if name == "plotly_chart" and args and _lang == "it":
+        _date_ticks(args[0])
     if name in ("dataframe", "table") and (args or "data" in kw):
         data0 = args[0] if args else kw["data"]
         if name == "dataframe":

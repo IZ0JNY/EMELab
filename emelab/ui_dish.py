@@ -16,7 +16,7 @@ import pandas  # noqa: F401  (loaded before the charts: plotly fails if another 
 import plotly.graph_objects as go
 import streamlit as _st
 
-from emelab import active, astro, dials, dish, ea3hmj, i18n, sunscan, ui_recenter
+from emelab import active, astro, dials, dish, ea3hmj, i18n, recenter, sunscan, ui_recenter
 from emelab import dish_bus as bus
 from emelab import settings as openems_local
 
@@ -34,6 +34,7 @@ CSS = """<style>
 .dcard h5{margin:0 0 4px 0;padding:0;font-size:.95rem}.dcard h5 span,.dgrey{font-weight:400;color:#8a8f98}
 .dbar{display:flex;gap:20px;align-items:center;white-space:nowrap;overflow:hidden;height:42px;box-sizing:border-box;border-radius:10px;padding:7px 16px;font-size:.95rem;color:#1b1b1b;border:1px solid}
 .dbar b{font-size:1.03rem}
+.dbits{flex:1 1 0;min-width:0;display:flex;flex-wrap:wrap;gap:0 20px;height:26px;line-height:26px;overflow:hidden}.dbits>span{max-width:100%;overflow:hidden;text-overflow:ellipsis}
 .dkv{display:grid;grid-template-columns:auto auto;gap:1px 12px;font-size:.9rem}
 .dkv span:nth-child(2n){text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
 .dbig{font-size:1.7rem;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.1}
@@ -75,8 +76,8 @@ table.dtab td:first-child,table.dtab th:first-child{text-align:left}
 .st-key-dish_ra button[data-testid^=stNumberInputStep],.st-key-dish_dec button[data-testid^=stNumberInputStep],.st-key-dish_maz button[data-testid^=stNumberInputStep],.st-key-dish_mel button[data-testid^=stNumberInputStep]{display:none}
 .st-key-dish_estop_bar button,.st-key-dish_estop_side button{background:#d3201c!important;color:#fff!important;border:none!important}
 .st-key-dish_estop_bar button p,.st-key-dish_estop_side button p{font-weight:900!important}
-.block-container{padding-top:2.1rem!important;padding-bottom:0!important}.block-container>div>[data-testid=stVerticalBlock],.stMainBlockContainer>[data-testid=stVerticalBlock]{gap:.5rem}
-[data-testid=stHeader]{background:transparent!important}[data-testid=stHeader],[data-testid=stHeader] *{pointer-events:none}[data-testid=stHeader] button,[data-testid=stHeader] button *{pointer-events:auto}
+.block-container{padding-bottom:0!important}.block-container>div>[data-testid=stVerticalBlock],.stMainBlockContainer>[data-testid=stVerticalBlock],
+.st-key-page_place0,.st-key-page_place1{gap:.5rem}
 .st-key-dish_all [data-testid=stVerticalBlock],.st-key-dish_all{gap:8px}.st-key-dish_all>[data-testid=stHorizontalBlock],.st-key-dish_dials [data-testid=stHorizontalBlock],.st-key-dish_charts [data-testid=stHorizontalBlock]{gap:12px}
 .st-key-dish_all .st-key-dish_estop{gap:0}
 .st-key-dish_all [data-testid=stHorizontalBlock]:has(>[class*=st-key-zc_]){margin-bottom:-36px;position:relative;z-index:2;gap:.3rem;pointer-events:none}
@@ -109,7 +110,7 @@ def _frag(run_every):
 def num(v, nd=3, sign=False) -> str:
     if v is None:
         return "—"
-    s = f"{v:{'+' if sign else ''}.{nd}f}".replace("-", "−")
+    s = f"{v:{'+' if sign else ''}z.{nd}f}".replace("-", "−")            # z: never «−0.000»
     return s.replace(".", ",") if i18n.get_lang() == "it" else s
 
 
@@ -252,12 +253,12 @@ def _status_bar(D):
         col, head = ("#e8f1fb", "#b5cfeb"), "🔵 " + T("IN MOVIMENTO")
     else:
         head = "🟡 " + T("MOTORI ABILITATI") + ", " + T("parabola ferma")
+    if d.error:                                          # the warnings come first: they are never the part left out
+        bits.insert(0, f"<b style='color:{RED}'>⚠️ {html.escape(T(d.error))}</b>")
     if no := _st.session_state.get("dish_no"):           # why the last command was refused
         bits.insert(0, f"<b style='color:{RED}'>⚠️ {html.escape(T(no))}</b>")
     bits.append(T("Controller") + f" <b>{html.escape(d.link)}</b> · fw {d.firmware}")
-    if d.error:
-        bits.append(f"<b style='color:{RED}'>⚠️ {html.escape(T(d.error))}</b>")
-    elif age is not None:
+    if age is not None and not d.error:
         bits.append(T("Ultima lettura {s} s fa").format(s=num(age, 1)))
     _, hp = _hpbw(D)
     if m and m["kind"] == "track" and r.get("err_az") is not None:
@@ -267,8 +268,9 @@ def _status_bar(D):
     if w and w[0][0] <= now < w[0][1] and len(d.message) < 30 and not _st.session_state.get("dish_no"):      # the reason of a stop needs the place
         s = int((w[0][1] - now).total_seconds() // 60)
         bits.append(T("Fine finestra utile fra") + f" <b>{s // 60} h {s % 60:02d} min</b>")
-    _st.html(f"<div class='dbar' style='background:{col[0]};border-color:{col[1]}'><b>{head}</b>" + "".join(f"<span style='overflow:hidden;text-overflow:ellipsis;flex-shrink:{9999 if i else 1}'>{b}</span>" for i, b in enumerate(bits))
-             + f"<span style='margin-left:auto;flex:none'><b>{_local(now):%H:%M:%S}</b> · {now:%H:%M} UTC</span></div>")
+    # what does not fit in the line (a long reason of a stop) goes away whole, never cut in the middle
+    _st.html(f"<div class='dbar' style='background:{col[0]};border-color:{col[1]}'><b>{head}</b><div class='dbits'>" + "".join(f"<span>{b}</span>" for b in bits)
+             + f"</div><span style='flex:none'><b>{_local(now):%H:%M:%S}</b> · {now:%H:%M} UTC</span></div>")
 
 
 # ------------------------------------------------------------------ Tracking
@@ -376,7 +378,8 @@ def _jog(D):
                 disabled=not some or not d.connected or bool(m and not trk) or bool(d.applying) or ui_recenter.busy(),
                 on_click=lambda: _say(d.apply_offset),
                 help="lo scrive nello zero degli encoder del Controller e lo riporta a 0; la parabola resta dov'è")
-    a[1].button("Azzera offset", key="dish_off0", width="stretch", disabled=not some or bool(m and not trk) or bool(d.applying),
+    a[1].button("Azzera offset", key="dish_off0", width="stretch",
+                disabled=not some or bool(m and not trk) or bool(d.applying) or ui_recenter.busy(),      # a map at work takes its own steps back at the end
                 on_click=lambda: _say(d.set_offset, 0.0, 0.0))
 
 
@@ -535,14 +538,15 @@ def _error_chart(D):
         for y in (hp / 10, -hp / 10):
             fig.add_hline(y=y, line_dash="dot", line_color=GREEN)
         if h:
-            fig.add_annotation(x=_local(h[0][0]), y=hp / 10, text="HPBW/10", showarrow=False, yshift=9, xanchor="left", font_size=11)
+            fig.add_annotation(x=0, xref="paper", y=hp / 10, text="HPBW/10", showarrow=False, yshift=9, xanchor="left", font_size=11)
     if not h:
         fig.add_annotation(text=T("il grafico parte con il tracking"), x=.5, y=.5, xref="paper", yref="paper", showarrow=False, font_color=GREY)
         fig.update_xaxes(visible=False)
     else:
         top = max(top, min(1.0, 1.1 * max(max(abs(x["err_az"]), abs(x["err_el"])) for _, x in h[-60:])))
     fig.update_layout(title=dict(text="Errore di tracking, 10 minuti", font_size=15), height=256, margin=dict(l=5, r=5, t=34, b=5),
-                      yaxis=dict(range=[-top, top], ticksuffix="°"), legend=dict(orientation="h", y=1.0, x=0, yanchor="top"))
+                      yaxis=dict(range=[-top, 1.3 * top], ticksuffix="°"),  # room at the top: the legend stays off «HPBW/10»
+                      legend=dict(orientation="h", y=1.0, x=0, yanchor="top"))
     st.plotly_chart(fig, width="stretch", key="dish_err")
 
 
@@ -556,9 +560,19 @@ def _useful_limits(d) -> dict:
     return out
 
 
+@_st.cache_data(ttl=7200, max_entries=20, show_spinner=False)
+def _sky_path(key, lat, lon, h, radec, start, days):
+    return dish.sky_path(key, {"lat": lat, "lon": lon, "height_m": h}, start, days, radec)
+
+
 @_st.cache_data(ttl=1800, max_entries=20, show_spinner=False)
 def _windows(key, lat, lon, h, az, el, off, radec, start, days=7.0):
-    return dish.windows(key, {"lat": lat, "lon": lon, "height_m": h}, {"az": az, "el": el}, start, days, off, radec)
+    """The path in the sky (1–2 s of work) is kept: a new offset or limit does not hold the page."""
+    return dish.windows(key, {"lat": lat, "lon": lon, "height_m": h}, {"az": az, "el": el}, start, days, off, radec,
+                        path=_sky_path(key, lat, lon, h, radec, start, days))
+
+
+PASS_H = 18                      # no pass lasts longer: from so long before now the one going on is found from its true start
 
 
 def _windows_now(D, d, days=7.0):
@@ -567,9 +581,10 @@ def _windows_now(D, d, days=7.0):
     if k not in dish.TARGETS or stn.get("lat") is None or stn.get("lon") is None or not lim["az"] or not lim["el"]:
         return []
     now = datetime.now(timezone.utc)
-    start = now.replace(minute=0, second=0, microsecond=0)
-    w = _windows(k, stn["lat"], stn["lon"], stn.get("height_m") or 0.0, lim["az"], lim["el"], (round(d.off["az"], 1), round(d.off["el"], 1)),      # 0.1° is less than a minute: a 0.01° step does not start it again
-                 _radec() if k == "radec" else None, start, days)
+    start = now.replace(minute=0, second=0, microsecond=0) - timedelta(hours=PASS_H)
+    off = tuple(round(v, 1) for v in recenter.steady_offset())      # the steps of a map do not move the hours; 0.1° is less than a minute
+    w = _windows(k, stn["lat"], stn["lon"], stn.get("height_m") or 0.0, lim["az"], lim["el"], off,
+                 _radec() if k == "radec" else None, start, days + PASS_H / 24)
     return [x for x in w if x[1] > now]
 
 
@@ -582,6 +597,20 @@ def _why_no_window(D, d) -> str:
     return "nessuna finestra utile nei prossimi 7 giorni"
 
 
+def _useful_place(a, b, now, ts, el, taken=(), wide=5.0):
+    """Start and height (°) of the «useful» label: inside the chart, clear of the line of now and of the pass curve."""
+    span, gap = timedelta(hours=wide), timedelta(minutes=8)
+    last = ts[-1] - span
+    free = []
+    for x in (a, max(now + gap, a), b - span):
+        x = max(ts[0], min(x, last))
+        for y in (8.0, 82.0):
+            hit = (x - gap < now < x + span) + any(x <= t <= x + span and abs(e - y) < 8 for t, e in zip(ts, el))
+            hit += any(abs(y - yy) < 10 and x < xx + span and xx < x + span for xx, yy in taken)
+            free.append((hit, len(free), x, y))
+    return min(free)[2:]
+
+
 def _pass_chart(D):
     d = dish.get()
     k = _shown(d)
@@ -592,14 +621,16 @@ def _pass_chart(D):
         return
     now = datetime.now(timezone.utc)
     w = _windows_now(D, d)
-    t0 = (min(now, w[0][0]) if w and (w[0][0] - now).total_seconds() < 16 * 3600 else now) - timedelta(hours=1)
+    t0 = max((min(now, w[0][0]) if w else now) - timedelta(hours=1), now - timedelta(hours=10))
     ts = [t0 + timedelta(minutes=10 * i) for i in range(109)]
     el = [dish.target_azel(k, t, stn, _radec())[1] for t in ts]
     fig = go.Figure(go.Scatter(x=[_local(t) for t in ts], y=el, line=dict(color=GOLD, width=2.5), name=dish.TARGETS[k]))
+    put = []
     for a, b, _ in w:
         if a < ts[-1]:
             fig.add_vrect(x0=_local(a), x1=_local(min(b, ts[-1])), fillcolor=GREEN, opacity=.13, line_width=0)
-            fig.add_annotation(x=_local(a), y=8, text=f"{T('utile')} {_local(a):%H:%M}–{_local(b):%H:%M}", showarrow=False, xanchor="left", font_size=12)
+            put.append(_useful_place(a, min(b, ts[-1]), now, ts, el, put))
+            fig.add_annotation(x=_local(put[-1][0]), y=put[-1][1], text=f"{T('utile')} {_local(a):%H:%M}–{_local(b):%H:%M}", showarrow=False, xanchor="left", xshift=4, font_size=12)
     fig.add_vline(x=_local(now), line_color=BLUE)
     fig.update_layout(title=dict(text="Passaggio e limiti, ora locale", font_size=15), height=256, margin=dict(l=5, r=5, t=34, b=5),
                       yaxis=dict(range=[0, 90], ticksuffix="°"), xaxis=dict(range=[_local(ts[0]), _local(ts[-1])]), showlegend=False)
@@ -865,7 +896,7 @@ def _import_box(d):
 def sidebar_stop():
     """The STOP stays at hand in the other tabs too, while the motors are enabled."""
     d = dish._one
-    if d is None or not d.open or not d.armed:
+    if d is None or not d.open or not (d.armed or d.applying):     # Apply offset locks them for a moment, then goes on
         return
     _st.html(CSS)
     with st.container(key="dish_estop_side"):

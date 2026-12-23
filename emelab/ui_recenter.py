@@ -168,7 +168,8 @@ def _panel(D, hp, kind):
     else:
         b[3].button(i18n.tr("Chiudi"), key="rc_shut", width="stretch", disabled=not showing(), on_click=lambda: J.update(shut=True))
     _watch(watch, rad, hp, y, busy)
-    if why and why.startswith("⚠️"):
+    warned = bool(why and why.startswith("⚠️"))
+    if warned:
         st.warning(why)
         why = ""
     if not showing():
@@ -181,9 +182,11 @@ def _panel(D, hp, kind):
     with st.container(key="rc_map"):
         said = job.state == "fatta" and job.result           # the proposal needs its place below
         short = said and (not said.get("ok") or (ver is not None and ver.state != "fatta"))
-        draw(job, 150 if short else 215 if said else 310)
-        # a click on the picture opens it large; not a dialog: that would cover the STOP
-        st.button("🔍", key="rc_open", on_click=lambda: S.update(rc_big=True), help=i18n.tr("premi per ingrandire"))
+        room = (0 if on else 46) + (70 if warned else 0)     # the radiometer closed after a map: its button and warning
+        if not (said and warned):                            # with the result below there is no place: back with the radiometer
+            draw(job, max(150, (150 if short else 215 if said else 310) - room))
+            # a click on the picture opens it large; not a dialog: that would cover the STOP
+            st.button("🔍", key="rc_open", on_click=lambda: S.update(rc_big=True), help=i18n.tr("premi per ingrandire"))
     if S.get("rc_big"):
         with st.container(key="rc_big"):
             c = st.columns([170, 550], gap="small")
@@ -267,7 +270,7 @@ def _cross_table(job, height=360, big=""):
             xs.append(sa * rc.step_deg(job.hpbw_deg))
             ys.append(se * rc.step_deg(job.hpbw_deg))
             zs.append(job.points[k]["db"] - ref)
-    fig = go.Figure(go.Scatter(x=xs, y=ys, mode="markers+text", text=[f"{z:+.2f} dB" for z in zs],
+    fig = go.Figure(go.Scatter(x=xs, y=ys, mode="markers+text", text=[f"{z:+z.2f} dB" for z in zs],
                                textposition=["bottom left" if not x and not y else "middle right" if not x else "top center"
                                              for x, y in zip(xs, ys, strict=True)], hoverinfo="skip",      # never on a line or a point
                                marker=dict(size=26 if height > 200 else 16, color=zs, colorscale=SCALE, cmin=min(zs + [-0.5]), cmax=0.05,
@@ -313,20 +316,20 @@ def _proposal(job, ver, get_status, watch, D=None):
             extra = None
     use = False
     if extra:
-        use = st.checkbox(f"🌡️ {i18n.tr('Correggi per la mappa termica')}: AZ {extra[0]:+.3f}°, EL {extra[1]:+.3f}°",
+        use = st.checkbox(f"🌡️ {i18n.tr('Correggi per la mappa termica')}: AZ {extra[0]:+z.3f}°, EL {extra[1]:+z.3f}°",
                           value=True, key="rc_thermal",
                           help=i18n.tr("Il massimo del rumore lunare non è il centro della Luna quando un lato è più "
                                        "caldo: dopo la correzione e la verifica sul rumore, EMELab sposta ancora di "
                                        "questo valore per puntare il centro del disco (mappa termica qui sotto)."))
     raster = isinstance(job, rc.Raster)
     c = [st.container(), st.container(), st.container()]
-    txt = f"{i18n.tr('Correzione proposta')}: **AZ {r['az']:+.3f}°**, **EL {r['el']:+.3f}°**"
+    txt = f"{i18n.tr('Correzione proposta')}: **AZ {r['az']:+z.3f}°**, **EL {r['el']:+z.3f}°**"
     if raster and not isinstance(job, rc.Mesh):
         txt += f" · {i18n.tr('la mappa sale di')} {r['rise_db']:.2f} dB"
     elif raster:
         pass
     else:
-        txt += f" · {i18n.tr('deriva')} {r['drift_db']:+.3f} dB"
+        txt += f" · {i18n.tr('deriva')} {r['drift_db']:+z.3f} dB"
     c[0].markdown(txt)
     if not r.get("ok"):
         c[0].warning(r.get("why") or (r.get("az_info") or {}).get("why") or (r.get("el_info") or {}).get("why"))
@@ -351,7 +354,7 @@ def _verdict(job, ver, watch):
     (st.success if ver.verdict["ok"] else st.warning)(ver.verdict["msg"])
     if ver.extra_done:
         st.info("🌡️ " + i18n.tr("Poi spostata della correzione termica") +
-                f": AZ {ver.extra[0]:+.3f}°, EL {ver.extra[1]:+.3f}° " + i18n.tr("(centro del disco)"))
+                f": AZ {ver.extra[0]:+z.3f}°, EL {ver.extra[1]:+z.3f}° " + i18n.tr("(centro del disco)"))
     raster = isinstance(job, rc.Raster)
     if ver.verdict["ok"] and raster:
         _jobs()["centred"] = True
@@ -377,5 +380,5 @@ def _watch(watch, rad, hp, y, busy):
     elif watch.ref_db is not None:
         mins = (now - watch.ref_t) / 60
         st.caption(f"🎯 {i18n.tr('Centrato')} {mins:.0f} min fa · {i18n.tr('livello')} "
-                   f"{(watch.last_db or watch.ref_db) - watch.ref_db:+.2f} dB · {i18n.tr('nuovo controllo sotto')} "
+                   f"{(watch.last_db or watch.ref_db) - watch.ref_db:+z.2f} dB · {i18n.tr('nuovo controllo sotto')} "
                    f"−{watch.drop_db:.2f} dB {i18n.tr('o dopo')} {watch.every_s / 60:.0f} min")

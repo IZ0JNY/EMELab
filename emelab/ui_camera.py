@@ -381,8 +381,8 @@ def _live(cfg):
             st.warning("Luna non trovata nell'immagine")
         if off:
             st.metric("Scostamento", f"{off['total_deg']:.3f}°")
-            st.metric("Az", f"{off['az_deg']:+.3f}°")
-            st.metric("El", f"{off['el_deg']:+.3f}°")
+            st.metric("Az", f"{off['az_deg']:+z.3f}°")
+            st.metric("El", f"{off['el_deg']:+z.3f}°")
             if cfg["hpbw"]:
                 st.metric("Perdita di puntamento (eco)", f"{2 * mt.pointing_loss_db(off['total_deg'], cfg['hpbw']):.2f} dB")
         st.caption(f"{(src.info or {}).get('name', '')} · {w}×{h} · {scale * 3600:.1f}\"/px · "

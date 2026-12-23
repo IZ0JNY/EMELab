@@ -41,7 +41,7 @@ def test_map_click_sets_position_and_height(monkeypatch):
     ui, ss = _fake_st(monkeypatch, em_osm={"lat": 41.525926, "lon": 13.274918, "zoom": 15, "t": 1})
     ui._osm_cb()
     assert ss["em_lat"] == 41.525926 and ss["em_lon"] == 13.274918
-    assert ss["em_loc"] == "JN61pm" and ss["em_h"] == 287.0 and ss["em_pos_msg"][0] == "ok"
+    assert ss["em_loc"] == "JN61PM" and ss["em_h"] == 287.0 and ss["em_pos_msg"][0] == "ok"
     ss["em_h"] = 5.0                                   # same click seen again at the next rerun: ignored
     ui._osm_cb()
     assert ss["em_h"] == 5.0

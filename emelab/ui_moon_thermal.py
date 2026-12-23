@@ -179,7 +179,7 @@ def _curve_fig(t: datetime, phase_signed: float, cur: str) -> go.Figure:
 def box(D, lat: float, lon: float, h: float, sets: dict, cur: str):
     st.markdown("#### " + i18n.tr("🌡️ Mappa termica della Luna"))
     from emelab import viewctl
-    c = st.columns([2.6, 2.4])
+    c = st.columns([2.52, 2.48])
     t = viewctl.time_bar("mt", c[0], steps=(-1440, -360, -60, 60, 360, 1440))
     layers = [SURFACE] + [k for k, _ in moon.BANDS]
     layer = c[1].radio("Mostra", layers, index=layers.index(cur) if cur in layers else 1, horizontal=True,
@@ -234,7 +234,7 @@ def _table(t_iso: str, key: tuple, sets: dict, cur: str):
         rows.append(f"<tr><td>{name}</td><td style='color:{col}'>{hp:.2f}°</td><td>{o['mean']:.0f} K</td>"
                     f"<td>{o['hot']:.0f} K</td><td>{o['r']:.3f}°</td>"
                     f"<td style='color:{ASSUMED_COLOR}'>{o['loss_db']:.2f} dB</td>"
-                    f"<td><b>{o['az_axis']:+.3f}°</b></td><td><b>{o['el_axis']:+.3f}°</b></td></tr>")
+                    f"<td><b>{o['az_axis']:+z.3f}°</b></td><td><b>{o['el_axis']:+z.3f}°</b></td></tr>")
     hdr = "".join(f"<th>{html.escape(i18n.tr(x))}</th>" for x in
                   ("Banda", "Fascio", "Tb media", "Tb max", "Rumore fuori centro", "Eco persa", "Correz. AZ", "Correz. EL"))
     st.markdown("<table style='width:100%;font-size:0.9em'><tr>" + hdr + "</tr>" + "".join(rows) + "</table>",
