@@ -268,7 +268,7 @@ def _setups(D):
     c = st.columns(4)
     txw = c[0].number_input("Potenza TX al feed (W)", 0.0, 2000.0, 20.0, 1.0, key="em_txw")
     rms = c[1].number_input("Superficie della parabola, errore RMS (mm)", 0.0, 3.0, 0.3, 0.05, key="em_rms",
-                            help="perdita di Ruze: a 47 GHz 0.3 mm RMS costano circa 1.2 dB")
+                            help="perdita di Ruze: a 47 GHz 0.3 mm RMS costano circa 1.5 dB")
     hp = c[2].number_input("Larghezza del fascio misurata (°, 0 = calcolata)", 0.0, 5.0, 0.0, 0.01, key="em_hpbw",
                            help="dal transito del sole: durata a −3 dB × 0.25°/min × cos(dec)")
     extra = {"nf_db": nf, "line_loss_db": line, "tx_w": txw, "rms_mm": rms, "hpbw_deg": hp or None}
@@ -2696,7 +2696,7 @@ def _pointing_errors(D):
             "Misura il sole in molti punti di azimut ed elevazione: il modello di puntamento (zero AZ/EL, inclinazione dell'asse, flessione) si stima solo con dati ben distribuiti.",
             "Fai scansioni a croce o a 5 punti sul sole: l'offset del massimo è l'errore di puntamento in quel punto.",
             "A 24 e 47 GHz controlla il fuoco prima del puntamento: un feed fuori fuoco sposta e allarga il fascio.",
-            "Usa la rifrazione radio, non quella ottica: sotto i 10° di elevazione la differenza supera il decimo di grado.",
+            "Usa la rifrazione radio, non quella ottica: sotto i 10° di elevazione alza la Luna di un decimo di grado e oltre.",
             "Insegui con passi piccoli (meno di HPBW/10) e con il gioco sempre recuperato nello stesso verso.",
             "Con vento forte la flessione cresce con il quadrato della velocità: pianifica le prove nelle ore calme (vedi Pianificatore).",
             "Verifica sulla Luna: il massimo del rumore lunare deve coincidere con la posizione calcolata."]))

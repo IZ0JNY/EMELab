@@ -285,7 +285,7 @@ def tab(D):
     agl = c[0].number_input("Altezza della parabola dal suolo (m)", 0.0, 100.0, float(cfg.get("terrain_agl_m", 3.0)), 0.5,
                             key="hz_agl", help="il centro della parabola, sopra il terreno sotto di te")
     max_km = c[1].selectbox("Fino a (km)", [15, 30, 60], index=2, key="hz_km",
-                            help="oltre i 60 km anche una montagna di 2000 m resta sotto 1°")
+                            help="oltre i 90 km anche una montagna di 2000 m resta sotto 1°")
     loc = (stn.get("locator") or "").upper()
     c[2].markdown(f"**{html.escape(stn.get('callsign') or '')} {html.escape(loc)}** · {lat:.5f}, {lon:.5f}" +
                   ("" if len(loc) >= 8 else f"<br><span style='color:{ASSUMED_COLOR}'>" +
