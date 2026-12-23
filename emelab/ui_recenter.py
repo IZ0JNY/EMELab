@@ -249,7 +249,7 @@ def _heatmap(job, height=360, big=""):
                       xaxis=dict(title=i18n.tr("Offset AZ dal centro (°)" if mesh else "Offset AZ (°)"), zeroline=False,
                                  dtick=tick if height >= 360 else 2 * tick, tickangle=0,     # few labels where it is narrow
                                  range=[-m, m]),
-                      yaxis=dict(title=i18n.tr("Offset EL dal centro (°)" if mesh else "Offset EL (°)"), zeroline=False,
+                      yaxis=dict(title=i18n.tr("Offset EL dal centro (°)" if mesh and height >= 200 else "Offset EL (°)"), zeroline=False,
                                  dtick=2 * tick if height < 200 else tick,      # low while a correction is checked
                                  range=[-m, m]))
     if big:                                              # same scale in AZ and EL

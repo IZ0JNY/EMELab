@@ -1,6 +1,7 @@
 import math
 import random
 from datetime import datetime
+from types import SimpleNamespace
 
 import pytest
 
@@ -259,7 +260,7 @@ def test_axis_numbers_have_room_in_the_low_chart(cls, monkeypatch):
     """While a correction is checked the chart is 150 px high: nine numbers on the EL axis ran into each other (23/12)."""
     from emelab import ui_recenter
     figs = []
-    monkeypatch.setattr(ui_recenter.st, "plotly_chart", lambda fig, **k: figs.append(fig), raising=False)
+    monkeypatch.setattr(ui_recenter, "st", SimpleNamespace(plotly_chart=lambda fig, **k: figs.append(fig)))
     job = cls(0.352, lambda: {}, 2.4, lambda a, b: {})
     job.cells = [{"az": a, "el": e, "db": -a * a - e * e} for a, e in job.grid_points()]
     for h in (150, 215):
