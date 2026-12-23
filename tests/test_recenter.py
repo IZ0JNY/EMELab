@@ -295,3 +295,33 @@ def test_after_a_good_correction_the_noise_is_watched(cls, monkeypatch):
     assert ui_recenter._watch(watch, rad, 0.352, 2.4, "moon") and said[-1][0] == "warning"      # down twice in a row
     ui_recenter._verdict(job, ver, watch)                                    # drawn again: the same reference
     assert watch.low == 2
+
+
+def test_the_chart_keeps_its_place_when_the_watch_line_comes_and_goes(monkeypatch):
+    """The line «Centrato … min fa» above the chart must not shift it: the browser would build it again."""
+    from streamlit.testing.v1 import AppTest
+    from emelab import ui_recenter as ur
+    job = rc.Cross.__new__(rc.Cross)
+    job.__dict__.update(state="fatta", points={"C1": {"db": 0.0}, "AZ+": {"db": 0.1}}, hpbw_deg=0.35, error="", step="", halted=False,
+                        move_times=[], result={"az": 0.01, "el": 0.0, "ok": True, "drift_db": 0.0, "d_sky": 1.0, "d_az": 1.0})
+    monkeypatch.setattr(ur, "_jobs", lambda j={"job": job, "verify": None, "watch": SimpleNamespace(), "shut": False}: j)
+    monkeypatch.setattr(ur, "_why_not", lambda *a: None)
+    monkeypatch.setattr(ur, "showing", lambda: True)
+    monkeypatch.setattr(ur.active, "band_ghz", lambda D: 24.048)
+
+    def place(line):
+        monkeypatch.setattr(ur, "_watch", lambda *a: bool(line and ur.st.caption("Centrato 1 min fa") is not None))
+        at = AppTest.from_string("from emelab import ui_recenter as u\nu._panel.__wrapped__(None, 0.35, 'moon')", default_timeout=30).run()
+        assert not at.exception
+        assert bool(at.caption) == line
+
+        def walk(node, path):
+            block = getattr(node, "proto", None)
+            if "rc_map" in str(getattr(block, "id", "")) or "rc_map" in str(block)[:300]:
+                yield path
+            for i, c in getattr(node, "children", {}).items():
+                yield from walk(c, path + (i,))
+        found = list(walk(at.main, ()))
+        assert found
+        return min(found, key=len)
+    assert place(False) == place(True)

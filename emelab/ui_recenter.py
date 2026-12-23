@@ -143,8 +143,11 @@ def _panel(D, hp, kind):
     w = rad.window(5) if on else None
     st.markdown(f"**🎯 {i18n.tr('Centra col rumore')} · {i18n.tr(SRC[kind]).split(' ')[-1]}" +
                 (f" · {w['db']:.2f} dB".replace("-", "−") if w else "") + "**")
+    # each line that comes and goes has a place of its own: otherwise all that follows shifts by one and the browser
+    # builds the chart again (gone for half a second, its buttons over the text)
+    start, buttons, notes = st.container(), st.container(), st.container()
     if not on:
-        if st.button("📡 " + i18n.tr("Avvia radiometro"), key="rc_rad", width="stretch"):
+        if start.button("📡 " + i18n.tr("Avvia radiometro"), key="rc_rad", width="stretch"):
             cfg = ui_noise.load_cfg()
             sc.stop(3.0)                                         # pressed again: a new connection
             rad = sc.radiometer(cfg["host"], int(cfg["port"]), sc.Params.from_dict(cfg["params"]), cfg["source"] == "demo")
@@ -156,7 +159,7 @@ def _panel(D, hp, kind):
     else:
         ui_noise.fit_to_if(D, rad)
     why = _why_not(get_status, rad)
-    b = st.columns(4)
+    b = buttons.columns(4)
     for col, name, cls, key in ((b[0], i18n.tr("Mappa"), rc.Raster, "rc_raster"), (b[1], "Mesh", rc.Mesh, "rc_mesh"),
                                 (b[2], i18n.tr("Croce"), rc.Cross, "rc_cross")):
         k = "raster" if cls is rc.Raster else "mesh" if cls is rc.Mesh else "cross"
@@ -168,28 +171,34 @@ def _panel(D, hp, kind):
         b[3].button(i18n.tr("Ferma"), key="rc_stop", width="stretch", on_click=job.stop)
     else:
         b[3].button(i18n.tr("Chiudi"), key="rc_shut", width="stretch", disabled=not showing(), on_click=lambda: J.update(shut=True))
-    watched = not busy and why is None and _watch(watch, rad, hp, y, kind)      # only on the target, tracking
+    with notes:
+        watched = not busy and why is None and _watch(watch, rad, hp, y, kind)      # only on the target, tracking
     warned = bool(why and why.startswith("⚠️"))
     if warned:
-        st.warning(why)
+        with notes:
+            st.warning(why)
         why = ""
     if not showing():
         if why == "" or watched:
             return
         st.caption(why or "ogni pulsante approva solo i suoi movimenti; la correzione parte con «Applica»")
         return
-    st.markdown(_state_line(job))
     draw = _heatmap if isinstance(job, rc.Raster) else _cross_table
+    said = job.state == "fatta" and job.result               # the proposal needs its place below
+    short = said and (not said.get("ok") or (ver is not None and ver.state != "fatta"))
+    room = (0 if on else 46) + (70 if warned else 0) + (46 if watched else 0)     # the radiometer closed after a map: its button and warning
+    high = 0 if said and warned else max(150, (150 if short else 215 if said else 310) - room)
+    # the place of the picture stays taken while the browser draws it again: the text below does not jump
+    st.markdown(_state_line(job).replace("<", "&lt;") +
+                (f"<style>.st-key-rc_map{{min-height:{high}px}}</style>" if high and _drawn(job) else ""), unsafe_allow_html=True)
     with st.container(key="rc_map"):
-        said = job.state == "fatta" and job.result           # the proposal needs its place below
-        short = said and (not said.get("ok") or (ver is not None and ver.state != "fatta"))
-        room = (0 if on else 46) + (70 if warned else 0) + (46 if watched else 0)     # the radiometer closed after a map: its button and warning
-        if not (said and warned):                            # with the result below there is no place: back with the radiometer
-            draw(job, max(150, (150 if short else 215 if said else 310) - room))
+        if high:                                             # with the result below there is no place: back with the radiometer
+            draw(job, high)
             # a click on the picture opens it large; not a dialog: that would cover the STOP
             st.button("🔍", key="rc_open", on_click=lambda: S.update(rc_big=True), help=i18n.tr("premi per ingrandire"))
+    large = st.container()                               # same reason: opening it does not rebuild what is below
     if S.get("rc_big"):
-        with st.container(key="rc_big"):
+        with large.container(key="rc_big"):
             c = st.columns([170, 550], gap="small")
             with c[0]:
                 st.button("✕ " + i18n.tr("Chiudi"), key="rc_big_x", width="stretch", on_click=lambda: S.update(rc_big=False))
@@ -200,6 +209,11 @@ def _panel(D, hp, kind):
     if job.state == "fatta" and job.result:
         with st.container(key="rc_said"):
             _proposal(job, ver, get_status, watch, D if kind == "moon" else None)
+
+
+def _drawn(job) -> bool:
+    """There is something to draw already: the first point has been measured."""
+    return bool(job.cells if isinstance(job, rc.Raster) else job.points)
 
 
 def _note_time(job):
