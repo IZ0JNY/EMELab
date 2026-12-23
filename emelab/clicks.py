@@ -23,6 +23,11 @@ A field the page moves by itself (the time of EVE, Dpol, Sky dome at every minut
 before the new value arrived still carries the old one, and it looked like a time chosen by hand: the clock stopped. An
 automatic request never carries a choice, so its fields are taken out like its presses (only_the_clock); in the request
 of a press on something else, a field that still has the value it had before the page moved it is left out (_late_values).
+
+A page with its boxes in the wrong places: a part that refreshes by itself may start right after a page drawn whole, with
+the last messages of that page still to be sent (a busy PC). Streamlit throws away the boxes of that part and still sends
+«page finished»: the browser removes them as old ones, everything below moves up and the refreshed parts are written over
+other boxes, until the next change of page. A page that has finished is now always sent whole (_finished_page_sent_whole).
 """
 from __future__ import annotations
 
@@ -198,8 +203,36 @@ def _values_always_sent() -> bool:
     return True
 
 
+def _finished_page_sent_whole() -> bool:
+    """What is waiting up to the end of a page drawn whole stays in the queue when a part of the page starts again"""
+    try:
+        from streamlit.proto.ForwardMsg_pb2 import ForwardMsg
+        from streamlit.runtime.forward_msg_queue import ForwardMsgQueue
+        old = ForwardMsgQueue.clear
+        ForwardMsgQueue()._queue, ForwardMsg.FINISHED_SUCCESSFULLY      # AttributeError if they are not there
+    except (ImportError, AttributeError):
+        return False
+    if getattr(old, "_emelab", False):
+        return True
+
+    def clear(self, retain_lifecycle_msgs=False, fragment_ids_this_run=None):
+        page = []
+        if retain_lifecycle_msgs and fragment_ids_this_run:
+            ends = [i for i, m in enumerate(self._queue) if m.WhichOneof("type") == "script_finished"
+                    and m.script_finished == ForwardMsg.FINISHED_SUCCESSFULLY]
+            if ends:
+                page, self._queue = self._queue[:ends[-1] + 1], self._queue[ends[-1] + 1:]
+        old(self, retain_lifecycle_msgs, fragment_ids_this_run)
+        if page:
+            self._queue = page + self._queue
+    clear._emelab = True
+    ForwardMsgQueue.clear = clear
+    return True
+
+
 def install() -> bool:
     """Once per server; False if this Streamlit is made in another way (then nothing is touched)."""
+    _finished_page_sent_whole()
     _known_fields_only()
     _late_values()
     _values_always_sent()

@@ -126,3 +126,37 @@ def test_amplifier_saved_for_a_band_is_shown_again_when_the_tab_is_reopened(tmp_
             assert at.radio(key="pw_kind").value == "TWT"
     now = json.loads((tmp_path / "settings.json").read_text(encoding="utf-8"))["power_devices"]
     assert now == saved
+
+
+def test_a_page_just_finished_is_sent_whole_when_a_part_of_it_starts_again():
+    """The timed refresh starts with the end of the page still to be sent: without its boxes the browser moved up what is
+    below and wrote the refreshed parts over other boxes (GND Noise: the readings over a text, no chart)."""
+    from streamlit.proto.ForwardMsg_pb2 import ForwardMsg
+    from streamlit.runtime.forward_msg_queue import ForwardMsgQueue
+    clicks.install()
+
+    def box(i, fragment=""):
+        m = ForwardMsg()
+        m.metadata.delta_path[:] = [0, i]
+        m.delta.new_element.markdown.body = f"box {i}"
+        m.delta.fragment_id = fragment
+        return m
+
+    def finished(how):
+        m = ForwardMsg()
+        m.script_finished = how
+        return m
+    q = ForwardMsgQueue()
+    for m in (box(0), box(1, "live"), box(2), box(3, "measure"), box(4), finished(ForwardMsg.FINISHED_SUCCESSFULLY)):
+        q.enqueue(m)
+    q.clear(retain_lifecycle_msgs=True, fragment_ids_this_run=["live", "measure"])
+    q.enqueue(box(1, "live"))
+    sent = q.flush()
+    assert [m.metadata.delta_path[1] for m in sent if m.HasField("delta")] == [0, 1, 2, 3, 4, 1]
+    assert sent[5].script_finished == ForwardMsg.FINISHED_SUCCESSFULLY
+
+    # a whole page that starts again takes the place of the one still waiting, as before
+    q.enqueue(box(0))
+    q.enqueue(finished(ForwardMsg.FINISHED_SUCCESSFULLY))
+    q.clear(retain_lifecycle_msgs=True)
+    assert [m.WhichOneof("type") for m in q.flush()] == ["script_finished"]
