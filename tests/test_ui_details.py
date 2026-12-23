@@ -131,3 +131,20 @@ def test_dome_names_leave_the_stars_uncovered():
     belt = [(208.0, 43.2), (209.5, 43.6), (211.0, 44.2)]
     assert ui_skydome._label_sides([("Ori A", 208.5, 38.0)])["Ori A"] == "top center"
     assert ui_skydome._label_sides([("Ori A", 208.5, 38.0)], belt)["Ori A"] != "top center"
+
+
+def test_status_line_leaves_out_whole_items_and_never_the_warning(monkeypatch):
+    """A long reason of a protection cut the other texts of the line in the middle; the warning stays first."""
+    from types import SimpleNamespace
+
+    from emelab import dish, ui_dish
+    out = []
+    d = SimpleNamespace(last={}, motion=None, applying=None, message="", armed=False, link="COM6", firmware="6.x", error="il Controller non risponde")
+    monkeypatch.setattr(dish, "get", lambda: d)
+    monkeypatch.setattr(ui_dish, "_windows_now", lambda *a: None)
+    monkeypatch.setattr(ui_dish, "_hpbw", lambda D: (24.0, 0.35))
+    monkeypatch.setattr(ui_dish._st, "html", out.append)
+    ui_dish._status_bar(None)
+    bits = out[0].split("class='dbits'>")[1]
+    assert bits.index("⚠️") < bits.index("COM6")
+    assert ".dbits{" in ui_dish.CSS and "flex-wrap:wrap" in ui_dish.CSS

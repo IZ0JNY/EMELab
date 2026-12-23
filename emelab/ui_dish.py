@@ -34,6 +34,7 @@ CSS = """<style>
 .dcard h5{margin:0 0 4px 0;padding:0;font-size:.95rem}.dcard h5 span,.dgrey{font-weight:400;color:#8a8f98}
 .dbar{display:flex;gap:20px;align-items:center;white-space:nowrap;overflow:hidden;height:42px;box-sizing:border-box;border-radius:10px;padding:7px 16px;font-size:.95rem;color:#1b1b1b;border:1px solid}
 .dbar b{font-size:1.03rem}
+.dbits{flex:1 1 0;min-width:0;display:flex;flex-wrap:wrap;gap:0 20px;height:26px;line-height:26px;overflow:hidden}.dbits>span{max-width:100%;overflow:hidden;text-overflow:ellipsis}
 .dkv{display:grid;grid-template-columns:auto auto;gap:1px 12px;font-size:.9rem}
 .dkv span:nth-child(2n){text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
 .dbig{font-size:1.7rem;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.1}
@@ -251,12 +252,12 @@ def _status_bar(D):
         col, head = ("#e8f1fb", "#b5cfeb"), "🔵 " + T("IN MOVIMENTO")
     else:
         head = "🟡 " + T("MOTORI ABILITATI") + ", " + T("parabola ferma")
+    if d.error:                                          # the warnings come first: they are never the part left out
+        bits.insert(0, f"<b style='color:{RED}'>⚠️ {html.escape(T(d.error))}</b>")
     if no := _st.session_state.get("dish_no"):           # why the last command was refused
         bits.insert(0, f"<b style='color:{RED}'>⚠️ {html.escape(T(no))}</b>")
     bits.append(T("Controller") + f" <b>{html.escape(d.link)}</b> · fw {d.firmware}")
-    if d.error:
-        bits.append(f"<b style='color:{RED}'>⚠️ {html.escape(T(d.error))}</b>")
-    elif age is not None:
+    if age is not None and not d.error:
         bits.append(T("Ultima lettura {s} s fa").format(s=num(age, 1)))
     _, hp = _hpbw(D)
     if m and m["kind"] == "track" and r.get("err_az") is not None:
@@ -266,8 +267,9 @@ def _status_bar(D):
     if w and w[0][0] <= now < w[0][1] and len(d.message) < 30 and not _st.session_state.get("dish_no"):      # the reason of a stop needs the place
         s = int((w[0][1] - now).total_seconds() // 60)
         bits.append(T("Fine finestra utile fra") + f" <b>{s // 60} h {s % 60:02d} min</b>")
-    _st.html(f"<div class='dbar' style='background:{col[0]};border-color:{col[1]}'><b>{head}</b>" + "".join(f"<span style='overflow:hidden;text-overflow:ellipsis;flex-shrink:{9999 if i else 1}'>{b}</span>" for i, b in enumerate(bits))
-             + f"<span style='margin-left:auto;flex:none'><b>{_local(now):%H:%M:%S}</b> · {now:%H:%M} UTC</span></div>")
+    # what does not fit in the line (a long reason of a stop) goes away whole, never cut in the middle
+    _st.html(f"<div class='dbar' style='background:{col[0]};border-color:{col[1]}'><b>{head}</b><div class='dbits'>" + "".join(f"<span>{b}</span>" for b in bits)
+             + f"</div><span style='flex:none'><b>{_local(now):%H:%M:%S}</b> · {now:%H:%M} UTC</span></div>")
 
 
 # ------------------------------------------------------------------ Tracking
