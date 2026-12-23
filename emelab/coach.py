@@ -89,7 +89,7 @@ def suggestions(D: edb.DB, now: datetime | None = None) -> list[dict]:
             d = (per[0][0].date() - now.date()).days
             if 0 <= d <= 5:
                 add(60, (f"Perigeo oggi ({per[0][0]:%H:%M} UTC)" if d == 0 else f"Perigeo domani ({per[0][0]:%d/%m})" if d == 1
-                         else f"Perigeo tra {d} giorni ({per[0][0]:%d/%m})") + ": eco fino a 2 dB più forti, buon periodo per prove "
+                         else f"Perigeo tra {d} giorni ({per[0][0]:%d/%m})") + ": eco fino a 2.3 dB più forti che all'apogeo, buon periodo per prove "
                         "di eco e QSO a 24 e 47 GHz.")
     except Exception:
         pass

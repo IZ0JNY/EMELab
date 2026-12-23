@@ -80,7 +80,7 @@ def box(D, nf1: float, g1: float, nf2: float, l_pre: float, t_ant: float, tphys:
     st.divider()
     st.subheader("❄️ LNA raffreddato o criogenico")
     st.caption("Il rumore di un LNA a HEMT/pHEMT scende quasi in proporzione alla sua temperatura fisica (modello di "
-               "Pospieszalski): una cella di Peltier toglie qualche decimo di dB, l'azoto liquido o un criocooler molto di "
+               "Pospieszalski): una cella di Peltier toglie da qualche centesimo a uno o due decimi di dB, l'azoto liquido o un criocooler molto di "
                "più. Qui scegli come raffreddi e vedi cosa cambia per ogni banda: NF, Tsys, G/T, rumore di Sole e Luna, eco.")
     ss = _st.session_state
     c = st.columns([2, 0.8, 0.8, 1.4], vertical_alignment="center")

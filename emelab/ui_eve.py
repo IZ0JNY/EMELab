@@ -158,7 +158,7 @@ def tab(D):
         st.info("Inserisci nominativo e locator nella scheda 🏠 Stazione: la scheda EVE parte dalla tua posizione.")
         return
     lat, lon, h = pos
-    st.caption("Il rumore termico di Venere: un disco di poco più di un primo d'arco a 600 K (10GHz) che con la "
+    st.caption("Il rumore termico di Venere: un disco di circa un primo d'arco al massimo, a 620 K (10GHz), che con la "
                "parabola della stazione dà qualche centesimo o decimo di kelvin. Più vicina è Venere più rumore "
                "arriva, ma vicino alla congiunzione inferiore è anche accanto al Sole.")
     left, right = st.columns([1.0, 1.6], gap="large")
@@ -418,11 +418,11 @@ def _method_box():
     with st.expander("📏 " + i18n.tr("Come si misura il rumore di Venere"), expanded=False):
         st.markdown(i18n.tr(
             "1. **Banda**: il segnale più forte rispetto al rumore di sistema è a 24GHz; a 10GHz il sistema è più "
-            "stabile e Venere è più calda (625 K).\n"
+            "stabile e Venere è più calda (620 K).\n"
             "2. **Scansione in deriva**: premi «Prepara una scansione», porta la parabola all'AZ/EL indicato con "
             "l'inseguimento spento e lasciala ferma: Venere passa nel fascio da sola. Non serve "
             "inseguire Venere.\n"
-            "3. **Stabilità**: Y atteso è di pochi millesimi di dB; il guadagno di LNA e transverter deve restare "
+            "3. **Stabilità**: Y atteso va da pochi millesimi a circa due centesimi di dB; il guadagno di LNA e transverter deve restare "
             "stabile entro 0,001 dB durante la scansione (LNA in temperatura, niente sole diretto sull'illuminatore). "
             "La deriva lenta e lineare la toglie il calcolo.\n"
             "4. **Quante**: ogni scansione dà Y con il suo errore; la media pesata di molte scansioni arriva a 5σ.\n"

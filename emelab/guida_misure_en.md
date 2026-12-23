@@ -11,7 +11,7 @@ In the **➕ New measurement** tab the **⚡ Read everything now** button (and o
 - **Repeat** at different elevations (morning, noon, afternoon) and on dry and humid days: EMELab separates the effect of the atmosphere from that of the station.
 
 #### 2. Moon noise (Y moon / cold sky)
-- Much weaker than the Sun (about 2–3 dB at 24 GHz with 2.4 m): it checks sensitivity and pointing on the EME target itself.
+- Much weaker than the Sun (about 2–3.5 dB at 24 GHz with 2.4 m): it checks sensitivity and pointing on the EME target itself.
 - Same procedure as the Sun; note the lunar phase (EMELab computes it): the Moon is warmer after full Moon.
 
 #### 3. Cold sky and ground (Y ground / sky)
@@ -28,7 +28,7 @@ In the **➕ New measurement** tab the **⚡ Read everything now** button (and o
 - The maximum is the focus: compare it with the phase centre computed by FeedLab. Then repeat moving the feed sideways (offset).
 
 #### 6. Pointing calibration
-- The peak offsets on Sun and Moon, at many AZ/EL positions, let EMELab compute the **AZ and EL zeros, axis tilt and gravity sag**. At 47 GHz an error of 0.05° already costs more than 1 dB on receive and twice that on echoes.
+- The peak offsets on Sun and Moon, at many AZ/EL positions, let EMELab compute the **AZ and EL zeros, axis tilt and gravity sag**. At 47 GHz an error of 0.05° already costs about 1 dB on receive and twice that on echoes.
 
 #### 7. Own echoes
 - Echo SNR (e.g. the Echo mode of WSJT-X) with the real power at the feed (measure it with a power meter and a directional coupler).
@@ -73,7 +73,7 @@ The reference spectrum **flattens the audio response of your receiver**. Accordi
 
 #### What EMELab tells you
 - Measured vs expected G/T and where you lose (elevation, humidity, focus, pointing, losses).
-- Pointing model with the corrections for your tracking program.
+- Pointing model with the corrections for the 🎯 Tracking tab.
 - Best windows (elevation, Moon distance, perigee, Sun far away, forecast humidity) and the most favourable months.
 
 *References: Paul Wade W1GHZ, «Online Microwave Antenna Book» (sun noise measurements); ITU-R P.676 (gaseous attenuation), P.618 (noise temperature), P.834 (refraction), P.840 (clouds); Krotikov and Troitskii, Linsky 1973 (lunar temperature); J.W.M. Baars, «The Paraboloidal Reflector Antenna in Radio Astronomy and Communication» (beam and focus measurements); NOAA SWPC, RSTN solar flux.*

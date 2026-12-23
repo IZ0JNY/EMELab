@@ -11,7 +11,7 @@ Nella scheda **➕ Nuova misura** il pulsante **⚡ Leggi tutto adesso** (e l'ap
 - **Ripeti** a elevazioni diverse (mattino, mezzogiorno, pomeriggio) e in giorni secchi e umidi: EMELab separa l'effetto dell'atmosfera da quello della stazione.
 
 #### 2. Rumore lunare (Y luna / cielo freddo)
-- Molto più debole del Sole (a 24 GHz con 2.4 m circa 2–3 dB): verifica sensibilità e puntamento proprio sul bersaglio EME.
+- Molto più debole del Sole (a 24 GHz con 2.4 m circa 2–3.5 dB): verifica sensibilità e puntamento proprio sul bersaglio EME.
 - Stessa procedura del Sole; annota la fase lunare (EMELab la calcola): la Luna è più calda dopo la Luna piena.
 
 #### 3. Cielo freddo e terra (Y terra / cielo)
@@ -28,7 +28,7 @@ Nella scheda **➕ Nuova misura** il pulsante **⚡ Leggi tutto adesso** (e l'ap
 - Il massimo è il fuoco: confrontalo con il centro di fase calcolato da FeedLab. Poi ripeti spostando il feed di lato.
 
 #### 6. Calibrazione del puntamento
-- Le correzioni al picco su Sole e Luna, a molte posizioni AZ/EL, permettono a EMELab di calcolare **zero di AZ e EL, inclinazione dell'asse e cedimento per gravità**. A 47 GHz un errore di 0.05° costa già più di 1 dB in ricezione e il doppio sulle eco.
+- Le correzioni al picco su Sole e Luna, a molte posizioni AZ/EL, permettono a EMELab di calcolare **zero di AZ e EL, inclinazione dell'asse e cedimento per gravità**. A 47 GHz un errore di 0.05° costa già circa 1 dB in ricezione e il doppio sulle eco.
 
 #### 7. Eco proprie
 - SNR delle eco (es. modo Echo di WSJT-X) con la potenza reale al feed (misurala con wattmetro e accoppiatore direzionale).
@@ -73,7 +73,7 @@ Lo spettro di riferimento **appiattisce la risposta audio del ricevitore**. Seco
 
 #### Cosa ti dice EMELab
 - G/T misurato contro atteso e dove perdi (elevazione, umidità, fuoco, puntamento, perdite).
-- Modello di puntamento con le correzioni da dare al programma di inseguimento.
+- Modello di puntamento con le correzioni per la scheda 🎯 Tracking.
 - Finestre migliori (elevazione, distanza della Luna, perigeo, Sole lontano, umidità prevista) e mesi più favorevoli.
 
 *Riferimenti: Paul Wade W1GHZ, «Online Microwave Antenna Book» (misure di rumore solare); ITU-R P.676 (attenuazione dei gas), P.618 (temperatura di rumore), P.834 (rifrazione), P.840 (nubi); Krotikov e Troitskii, Linsky 1973 (temperatura della Luna); J.W.M. Baars, «The Paraboloidal Reflector Antenna in Radio Astronomy and Communication» (misura del fascio e del fuoco); NOAA SWPC, flusso solare RSTN.*

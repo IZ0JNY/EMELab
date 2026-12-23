@@ -409,7 +409,7 @@ def _body(D, live_built: bool):
     st.caption("Con antenne lineari (V o H) l'antenna di un'altra stazione, vista dalla Luna, è girata rispetto alla tua: "
                "è lo scarto spaziale di polarizzazione, il «Dpol» di WSJT-X. Verde: arriva la stessa polarizzazione; "
                "rosso: girata fino a 90° (incrociata). È geometria pura, uguale su tutte le bande: la rotazione di "
-               "Faraday, enorme a 144 MHz, da 10 GHz in su è di centesimi di grado.")
+               "Faraday, enorme a 144 MHz, da 10 GHz in su è di qualche decimo di grado al massimo.")
 
     now = datetime.now(timezone.utc).replace(second=0, microsecond=0)
     c = st.columns([3.6, 2.1, 0.9, 1.1])
@@ -517,7 +517,7 @@ def _body(D, live_built: bool):
         st.dataframe([{i18n.tr("Banda"): (f"{r['f_mhz']:.0f} MHz" if r["f_mhz"] < 10000 else stations.band_label(r["f_mhz"] / 1000.0))
                        + (" ◀" if r["current"] else ""),
                        i18n.tr("Solo andata (°)"): stations.sig(r['one_way_deg']), i18n.tr("Andata e ritorno, caso peggiore (°)"): stations.sig(r['path_deg']),
-                       i18n.tr("Effetto"): (i18n.tr("più giri: la polarizzazione arriva a caso") if r["path_deg"] >= 180 else
+                       i18n.tr("Effetto"): (i18n.tr("mezzo giro o più: la polarizzazione arriva a caso") if r["path_deg"] >= 180 else
                                             i18n.tr("da compensare") if r["path_deg"] >= 10 else
                                             i18n.tr("piccolo") if r["path_deg"] >= 1 else i18n.tr("trascurabile"))}
                       for r in fara], hide_index=True, width="stretch")
@@ -528,7 +528,7 @@ def _body(D, live_built: bool):
 
 _PHYSICS = """**Scarto spaziale di polarizzazione (Dpol).** Il campo elettrico di un'antenna lineare, visto dalla Luna, è girato dell'angolo parallattico della Luna in quel posto: tan q = cos φ · sin Az / (sin φ · cos El − cos φ · cos Az · sin El). La Luna conserva l'orientamento di una polarizzazione lineare (inverte solo il senso di quella circolare), quindi tra due stazioni con lo stesso tipo di antenna Dpol = q(DX) − q(tu), riportato tra −90° e +90°, e la perdita è −10·log(cos² Dpol). Dpol è nullo lungo il cerchio massimo che passa per te e per il punto con la Luna allo zenit, e vicino a quel punto cambia rapidamente.
 
-**Rotazione di Faraday.** Nella ionosfera il piano di polarizzazione gira di Ω = 2,36·10⁴ · B∥ · N_T / f² radianti (B∥ in tesla lungo il raggio, N_T contenuto elettronico obliquo in elettroni/m², f in Hz). Con 1/f²: a 144 MHz più giri, a 432 MHz decine di gradi, a 1296 MHz pochi gradi, a 10 GHz centesimi di grado.
+**Rotazione di Faraday.** Nella ionosfera il piano di polarizzazione gira di Ω = 2,36·10⁴ · B∥ · N_T / f² radianti (B∥ in tesla lungo il raggio, N_T contenuto elettronico obliquo in elettroni/m², f in Hz). Con 1/f²: a 144 MHz da mezzo giro a più giri, a 432 MHz da decine a centinaia di gradi, a 1296 MHz da pochi gradi a decine, a 10 GHz da centesimi a decimi di grado: poco di notte, di più col Sole alto.
 
 **Fonti**
 - J. Taylor K1JT, WSJT-X, lib/astro.f90 (calcolo di «Dpol» nella finestra Astronomical Data) e WSJT-X User Guide, sezione Astronomical Data.

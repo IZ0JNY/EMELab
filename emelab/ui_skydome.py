@@ -621,8 +621,8 @@ def _body(D, stn):
         st.dataframe([{"Buco nero": f"⚫ {b['name']}", "Cos'è": i18n.tr(b["bh_note"]), "AZ (°)": round(b["az"], 1),
                        "EL (°)": round(b["el"], 1), "Dalla Luna (°)": round(skydome._sep(b["u"], moon_b["u"]), 1),
                        "Flusso (Jy)": round(b["flux_jy"], 3)} for b in bl if b.get("bh")], hide_index=True, width="stretch")
-        st.caption("Alle microonde i buchi neri non disturbano l'EME: Sgr A* e M87 danno qualche decimo di kelvin, quelli "
-                   "stellari (Cyg X-1, V404 Cyg, GRS 1915+105) sono millesimi di jansky. Si vedono nella volta per "
+        st.caption("Alle microonde i buchi neri non disturbano l'EME: Sgr A* dà al massimo qualche decimo di kelvin, M87 "
+                   "qualche centesimo, quelli stellari (Cyg X-1, V404 Cyg, GRS 1915+105) sono millesimi o centesimi di jansky. Si vedono nella volta per "
                    "curiosità; Sgr A* e Cen A da qui restano bassi, a sud.")
     if target in ("Luna", "Sole"):
         st.markdown("#### 📅 " + i18n.tr("Prossimi 30 giorni") + f": {ICON[target]} " + i18n.tr(target) + " " +
