@@ -330,7 +330,8 @@ def _map_fig(img, info):
     if feats:
         fig.add_trace(go.Scatter(x=[f["x"] for f in feats], y=[f["y"] for f in feats], mode="markers+text",
                                  text=[f["name"] for f in feats], textposition=_name_sides(feats, n),
-                                 textfont=dict(size=11, color=["#ffe08a" if f["lit"] else "#9fb3c8" for f in feats]),
+                                 textfont=dict(size=11, shadow="0 0 2px #000, 0 0 3px #000, 0 0 4px #000",      # also on the bright limb
+                                               color=["#ffe08a" if f["lit"] else "#9fb3c8" for f in feats]),
                                  marker=dict(size=4, color=["#ffe08a" if f["lit"] else "#9fb3c8" for f in feats]),
                                  customdata=[(f["lat"], f["lon"]) for f in feats],
                                  hovertemplate="%{text}<br>lat %{customdata[0]:.1f}° · lon %{customdata[1]:.1f}°<extra></extra>",

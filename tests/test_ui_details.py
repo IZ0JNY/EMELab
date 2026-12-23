@@ -169,3 +169,14 @@ def test_useful_label_stays_clear_of_the_now_line_and_of_the_pass():
             assert ts[0] <= x <= ts[-1] - timedelta(hours=5)
             bad += x < now < x + timedelta(hours=5) or any(x <= t <= x + timedelta(hours=5) and abs(e - y) < 6 for t, e in zip(ts, el))
     assert bad == 0
+
+
+def test_dish_and_cold_sky_names_leave_the_crosshair_free():
+    """The arm of the crosshair ran through «Parabola», which touched «cielo freddo» when the dish is on the suggested point."""
+    from emelab.ui_skydome import _label_sides, _off_cross
+    dish, cold = "🎯 Parabola", "❄️ cielo freddo"
+    for el in range(5, 90, 5):
+        for star in ([], [(190.5, el + 6.0)], [(190.0, el - 7.0)]):
+            s = _label_sides([(dish, 190.0, float(el)), (cold, 190.4, el + 0.3)], star, (dish, cold))
+            assert s[dish] != s[cold], (el, star, s)
+    assert _off_cross("x", "bottom center").endswith("<br>x") and _off_cross("x", "top center").startswith("x<br>")

@@ -303,15 +303,8 @@ def cold_sky(D):
         res = skydome.noise_when_pointing("Luna", t, lat, lon, h, f, D_m, eta, taper, bl=bl, az_el=(az, el))
         z = viewctl.zoom_bar("sv_cs_z")
         fig = ui_skydome._dome(bl, f, wx, tracks, hz_rows, res["target"], res["hpbw"], mw, stars, ecl,
-                               (az, el, "🎯 " + i18n.tr("Parabola")), degrees=True)
-        if best:
-            fig.add_trace(go.Scatter(x=[best["az"]], y=[best["el"]], mode="markers+text", 
-                                     text=["<br>" * (abs(az - best["az"]) < 6 and abs(el - best["el"]) < 6) +     # below the crosshair
-                                           "❄️ " + i18n.tr("cielo freddo")],
-                                     textposition="bottom center", textfont=dict(color="#a5d8ff"),
-                                     marker=dict(size=16, color="rgba(0,0,0,0)", line=dict(color="#a5d8ff", width=2),
-                                                 symbol="circle"), name=i18n.tr("Punto consigliato"),
-                                     hovertemplate="❄️ AZ %{x:.0f}° · EL %{y:.1f}°<extra></extra>"))
+                               (az, el, "🎯 " + i18n.tr("Parabola")), degrees=True,
+                               mark=(best["az"], best["el"], "❄️ " + i18n.tr("cielo freddo")) if best else None)
         if z:
             fig.update_xaxes(range=viewctl.zoom_range(0, 360, z, az))
             fig.update_yaxes(range=viewctl.zoom_range(0, 90, z, el))

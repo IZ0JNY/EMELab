@@ -100,23 +100,37 @@ def _split(pts):
     return xs, ys
 
 
-def _label_sides(pts, stars=()) -> dict:
+def _label_sides(pts, stars=(), cross=()) -> dict:
     """{name: textposition}: the name above its body, or on the first free side when it would cover another name.
     pts: [(name, az, el)], the most important first (degrees; a letter is about 1.6° × 5° on the page).
-    stars: [(az, el)], left uncovered too when a side is free (the belt of Orion over «Ori A»)."""
-    boxes, out = [(az - 2.0, el - 1.5, 4.0) for _, az, el in pts], {}       # the bodies themselves are not covered
-    for name, az, el in pts:
+    stars: [(az, el)], left uncovered too when a side is free (the belt of Orion over «Ori A»).
+    cross: the names under a crosshair, whose arms are longer than a body: see _off_cross()."""
+    boxes = [(az - 6.0, el - 5.0, 12.0, 10.0) if n in cross else (az - 2.0, el - 1.5, 4.0, 5.0) for n, az, el in pts]
+    out = {}                                                                 # the bodies themselves are not covered
+    for i, (name, az, el) in enumerate(pts):
         w = 1.6 * (len(name) + 1)
-        sides = (("top center", az - w / 2, el + 3.6), ("bottom center", az - w / 2, el - 8.6),
-                 ("middle right", az + 2.1, el - 2.5), ("middle left", az - 2.1 - w, el - 2.5),
-                 ("top left", az - w, el + 3.6), ("top right", az, el + 3.6))
-        free = [(s, x, y) for s, x, y in sides if y >= 0 and
-                not any(x < b[0] + b[2] and b[0] < x + w and y < b[1] + 5 and b[1] < y + 5 for b in boxes)] or [sides[-1]]
+        up, dn, sd = (5.2, 10.2, 6.1) if name in cross else (3.6, 8.6, 2.1)
+        sides = (("top center", az - w / 2, el + up), ("bottom center", az - w / 2, el - dn),
+                 ("middle right", az + sd, el - 2.5), ("middle left", az - sd - w, el - 2.5),
+                 ("top left", az - w, el + up), ("top right", az, el + up))
+        free = [(s, x, y) for s, x, y in sides if 0 <= y <= 88 and
+                not any(x < b[0] + b[2] and b[0] < x + w and y < b[1] + b[3] and b[1] < y + 5 for j, b in enumerate(boxes)
+                        if not (name in cross and j < len(pts) and pts[j][0] in cross))] or [sides[1 if el > 84 else -1]]
         side, x0, y0 = next((f for f in free if not any(f[1] - 0.4 < a < f[1] + w + 0.4 and f[2] < e < f[2] + 5
                                                         for a, e in stars)), free[0])
-        boxes.append((x0, y0, w))
+        boxes.append((x0, y0, w, 5.0))
         out[name] = side
     return out
+
+
+def _off_cross(text: str, side: str) -> str:
+    """The text beyond the arms of the crosshair (Plotly leaves only the ring free)."""
+    if side.startswith("top"):
+        return text + "<br>\u00a0"
+    if side.startswith("bottom"):
+        return "\u00a0<br>" + text
+    pad = "\u00a0" * 5
+    return pad + text if side.endswith("right") else text + pad
 
 
 def _glow(fig, x, y, color, sizes, opac, name=None, text=None, hover=None, symbol="circle", line=None, side="top center"):
@@ -130,7 +144,7 @@ def _glow(fig, x, y, color, sizes, opac, name=None, text=None, hover=None, symbo
                                  hovertext=hover if last else None, hoverinfo="text" if (last and hover) else "skip"))
 
 
-def _dome(bl, f, wx, tracks, hz, tgt, hp, mw, stars, ecl, point=None, degrees=False):
+def _dome(bl, f, wx, tracks, hz, tgt, hp, mw, stars, ecl, point=None, degrees=False, mark=None):
     fig = go.Figure()
     sun = next((b for b in bl if b["kind"] == "sun"), None)
     day = daylight(sun["el"]) if sun else 0.0          # night ↔ day from the real Sun at your station
@@ -190,9 +204,14 @@ def _dome(bl, f, wx, tracks, hz, tgt, hp, mw, stars, ecl, point=None, degrees=Fa
     vis = [b for b in bl if b["el"] > 0]
     rank = {"sun": 0, "moon": 1, "planet": 2}
     near = [("🎯 " + "x" * len(point[2]), point[0], point[1])] if point and point[1] > -1 else []      # the dish first
+    cross = [n[0] for n in near]
+    if mark:                                          # the suggested point, often right under the dish
+        near.append((mark[2], mark[0], mark[1]))
+        if point and abs(point[0] - mark[0]) < 8 and abs(point[1] - mark[1]) < 8:
+            cross.append(mark[2])
     side = _label_sides(near + [(b["name"], b["az"], b["el"]) for b in
                                 sorted(vis, key=lambda b: (rank.get(b["kind"], 3), -(b.get("flux_jy") or 0)))],
-                        [(s[1], s[2]) for s in st_up])
+                        [(s[1], s[2]) for s in st_up], cross)
     for b in vis:
         hov = f"{_icon(b)} {i18n.tr(b['name'])}<br>AZ {b['az']:.1f}° · EL {b['el']:.1f}°"
         if b["kind"] == "sun":
@@ -213,13 +232,21 @@ def _dome(bl, f, wx, tracks, hz, tgt, hp, mw, stars, ecl, point=None, degrees=Fa
                   hov + f"<br>{b['flux_jy']:.0f} Jy", symbol="diamond", side=side[b["name"]])
     if point and point[1] > -1:                       # the dish: crosshair and beam ring (×3 so that it shows)
         _glow(fig, [point[0]], [point[1]], "#00e5ff", [34], [0.18], None)
-        fig.add_trace(go.Scatter(x=[point[0]], y=[point[1]], mode="markers+text", text=[point[2]],
+        fig.add_trace(go.Scatter(x=[point[0]], y=[point[1]], mode="markers+text", text=[_off_cross(point[2], side[near[0][0]])],
                                  textposition=side[near[0][0]], textfont=dict(color="#00e5ff" if day < 0.5 else "#00566b", size=12),
                                  marker=dict(size=22, symbol="circle-open", color="#00e5ff", line=dict(width=2)),
                                  name=point[2], hovertext=f"{point[2]} AZ {point[0]:.2f}° · EL {point[1]:.2f}°",
                                  hoverinfo="text"))
         fig.add_trace(go.Scatter(x=[point[0]], y=[point[1]], mode="markers", showlegend=False, hoverinfo="skip",
                                  marker=dict(size=30, symbol="cross-thin-open", color="#00e5ff", line=dict(width=1.5))))
+    if mark:
+        ice = "#a5d8ff" if day < 0.5 else "#003a5c"                      # readable on the blue sky too
+        fig.add_trace(go.Scatter(x=[mark[0]], y=[mark[1]], mode="markers+text", textposition=side[mark[2]],
+                                 text=[_off_cross(mark[2], side[mark[2]]) if mark[2] in cross else mark[2]],
+                                 textfont=dict(color=ice),
+                                 marker=dict(size=16, color="rgba(0,0,0,0)", line=dict(color=ice, width=2), symbol="circle"),
+                                 name=i18n.tr("Punto consigliato"),
+                                 hovertemplate="❄️ AZ %{x:.0f}° · EL %{y:.1f}°<extra></extra>"))
     # legend entries for the kinds drawn without a legend of their own
     for lab, col, sym, ln in ((i18n.tr("Pianeti"), "#e9c99a", "circle", None), (i18n.tr("Radiosorgenti"), "#c77dff", "diamond", None),
                               (i18n.tr("Buchi neri"), "#000000", "circle", dict(color="#ffb347", width=2.5))):
