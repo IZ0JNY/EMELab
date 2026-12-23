@@ -137,6 +137,23 @@ def test_names_around_the_pointing_are_not_cut_nor_covered():
     assert f(0.05, 0.02, 9, [(0.0, 0.0, 9, "top center")], 5.0) == "bottom center"
 
 
+def test_moon_at_the_zenith_of_the_pacific_does_not_cover_the_colour_bar():
+    from emelab import ui_dpol
+    assert ui_dpol._beside(158.0, 16) == {"xanchor": "right", "xshift": -16}
+    assert ui_dpol._beside(-179.0, 16) == ui_dpol._beside(13.3, 16) == {"xanchor": "left", "xshift": 16}
+
+
+def test_the_line_of_now_does_not_cross_the_declination():
+    from datetime import datetime, timedelta
+
+    from emelab import ui_moon
+    t = datetime(2026, 12, 23, 9, 25)
+    ext = [(t + timedelta(hours=4), 27.6, "max"), (t + timedelta(days=13), -27.6, "min")]
+    near, far = ui_moon._dec_plot([(t, 27.5), (t + timedelta(days=20), 0.0)], ext, t).layout.annotations
+    assert near.x == t and near.xanchor == "left" and near.xshift > 0
+    assert far.x == ext[1][0] and far.xanchor is None
+
+
 def test_a_better_dish_surface_never_costs_db():
     """A setup without its surface error is taken as 0.30 mm everywhere: halving it gains, it does not lose (22/12/2026)."""
     from emelab import analysis

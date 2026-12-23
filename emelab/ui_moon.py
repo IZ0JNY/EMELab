@@ -131,7 +131,9 @@ def _dec_plot(dec, ext, t_now):
                                name=i18n.tr("Declinazione")))
     fig.add_vline(x=t_now, line_dash="dot", line_color="#e8590c")
     for t, d, k in ext:
-        fig.add_annotation(x=t, y=d, text=f"{d:+.1f}°", showarrow=False, yshift=10 if k == "max" else -10)
+        on_line = abs((t - t_now).total_seconds()) < 43200                    # the line of now would cross the number
+        fig.add_annotation(x=t_now if on_line else t, y=d, text=f"{d:+.1f}°", showarrow=False, yshift=10 if k == "max" else -10,
+                           **(dict(xanchor="left", xshift=4) if on_line else {}))
     fig.update_layout(height=260, margin=dict(l=10, r=10, t=10, b=10), yaxis_title=i18n.tr("Declinazione (°)"),
                       showlegend=False)
     return fig
@@ -192,7 +194,7 @@ def _live(D, stn):
     c[1].metric("Età della Luna", f"{ph['age_days']:.1f} " + i18n.tr("giorni"),
                 help="giorni dalla Luna nuova (stima dall'elongazione)")
     c[2].metric("Ascensione retta", moon.ra_hms(n["ra"]), help="geocentrica, J2000")
-    c[3].metric("Declinazione", moon.dec_dms(n["dec"]), delta=f"{n['dec_rate_deg_h'] * 24:+.1f}°/" + i18n.tr("giorno"),
+    c[3].metric("Declinazione", moon.dec_dms(n["dec"]), delta=f"{round(n['dec_rate_deg_h'] * 24, 1) + 0.0:+.1f}°/" + i18n.tr("giorno"),
                 delta_color="off", help="geocentrica, J2000. Declinazione alta (nord) = Luna alta e a lungo sopra l'orizzonte in Europa")
     c = st.columns(4)
     c[0].metric("Diametro apparente", f"{n['diam_deg'] * 60:.2f}′")

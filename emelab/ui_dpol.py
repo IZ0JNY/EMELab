@@ -202,6 +202,11 @@ def _isolines(w: dict, me: tuple | None = None):
     return tr, labels
 
 
+def _beside(lon: float, px: int) -> dict:
+    """A name on the right of its point; on the left near the east edge of the map, or it covers the colour bar."""
+    return dict(xanchor="right", xshift=-px) if lon > 135 else dict(xanchor="left", xshift=px)
+
+
 def _map(w: dict, mode: str, my_pol: str, me: tuple, my_loc_txt: str, dxs: list[dict], dx_now: list[dict],
          title: str) -> go.Figure:
     uri, _ = _image(w, mode, my_pol)
@@ -261,7 +266,7 @@ def _map(w: dict, mode: str, my_pol: str, me: tuple, my_loc_txt: str, dxs: list[
                                  marker=dict(size=size, color=col, line=dict(width=0))))
     fig.add_trace(go.Scatter(x=[slo], y=[sla], mode="markers", showlegend=False, marker=dict(size=13, opacity=0),
                              hovertemplate=i18n.tr("Luna allo zenit") + f" (El 90°)<br>{sla:.1f}°, {slo:.1f}°<extra></extra>"))
-    fig.add_annotation(x=slo, y=sla, text="🌕 " + i18n.tr("Luna allo zenit"), showarrow=False, xanchor="left", xshift=16,
+    fig.add_annotation(x=slo, y=sla, text="🌕 " + i18n.tr("Luna allo zenit"), showarrow=False, **_beside(slo, 16),
                        font=dict(size=12, color="#fff4d6"), bgcolor="rgba(9,22,38,0.65)", borderpad=3)
     # our station
     fig.add_trace(go.Scatter(x=[me[1]], y=[me[0]], mode="markers", showlegend=False,
@@ -269,7 +274,7 @@ def _map(w: dict, mode: str, my_pol: str, me: tuple, my_loc_txt: str, dxs: list[
                              hovertemplate=f"{html.escape(my_loc_txt)}<br>" + i18n.tr("Luna") +
                                            f" Az {w['me_az']:.0f}° El {w['me_el']:.1f}°<extra></extra>"))
     fig.add_annotation(x=me[1], y=me[0], text=f"<b>{html.escape(my_loc_txt)}</b> · El {w['me_el']:.1f}°", showarrow=False,
-                       xanchor="left", xshift=14, yshift=10, font=dict(size=12, color="#1b1b1b"),
+                       **_beside(me[1], 14), yshift=10, font=dict(size=12, color="#1b1b1b"),
                        bgcolor="rgba(255,212,59,0.92)", borderpad=3)
     # colour bar
     ticks = [0, 15, 30, 45, 60, 75, 90]
