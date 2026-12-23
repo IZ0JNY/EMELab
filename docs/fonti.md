@@ -32,5 +32,10 @@ https://wettersat.bplaced.net/EME/EME.html (v261024)
 - Rimandi: J.V. Evans «Radar Studies of the Moon» (J. Res. NBS 69D, 1965/69); moonbounce.dk (skytemp, suncalc);
   NOAA SWPC solar_radio_flux.txt; strumenti DF3GJ (portia.astrophysik.uni-kiel.de/~koeppen/).
 
+## Temperatura della Luna in EMELab (sky.MOON_TB, moon_thermal.py)
+- Media del disco: Krotikov e Troitskii 1963; Linsky 1973, ApJS 25, 163. A 76 e 134 GHz è presunta.
+- Variazione nel mese, ritardo del massimo e profondità di emissione: A. Di Carlofelice, P. Tognolatti (I0KPT), Icarus 357,
+  114240, 2021, doi 10.1016/j.icarus.2020.114240. Taratura a 7,8, 19,35 e 37 GHz; oltre i 37 GHz è una previsione.
+
 ## Da procurare
 - G3WDG, DUBUS 3/2010 (librazione e spread).

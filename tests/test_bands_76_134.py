@@ -28,6 +28,7 @@ def test_moon_tb_76_134_assumed():
     d = sky.moon_tb_detail(76.032, 0.0)
     assert d["model_band"] == 76 and d["assumed"] and 200 < d["tb"] < 300
     assert sky.moon_tb_detail(134.928, 0.0)["model_band"] == 134
+    assert sky.moon_tb_detail(47.088, 0.0)["assumed"]            # swing extrapolated above 37 GHz
     assert not sky.moon_tb_detail(24.048, 0.0)["assumed"]
 
 

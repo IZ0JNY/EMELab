@@ -6,8 +6,10 @@ Sun: brightness temperature of the disk from the measured solar flux at 15.4 GHz
 Learmonth, Sagamore Hill, Palehua; NOAA SWPC), scaled to the band with the quiet-Sun spectrum Tb ∝ f^-0.3
 (cm–mm range: ~12 000 K at 10 GHz, ~9 700 K at 24 GHz, ~7 900 K at 47 GHz, ~6 800 K at 76 GHz, ~5 700 K at 134 GHz;
 at 2–4 mm the quiet Sun is measured at 6 000–7 500 K, so the extrapolation holds).
-Moon: Tb = T0 + T1·cos(Φ − ξ) (Krotikov & Troitskii; Linsky 1973), Φ = lunar phase from full Moon
-(negative while waxing): the warm-up lags the illumination and the swing grows at shorter wavelengths.
+Moon: Tb = T0 + T1·cos(Φ − ξ), Φ = lunar phase from full Moon (negative while waxing): the warm-up lags the
+illumination and the swing grows at shorter wavelengths. Mean T0 from Krotikov & Troitskii and Linsky 1973; swing T1 and
+lag ξ from the regolith model of moon_thermal.py, fitted to Di Carlofelice & Tognolatti (Icarus 357, 114240, 2021) up to
+37 GHz: above that they are a prediction.
 Beam filling: Gaussian main beam of half-power width θb on a uniform disk of diameter θs.
 """
 from __future__ import annotations
@@ -19,11 +21,11 @@ C = 299792458.0
 SUN_RADIO_DIAM_FACTOR = 1.05        # the cm/mm radio Sun is a few % larger than the optical disk
 
 # Moon model per band: (T0 K, T1 K, lag ξ deg)
-MOON_TB = {10: (211.0, 18.0, 45.0), 24: (207.0, 36.0, 40.0), 47: (204.0, 60.0, 30.0),
-           76: (206.0, 75.0, 25.0), 134: (210.0, 95.0, 20.0)}
-# 76 and 134 GHz: extrapolated from the trend of the cm–mm measurements (the swing T1 grows and the lag ξ shrinks
-# towards shorter wavelengths, the emission comes from the first millimetres of regolith): assumed values
-MOON_TB_ASSUMED = {76, 134}
+MOON_TB = {10: (211.0, 8.0, 47.0), 24: (207.0, 17.0, 42.0), 47: (204.0, 29.0, 36.0),
+           76: (206.0, 41.0, 31.0), 134: (210.0, 58.0, 24.0)}
+# T1 and ξ are moon_thermal.harmonic(day_curve) rounded. Assumed bands: above 37 GHz the penetration depth, so T1 and ξ,
+# is extrapolated; at 76 and 134 GHz also T0 is, from the trend of the cm–mm measurements
+MOON_TB_ASSUMED = {47, 76, 134}
 
 
 def band_key(f_ghz: float) -> int:
@@ -39,7 +41,7 @@ def sun_tb_from_flux(flux_sfu_15g4: float, f_ghz: float, diam_deg: float = 0.533
     return tb0 * (f_ghz / 15.4) ** -0.3
 
 
-MOON_TB_SOURCE = "Krotikov & Troitskii 1963; Linsky 1973"
+MOON_TB_SOURCE = "T0: Krotikov & Troitskii 1963, Linsky 1973; T1, ξ: Di Carlofelice & Tognolatti 2021"
 
 
 def moon_tb(f_ghz: float, phase_signed_deg: float) -> float:
@@ -48,7 +50,7 @@ def moon_tb(f_ghz: float, phase_signed_deg: float) -> float:
 
 def moon_tb_detail(f_ghz: float, phase_signed_deg: float) -> dict:
     """Disk-average radio brightness temperature of the Moon (K) at f and the lunar phase, with the model terms.
-    It is the thermal emission from the first centimetres of regolith (deeper at longer wavelengths), not the
+    It is the thermal emission from below the surface (deeper at longer wavelengths), not the
     infrared temperature of the surface, which swings from ~100 K at night to ~390 K at local noon."""
     b = band_key(f_ghz)
     t0, t1, lag = MOON_TB[b]
