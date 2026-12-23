@@ -92,7 +92,7 @@ def _late_values() -> bool:
         for w in widget_states.widgets:
             kind = w.WhichOneof("value")
             if kind in _TRIGGERS:
-                chosen = True
+                chosen |= bool(w.trigger_value) if kind == "trigger_value" else True      # False: there, not pressed
             elif kind in _VALUES and w.id in self._old_state:
                 value = self._new_widget_state.get(w.id)
                 if value == self._old_state.get(w.id):

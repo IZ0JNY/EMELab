@@ -53,7 +53,7 @@ def _send(at, **fields):
         w.id = at.button(key=k).proto.id if k == "ok" else (
             at.radio(key=k) if k == "target" else at.text_input(key=k)).proto.id
         if k == "ok":
-            w.trigger_value = True
+            w.trigger_value = v
         else:
             w.string_value = v
     at._run(ws)
@@ -81,7 +81,7 @@ def test_a_time_written_by_hand_is_kept_even_if_it_is_the_one_of_before():
     at = _send(AppTest.from_function(_clock_page).run(), hour="11:42", target="Venere")
     at.session_state["minute"] = "11:43"
     _send(at, hour="11:42", target="Luna")
-    _send(at, hour="11:42", target="Luna")                        # nothing else changed: written by hand
+    _send(at, hour="11:42", target="Luna", ok=False)              # nothing else changed: written by hand
     assert at.session_state["hour"] == "11:42" and at.session_state["follow"] is False
     _send(at, hour="09:15", target="Venere")
     assert at.session_state["hour"] == "09:15"
