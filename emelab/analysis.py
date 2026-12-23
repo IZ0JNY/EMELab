@@ -103,24 +103,29 @@ def sun_gt_from_y(y_db: float, setup: dict, calc: dict, flux_sfu: float | None =
     K = 1.133 * math.radians(hp) ** 2 * sky.disk_fill(d, hp) / om_s
     L = 10 ** (calc["sun"]["a_slant_db"] / 10)
     y = 10 ** (y_db / 10)
+    if not y > 1:                                    # no noise from the Sun: no G/T
+        return math.nan
     return 10 * math.log10(8 * math.pi * sky.K_B * (y - 1) / (lam ** 2 * S * K) * L)
 
 
 def evaluate_measurement(m: dict, setup: dict) -> dict:
-    """Expected vs measured for one logged measurement (uses its stored snapshot)."""
+    """Expected vs measured for one logged measurement (uses its stored snapshot). With the Sun or the Moon below the
+    horizon at the time written there is nothing expected (nan in the snapshot): those values are left out."""
+    def finite(v):
+        return v if v is not None and math.isfinite(v) else None
     c = m.get("calc") or {}
     out = {}
     if not c:
         return out
     if m["kind"] in ("sun", "moon") and m.get("y_db") is not None:
-        exp = (c.get(m["kind"]) or {}).get("y_db")
+        exp = finite((c.get(m["kind"]) or {}).get("y_db"))
         out["y_expected"] = exp
         out["y_delta"] = m["y_db"] - exp if exp is not None else None
         if m["kind"] == "sun":
-            out["gt_measured"] = sun_gt_from_y(m["y_db"], setup, c)
-            out["gt_expected"] = c.get("gt_expected")
-            out["gt_delta"] = out["gt_measured"] - out["gt_expected"]
-    if m["kind"] == "echo" and m.get("snr_db") is not None and c.get("echo"):
+            meas, exp_gt = finite(sun_gt_from_y(m["y_db"], setup, c)), finite(c.get("gt_expected"))
+            if meas is not None and exp_gt is not None:
+                out["gt_measured"], out["gt_expected"], out["gt_delta"] = meas, exp_gt, meas - exp_gt
+    if m["kind"] == "echo" and m.get("snr_db") is not None and finite((c.get("echo") or {}).get("snr_1hz_db")) is not None:
         out["snr_expected"] = c["echo"]["snr_1hz_db"]
         out["snr_delta"] = m["snr_db"] - out["snr_expected"]
     return out

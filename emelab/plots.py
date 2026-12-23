@@ -187,7 +187,7 @@ def equation(c) -> str:
         p = deg - i
         t = sig(a, 4, sign=True)
         terms.append(t + ("·x" if p == 1 else f"·x^{p}" if p > 1 else ""))
-    return "y = " + " ".join(terms).lstrip("+")
+    return "y = " + " ".join(terms).lstrip("+").replace(" +", " + ").replace(" -", " − ").replace("-", "−")
 
 
 def correlations(rows: list[dict], target: str, cols: list[str] | None = None, min_n: int = 8) -> list[tuple[str, float, int]]:

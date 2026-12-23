@@ -10,6 +10,8 @@
 - **🗓️ Pianificatore:** a passaggio già iniziato, «Inizio» e «Ore» partivano dall'ora attuale, e l'ultimo passaggio era tagliato alla fine del periodo. Ora sono quelli veri, e il momento migliore è sempre ancora da venire, anche in Assistente («Con chi posso fare QSO in questa finestra?»).
 - **🧭 Assistente, «Pianificare un QSO»:** apriva sempre un errore. Ora le finestre della Luna e la classifica dei corrispondenti funzionano.
 - **🔲 nanoHam, «Nascondi le NanoHam non collegate»:** premuto, bloccava la pagina. Ora funziona.
+- **📊 Analisi:** una misura del Sole con l'ora sbagliata (Sole sotto l'orizzonte) faceva scrivere «nan dB/K» nella media. Ora quella misura non viene contata.
+- **📒 Diario misure, 📡 Log QSO, 📈 Grafici con tanti dati:** troppi decimali nelle tabelle, una voce di legenda per ogni QSO che rimpiccioliva la mappa, colori delle bande diversi dal solito nei grafici, e la direzione del Sole accanto alle misure di cielo freddo e di terra. Corretti.
 - **📡 GPSDO, porta seriale:** «📥 Leggi» dava un errore. Ora mostra fix, satelliti e ora.
 - **🌌 Volta celeste:** all'alba e al tramonto scriveva «crepuscolo» anche col Sole già sopra l'orizzonte. Ora scrive «giorno».
 
@@ -21,6 +23,8 @@
 - **🗓️ Planner:** with a pass already under way, «Start» and «Hours» counted from the current hour, and the last pass was cut at the end of the period. Now they are the true ones, and the best moment is always still to come, in the Assistant too («Who can I work in this window?»).
 - **🧭 Assistant, «Plan a QSO»:** it always opened an error. Now the Moon windows and the ranking of partners work.
 - **🔲 nanoHam, hiding the boards not connected:** pressing the switch froze the page. Now it works.
+- **📊 Analysis:** a Sun measurement with a wrong time (Sun below the horizon) made the average read «nan dB/K». Now that measurement is not counted.
+- **📒 Measurement log, 📡 QSO log, 📈 Charts with a lot of data:** too many decimals in the tables, one legend entry per QSO that made the map small, band colours different from the usual ones in the charts, and the direction of the Sun beside cold-sky and ground readings. Fixed.
 - **📡 GPSDO, serial port:** «📥 Read» gave an error. Now it shows fix, satellites and time.
 - **🌌 Sky dome:** at sunrise and sunset it said «twilight» even with the Sun already up. Now it says «day».
 

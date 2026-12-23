@@ -38,3 +38,72 @@ def test_nanoham_hide_switch_is_one_setting_on_two_pages(tmp_path, monkeypatch):
         at.toggle(key=key).set_value(want).run()
         assert not at.exception
         assert [t.value for t in at.toggle] == [want, want] and ui_nanoham.load_cfg()["hide_off"] is want
+
+
+def _full_log(tmp_path, monkeypatch):
+    from datetime import datetime, timedelta, timezone
+    monkeypatch.setenv("EMELAB_CONFIG", str(tmp_path))
+    from emelab import analysis, db as edb
+    D = edb.DB()
+    D.save_station(callsign="IZ0XXX", locator="JN61PM", lat=41.52, lon=13.29, height_m=100.0)
+    setup = {"band_ghz": 24.048, "D_m": 2.4, "eta_ap": 0.6, "gain_dbi": 53.3, "tx_w": 20, "nf_db": 0.7,
+             "line_loss_db": 0.2, "spill": 0.9, "edge_taper_db": 12}
+    sid = D.save_setup("24", 24.048, setup)
+    t0 = datetime(2026, 11, 20, 11, 15, tzinfo=timezone.utc)
+    for i in range(30):
+        t, b = t0 + timedelta(hours=i), "10G" if i % 2 else "24G"
+        D.add_qso(utc=t, call=f"DL{i}XX" if i % 3 else "OK1KIR", band=b, freq_mhz=24048.1, mode="Q65", rst_sent=str(-10 - i % 7),
+                  rst_rcvd="-12", locator="JN79DW", calc={"ground_km": 939.0, "eme_path_km": 714130.0, "moon_el": 20.0 + i,
+                                                          "moon_az": 120.0, "mutual_spread_hz": 100.0 + i})
+        snap = analysis.snapshot(D.station(), setup, t, {"t_c": 10, "rh": 70})
+        D.add(utc=t, setup_id=sid, band_ghz=24.048, kind=("sun", "moon", "cold_sky", "ground")[i % 4], y_db=3.123456,
+              calc=snap, t_c=10.123456, rh=70)
+    D.commit()
+    return D
+
+
+def test_log_and_diary_with_many_rows(tmp_path, monkeypatch):
+    """Found with a full log: six decimals in the measurements table, «715.0» km, one legend entry per QSO in the map,
+    the direction of the Sun beside a cold-sky reading, «10 GHz» and other colours than the bands' own in the charts."""
+    import json
+    _full_log(tmp_path, monkeypatch)
+
+    def diary():
+        from emelab import db, ui
+        ui._log(db.DB())
+
+    def log():
+        from emelab import db, ui
+        ui._logbook_tab(db.DB())
+
+    def charts():
+        from emelab import db, ui
+        ui._charts_tab(db.DB())
+
+    from emelab import ui
+    assert ui._dec(2)(-0.001) == "0.00" and ui._dec(0)(239.0) == "239" and ui._dec(1)(float("nan")) == ""
+    at = AppTest.from_function(diary, default_timeout=60).run()
+    assert not at.exception
+    df = at.dataframe[0].value
+    assert df[df["Tipo"].str.startswith("Cielo freddo")]["EL"].isna().all()
+    assert df[df["Tipo"].str.startswith("Rumore lunare")]["EL"].notna().all()
+    at = AppTest.from_function(log, default_timeout=60).run()
+    assert not at.exception
+    assert set(next(d.value for d in at.dataframe if "Distanza (km)" in d.value.columns)["Distanza (km)"]) == {"939"}
+    fig = json.loads(at.get("plotly_chart")[0].proto.spec)
+    assert [t["name"] for t in fig["data"] if t.get("showlegend")] == ["10GHz", "24GHz"]
+    at = AppTest.from_function(charts, default_timeout=60).run()
+    assert not at.exception
+    from emelab.logbook import BAND_COLORS
+    cols = {t.get("name"): (t.get("marker") or {}).get("color") for p in at.get("plotly_chart")
+            for t in json.loads(p.proto.spec)["data"]}
+    assert cols["10GHz"] == BAND_COLORS["10G"] and cols["24GHz"] == BAND_COLORS["24G"]
+    at.radio(key="pl_src").set_value("Misure").run()
+    names = {t.get("name") for p in at.get("plotly_chart") for t in json.loads(p.proto.spec)["data"]}
+    assert not at.exception and "cold_sky" not in names and any("Cielo freddo" in (n or "") for n in names)
+
+
+def test_equation_of_a_fit_reads_like_an_equation():
+    from emelab import plots
+    assert plots.equation([-0.0142, -17.34]) == "y = −0.0142·x − 17.34"
+    assert plots.equation([2, 3]) == "y = 2·x + 3"

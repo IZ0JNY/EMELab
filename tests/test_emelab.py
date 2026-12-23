@@ -86,6 +86,19 @@ def test_database_round_trip(tmp_path):
     assert D2.import_csv(csv) == 1
 
 
+def test_measurement_that_cannot_be_compared_gives_no_nan():
+    """Sun below the horizon at the time written, or no noise from it (Y ≤ 0): the Analysis tab said «G/T nan dB/K»,
+    or stopped on the logarithm of a negative number."""
+    night, day = datetime(2026, 11, 20, 23, 0, tzinfo=timezone.utc), datetime(2026, 11, 20, 11, 15, tzinfo=timezone.utc)
+    wx = {"t_c": 10, "rh": 70}
+    rows = [{"kind": "sun", "y_db": y, "calc": analysis.snapshot(STN, SETUP, t, wx)}
+            for t, y in ((night, 10.0), (day, 0.0), (day, -0.3))]
+    for r in rows:
+        assert "gt_delta" not in analysis.evaluate_measurement(r, SETUP)
+    assert analysis.evaluate_measurement(rows[0], SETUP)["y_delta"] is None
+    assert not any("nan" in t for t in analysis.advice(rows, SETUP))
+
+
 def test_weather_station_formats():
     w = weather.parse_station('{"T": 11.7, "H": 87, "P": 1022.9, "W": 3.6, "D": 9.6, "U": 1795990000}')
     assert w["t_c"] == 11.7 and w["rh"] == 87 and abs(w["wind_ms"] - 1.0) < 1e-9

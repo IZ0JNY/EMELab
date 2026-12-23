@@ -880,7 +880,7 @@ def _log(D):
         for r in rows:
             ev = analysis.evaluate_measurement(r, sets[r["setup_id"]]) if r.get("setup_id") in sets else {}
             c = r.get("calc") or {}
-            src = c.get("moon" if r["kind"] in ("moon", "echo", "qso") else "sun") or {}
+            src = c.get(_measure_source(r["kind"])) or {}
             x = r.get("extra") or {}
             tab.append({"ID": r["id"], "UTC": r["utc"].replace("T", " ").replace("Z", ""), "Banda": _bl(r["band_ghz"]), "Tipo": edb.KINDS.get(r["kind"], r["kind"]),
                         "Y (dB)": r["y_db"], "Y atteso": _r(ev.get("y_expected")), "ΔY": _r(ev.get("y_delta")),
@@ -898,7 +898,7 @@ def _log(D):
                            for row in tab])
         col = tr("T Luna (K)")
         st.dataframe(df.style.apply(lambda cc: [f"color: {ASSUMED_COLOR}" if v == v and v is not None else "" for v in cc],
-                                    subset=[col]),
+                                    subset=[col]).format({tr(k): _dec(n) for k, n in _MEAS_DEC.items()}),
                      hide_index=True, width="stretch")
         if df[col].notna().any():
             from emelab import sky
@@ -930,7 +930,24 @@ def _moon_tb_of(r):
 
 
 def _r(v, n=2):
-    return None if v is None or (isinstance(v, float) and math.isnan(v)) else round(v, n)
+    if v is None or (isinstance(v, float) and math.isnan(v)):
+        return None
+    return round(v, n) if n else int(round(v))           # no decimals asked: 715, not 715.0
+
+
+def _measure_source(kind) -> str | None:
+    """The body a measurement is aimed at: its AZ/EL and distance go with it. None (cold sky, ground, focusing, other)
+    when the kind does not say it: the table showed the direction of the Sun, even below the horizon."""
+    return {"sun": "sun", "moon": "moon", "echo": "moon", "qso": "moon", "beacon": "moon"}.get(kind)
+
+
+# decimals of the number columns of the measurements table
+_MEAS_DEC = {"Y (dB)": 2, "Y atteso": 2, "ΔY": 2, "G/T misurato": 2, "ΔG/T": 2, "SNR": 1, "SNR atteso": 1, "T Luna (K)": 0,
+             "EL": 2, "AZ": 2, "AZ letto": 2, "EL letto": 2, "Errore punt. (°)": 3, "MHz": 3, "°C": 1, "UR %": 0, "hPa": 1}
+
+
+def _dec(n: int):
+    return lambda v: f"{v:z.{n}f}" if isinstance(v, (int, float)) and v == v else ""
 
 
 # ------------------------------------------------------------------ analysis
@@ -1627,7 +1644,7 @@ def _station_text(dirb: dict) -> str:
     out = []
     for b, v in sorted(dirb.items()):
         pw = v.get("power_w")
-        out.append(f"{b}: " + " ".join(x for x in ((v.get("antenna") or "").strip(), f"{pw:g} W" if pw else "") if x))
+        out.append(f"{_bl(b) if b else ''}: " + " ".join(x for x in ((v.get("antenna") or "").strip(), f"{pw:g} W" if pw else "") if x))
     return "; ".join(out)
 
 
@@ -2153,9 +2170,19 @@ def _logbook_tab(D):
                "del vero, secondo il taglio basso dell'audio: due stazioni uguali possono leggere valori diversi per lo "
                "stesso segnale. La decodifica non cambia (DL3WDG).")
     cols = lb.BAND_COLORS
-    paths = [(*lb.latlon(q["my_locator"] or my_loc), *lb.latlon(q["locator"]), cols.get(q.get("band"), "#555"),
-              f"{q['call']} {_bl(q.get('band'))}") for q in qs if q.get("locator") and lb.latlon(q["locator"])]
-    st.plotly_chart(world_fig(paths[-300:], height=460), width="stretch")
+    paths = {}                                       # one line per station and band, however many QSOs
+    for q in qs:
+        if q.get("locator") and lb.latlon(q["locator"]):
+            paths[q["call"], q.get("band"), q["locator"]] = (
+                *lb.latlon(q["my_locator"] or my_loc), *lb.latlon(q["locator"]), cols.get(q.get("band"), "#555"),
+                f"{q['call']} {_bl(q.get('band'))}")
+    fig = world_fig(list(paths.values())[-300:], height=460)
+    if len(paths) > 12:                              # many stations: the legend names the bands, not each line
+        for b in sorted({k[1] for k in list(paths)[-300:]}, key=lambda b: _bsk(_bl(b))):
+            fig.add_trace(go.Scatter(x=[None], y=[None], mode="lines", line=dict(color=cols.get(b, "#555"), width=2),
+                                     name=_bl(b), legendgroup="bands"))
+        fig.for_each_trace(lambda t: t.update(showlegend=t.legendgroup == "bands"))
+    st.plotly_chart(fig, width="stretch")
     c = st.columns(3, vertical_alignment="bottom")
     c[0].download_button("⬇️ Esporta ADIF", lb.to_adif(qs, stn.get("callsign") or ""), file_name="emelab_log.adi",
                          mime="text/plain")
@@ -2369,9 +2396,6 @@ def _qso_stats_charts(qs, lb):
     bands = sorted({q.get("band") or "?" for q in qs}, key=lambda b: (order.index(b) if b in order else len(order), b))
     many = len(bands) > 1
 
-    def name(b):
-        return f"{b[:-1]} GHz" if b.endswith("G") and b[:-1].isdigit() else b
-
     def layout(fig, title, top):
         fig.update_layout(title=title, height=300, margin=dict(l=10, r=10, t=40, b=10), barmode="stack",
                           showlegend=many, legend=dict(orientation="h", y=1.12, x=1, xanchor="right", traceorder="normal"))
@@ -2398,8 +2422,8 @@ def _qso_stats_charts(qs, lb):
             m[t.month - 1] += 1
         h_tot, m_tot = [a + x for a, x in zip(h_tot, h)], [a + x for a, x in zip(m_tot, m)]
         color = lb.BAND_COLORS.get(b, "#777")
-        fig.add_bar(x=list(range(24)), y=h, name=name(b), marker_color=color)
-        fig2.add_bar(x=months, y=m, name=name(b), marker_color=color)
+        fig.add_bar(x=list(range(24)), y=h, name=_bl(b), marker_color=color)
+        fig2.add_bar(x=months, y=m, name=_bl(b), marker_color=color)
     cc[0].plotly_chart(layout(fig, "QSO per ora UTC", max(h_tot)), width="stretch")
     cc[1].plotly_chart(layout(fig2, "QSO per mese", max(m_tot)), width="stretch")
     cc = st.columns(2)
@@ -2417,7 +2441,7 @@ def _qso_stats_charts(qs, lb):
                 for x in val[b]:
                     n[min(19, int((x - lo) / size))] += 1
                 tot = [a + x for a, x in zip(tot, n)]
-                fig.add_bar(x=[lo + size * (i + 0.5) for i in range(20)], y=n, width=size, name=name(b),
+                fig.add_bar(x=[lo + size * (i + 0.5) for i in range(20)], y=n, width=size, name=_bl(b),
                             marker_color=lb.BAND_COLORS.get(b, "#777"))
         col.plotly_chart(layout(fig, title, max(tot)), width="stretch")
 
@@ -2435,7 +2459,7 @@ def _prints_tab(D):
         for r in rows:
             ev = analysis.evaluate_measurement(r, sets[r["setup_id"]]) if r.get("setup_id") in sets else {}
             r["_y_exp"], r["_y_delta"] = ev.get("y_expected"), ev.get("y_delta")
-            src = (r.get("calc") or {}).get("sun" if r["kind"] == "sun" else "moon") or {}
+            src = (r.get("calc") or {}).get(_measure_source(r["kind"])) or {}
             r["_el"] = src.get("el")
             r["_tb"] = _moon_tb_of(r) if r["kind"] in ("moon", "echo", "qso") else None
         adv = []
@@ -2551,6 +2575,9 @@ def _charts_tab(D):
     yd = "rst_sent_db" if "rst_sent_db" in cols else ("y_db" if "y_db" in cols else cols[0])
     xd = "moon_el" if "moon_el" in cols else cols[0]
     group = "band" if src == "QSO" else "kind"
+    from emelab.logbook import BAND_COLORS
+    band_col = {_bl(b): col for b, col in BAND_COLORS.items()} if group == "band" else {}
+    gname = lambda g: g if group == "band" else i18n.tr(edb.KINDS.get(g, g))
     if kind == "Correlazioni":
         tgt = st.selectbox("Parametro da spiegare", cols, index=cols.index(yd), format_func=fmt, key="pl_tgt")
         cr = plots.correlations(rows, tgt)
@@ -2584,7 +2611,8 @@ def _charts_tab(D):
     fig = go.Figure()
     if kind == "Istogramma":
         for g in sorted({str(r.get(group)) for r in pts}):
-            fig.add_trace(go.Histogram(x=[r[ycol] for r in pts if str(r.get(group)) == g], name=g, opacity=0.75))
+            fig.add_trace(go.Histogram(x=[r[ycol] for r in pts if str(r.get(group)) == g], name=gname(g), opacity=0.75,
+                                       marker_color=band_col.get(g)))
         fig.update_layout(barmode="overlay", xaxis_title=fmt(ycol), yaxis_title=i18n.tr("Numero"))
         vals = np.array([r[ycol] for r in pts])
         st.caption(i18n.tr("Mediana") + f" {np.median(vals):.2f} · " + i18n.tr("media") + f" {vals.mean():.2f} · σ {vals.std():.2f} · n {len(vals)}")
@@ -2592,10 +2620,10 @@ def _charts_tab(D):
         xv = lambda r: (r["utc"] if xcol == "date" else r[xcol])
         for g in sorted({str(r.get(group)) for r in pts}):
             sub = [r for r in pts if str(r.get(group)) == g]
-            fig.add_trace(go.Scatter(x=[xv(r) for r in sub], y=[r[ycol] for r in sub], mode="markers", name=g,
+            fig.add_trace(go.Scatter(x=[xv(r) for r in sub], y=[r[ycol] for r in sub], mode="markers", name=gname(g),
                                      text=[f"{r.get('call') or r.get('kind') or ''} {r['utc']:%Y-%m-%d %H:%M}" if r.get("utc") else ""
                                            for r in sub], hovertemplate="%{text}<br>x=%{x}<br>y=%{y}<extra></extra>",
-                                     marker=dict(size=8, opacity=0.8)))
+                                     marker=dict(size=8, opacity=0.8, color=band_col.get(g))))
         if fk != "none":
             x = np.array([r[xcol] for r in pts], float)
             y = np.array([r[ycol] for r in pts], float)
