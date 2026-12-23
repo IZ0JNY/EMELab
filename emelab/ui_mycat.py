@@ -64,10 +64,10 @@ def tab(D):
     ui._catalog_box(D, ("LNA", "SW", "PA", "TWT", "TRV"), "mcc")
 
 
-def _wide(notes: bool = False) -> dict:
-    """The columns that the automatic width cuts («0.105 dB/m @ 10.368 GHz»): wide enough for the whole text."""
-    w = {"Dato chiave": 175} | ({"Note": 285, "Guadagno (dB)": 95, "Psat (dBm)": 80, "NF (dB)": 65} if notes else {})
-    return {i18n.tr(k): _st.column_config.Column(width=v) for k, v in w.items()}
+def _wide(tab, *cols) -> dict:
+    """The columns that the automatic width cuts: as wide as their text («0.105 dB/m @ 10.368 GHz», the notes)."""
+    from emelab import ui
+    return ui.whole_cells(tab.to_dict("records"), {i18n.tr(c): 1500 for c in cols})[0]
 
 
 def _key_value(r: dict, ex: dict) -> str:
@@ -108,11 +108,11 @@ def _starter_box(D):
                              "Produttore": i18n.tr(r["maker"]), "Da GHz": _n(r.get("f_lo_ghz")), "A GHz": _n(r.get("f_hi_ghz")),
                              "Guadagno (dB)": _n(r.get("gain_db")), "NF (dB)": _n(r.get("nf_db")),
                              "Psat (dBm)": _n(r.get("psat_dbm")), "Dato chiave": _key_value(r, r.get("extra") or {}),
-                             "Note": i18n.tr(r.get("notes") or ""),
-                             "Già tuo": "✅" if parts._key(r["part"], r["maker"]) in have else ""} for r in rows])
+                             "Già tuo": "✅" if parts._key(r["part"], r["maker"]) in have else "",
+                             "Note": i18n.tr(r.get("notes") or "")} for r in rows])
         tab.columns = [i18n.tr(x) for x in tab.columns]
         ev = st.dataframe(tab, hide_index=True, width="stretch", key=f"mc_st_tab_{band:g}", on_select="rerun",
-                          selection_mode="multi-row", column_config=_wide(True))
+                          selection_mode="multi-row", column_config=_wide(tab, "Sigla", "Produttore", "Dato chiave", "Note"))
         picked = [rows[i] for i in (getattr(getattr(ev, "selection", None), "rows", None) or []) if 0 <= i < len(rows)]
         if st.button(f"➕ {i18n.tr('Aggiungi alla Libreria Componenti')} ({len(picked)})", key="mc_st_add", type="primary",
                      disabled=not picked):
@@ -155,7 +155,7 @@ def _library(D, rows):
                       "Verificato": "⚠️" if r.get("verified") == 0 else "✅"})
     tab = pd.DataFrame(table)
     tab.columns = [i18n.tr(x) for x in tab.columns]
-    st.dataframe(tab, hide_index=True, width="stretch", column_config=_wide())
+    st.dataframe(tab, hide_index=True, width="stretch", column_config=_wide(tab, "Sigla", "Produttore", "Tecnologia", "Dato chiave", "Connettori", "Dove"))
     st.caption("📄 = datasheet salvato su questo PC. ✅ = valori controllati e salvati da te. ⚠️ = preso dai componenti "
                "comuni: controllalo sul tuo datasheet («✏️ Modifica», poi salva).")
     if not show:

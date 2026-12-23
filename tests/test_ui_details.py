@@ -114,3 +114,13 @@ def test_a_better_dish_surface_never_costs_db():
     s = {"band_ghz": 24.048, "D_m": 2.4, "eta_ap": 0.6, "gain_dbi": 53.0, "nf_db": 0.7, "line_loss_db": 0.2, "edge_taper_db": 12}
     r = next(x for x in analysis.improvements(s) if "RMS" in x["label"])
     assert r["d_gt"] > 0.2 and r["d_echo"] == pytest.approx(2 * r["d_gt"])
+
+
+def test_table_texts_are_shown_whole():
+    """Notes were cut in the tables of RF Power, GPSDO, Market and Library: the column is as wide as the text, or the rows wrap."""
+    note = "TWT modificato per 24 GHz; 18.2 W misurati al feed con twist WR-42 diretto (14 W con guida flessibile)"
+    rows = [{"Sigla": "RW1136", "Note": note}, {"Sigla": None, "Note": ""}]
+    cfg, high = ui.whole_cells(rows, {"Sigla": 180, "Note": 1500})
+    assert high is None and cfg["Note"]["width"] > 6 * len(note) and cfg["Sigla"]["width"] < 90
+    cfg, high = ui.whole_cells(rows, {"Note": 440})
+    assert cfg["Note"]["width"] == 440 and high > 64   # Streamlit wraps only over 64 px

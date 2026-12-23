@@ -116,8 +116,9 @@ def _catalogue(models, sets):
         row.update({"Uscite": m.get("outputs", ""), "Interfaccia": m.get("interface", ""),
                     "Stato": "✅ " + i18n.tr("verificato da te") if m.get("verified") else "", "Fonte": m.get("source", "")})
         rows.append(row)
+    from emelab import ui
     st.dataframe(rows, hide_index=True, width="stretch",
-                 column_config={"Modello": _st.column_config.Column(width=275), "Interfaccia": _st.column_config.Column(width=330)})
+                 column_config=ui.whole_cells(rows, {"Modello": 700, "Costruttore": 700, "Uscite": 700, "Interfaccia": 700, "Fonte": 700})[0])
 
 
 def _editor(m):

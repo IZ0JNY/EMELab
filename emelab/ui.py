@@ -3339,6 +3339,21 @@ def _datasheet_url(r: dict) -> str:
     return catalog.search_links(r.get("part") or "", r.get("maker") or "")["Datasheet (web)"]
 
 
+def whole_cells(rows, widest):
+    """column_config and row height that show every text whole. Streamlit cuts a cell wider than its column and wraps
+    it only in rows over 64 px: each column in `widest` is as wide as its text up to that width, then the rows grow."""
+    def size(x):   # px, the 14 px font of the tables: near enough to the real widths, never under
+        return 20 + 14.3 * sum(0.27 if c in " iljI.,:;'|!·°" else 0.36 if c in "tfr()-/[]«»" else 0.85 if c in "mwMW%—@" else
+                               0.63 if c.isupper() else 0.53 if ord(c) < 0x2000 else 0.9 for c in str(x))
+    cfg, lines = {}, 1
+    for c, top in widest.items():
+        w = max([size(c), *(size(r[c]) for r in rows if r.get(c))])
+        cfg[c] = _st.column_config.Column(width=int(min(w, top)))
+        if w > top:
+            lines = max(lines, -int(-(w - 20) // (top - 60)))
+    return cfg, None if lines == 1 else max(66, 12 + 19 * lines)
+
+
 def _catalog_box(D, kinds, key):
     """Devices for the band from EMELab's catalogue (with the user's corrections) and the user's library; every
     device can be corrected by hand or from its datasheet PDF, and the correction can be undone."""
@@ -3370,7 +3385,8 @@ def _catalog_box(D, kinds, key):
                              "Fonte": source(r), "Datasheet": _datasheet_url(r),
                              "Verificato": "✅" if r.get("verified") else "⚠️" if r.get("check") else ""} for r in rows])
         tab.columns = [i18n.tr(x) for x in tab.columns]
-        st.dataframe(tab, hide_index=True, width="stretch")
+        cfg, high = whole_cells(tab.to_dict("records"), {i18n.tr("Sigla"): 180, i18n.tr("Produttore"): 170, i18n.tr("Note"): 450, i18n.tr("Fonte"): 180})
+        st.dataframe(tab, hide_index=True, width="stretch", column_config=cfg, row_height=high)
         st.caption("⚠️ = valori tipici da confermare sul datasheet attuale alla tua frequenza. ✅ = valori inseriti o "
                    "corretti da te (restano su questo PC). Le celle vuote vanno lette dal datasheet: EMELab non inventa i numeri.")
     else:

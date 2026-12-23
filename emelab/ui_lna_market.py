@@ -175,8 +175,10 @@ def tab(D):
                 r["ΔG/T se sostituisce il tuo (dB)"] = _n(gt.get(p["part"]), "{:+.2f}")
             r.update({"Nota": p.get("note") or "", "Datasheet": lna_market.link(p)})
             out.append(r)
+        from emelab import ui
         st.dataframe(out, hide_index=True, width="stretch",
-                     column_config={"Formato": _st.column_config.Column(width=215), "Tecnologia": _st.column_config.Column(width=130), "Datasheet": _st.column_config.LinkColumn("Datasheet", display_text="📄"),
+                     column_config=ui.whole_cells(out, {"Sigla": 1500, "Produttore": 1500, "Formato": 1500, "Tecnologia": 1500, "Prezzo": 1500, "Nota": 1500})[0]
+                     | {"Datasheet": _st.column_config.LinkColumn("Datasheet", display_text="📄"),
                                     "Negozio": _st.column_config.LinkColumn(i18n.tr("Negozio"), display_text="🛒")})
         st.caption(i18n.tr("Clic su 📄 per aprire il datasheet nel browser, su 🛒 per la pagina del prezzo. Prezzi per 1 pezzo "
                            "come letti dal distributore nel giorno indicato, IVA e spedizione escluse; vuoto = prezzo non "

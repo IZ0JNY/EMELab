@@ -60,8 +60,8 @@ def items(band: float) -> list[dict]:
         loss = wg_loss_db_m(a, b, band)
         out.append(dict(category="waveguide", part=f"Guida {name}", maker="—", f_lo_ghz=lo, f_hi_ghz=hi,
                         extra={"waveguide": name, "loss_db_m": round(loss, 3) if loss else None, "loss_f_ghz": band},
-                        notes=f"{a * 25.4:.3f} × {b * 25.4:.3f} mm; perdita del rame ideale a {band:g} GHz (ottone e "
-                              "alluminio perdono di più)", source="dimensioni standard EIA, formula TE10", check=True))
+                        notes=f"{a * 25.4:.3f} × {b * 25.4:.3f} mm; rame ideale: ottone e alluminio perdono di più",
+                        source="dimensioni standard EIA, formula TE10", check=True))
     c = _CONN_FOR.get(band)
     for name, a, b, lo, hi, use in WAVEGUIDES:
         if c and use == band:
