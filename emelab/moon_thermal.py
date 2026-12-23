@@ -16,9 +16,9 @@ exp(−z / (L·cos θt)) (L = power penetration depth of the band, θt = emissio
 ε' = 2.7), times the Fresnel emissivity (mean of H and V). L = 4.37 / f(GHz) metres, about 14.6 wavelengths: fitted to
 the brightness curves over the lunar day of Di Carlofelice & Tognolatti (Icarus 357, 114240, 2021) at 7.8, 19.35 and
 37 GHz. Above 37 GHz it is extrapolated: a prediction, to be corrected with the dielectric constant of the regolith
-measured at those frequencies. It is deeper at 10 GHz (small swing, long lag), shallower at 47 GHz and above. The disc mean
-T0 is that of sky.MOON_TB; the swing is not, and comes out about half of the T1 of that table. The heat map follows the
-Sun with that lag («si riscalda, poi ruota»).
+measured at those frequencies. It is deeper at 10 GHz (small swing, long lag), shallower at 47 GHz and above. The disc
+mean T0 is that of sky.MOON_TB, whose swing T1 and lag come from this model. The heat map follows the Sun with that lag
+(«si riscalda, poi ruota»).
 
 Beam: Gaussian main lobe of the band's half-power width. The Moon-noise response is the map convolved with the beam;
 its peak is where a noise cross (emelab/recenter.py) centres the dish. With a uniform Moon that is the centre of the

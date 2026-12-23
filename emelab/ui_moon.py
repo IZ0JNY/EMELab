@@ -242,9 +242,11 @@ def _live(D, stn):
                          help=i18n.tr("rispetto al caso ideale: Luna al perigeo e allo zenit, stesso meteo e ricevitore.") +
                          " " + i18n.tr("Distanza") + f" {dg['dist']:+z.2f} dB · " + i18n.tr("atmosfera (andata e ritorno)") +
                          f" {_fmt(dg['atm'], '{:+z.2f}')} dB · " + i18n.tr("rumore di cielo") + f" {_fmt(dg['noise'], '{:+z.2f}')} dB")
-            if key in ("76G", "134G"):
+            if key in ("47G", "76G", "134G"):
                 st.markdown(f"<span style='color:{ASSUMED_COLOR};font-size:0.85em'>" + html.escape(
-                    i18n.tr("Tb della Luna presunta: estrapolata dalle misure a 10–47 GHz")) + "</span>",
+                    i18n.tr("Tb della Luna presunta: la variazione nel mese è una previsione oltre i 37 GHz") if key == "47G" else
+                    i18n.tr("Tb della Luna presunta: media estrapolata dalle misure a 10–47 GHz, "
+                            "variazione nel mese prevista oltre i 37 GHz")) + "</span>",
                     unsafe_allow_html=True)
             if b["setup_assumed"]:
                 st.markdown(f"<span style='color:{ASSUMED_COLOR};font-size:0.85em'>" +

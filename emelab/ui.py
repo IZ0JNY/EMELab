@@ -842,7 +842,7 @@ def _moon_tb_box(c):
     cols[0].metric("Temperatura della Luna (Tb)", f"{m['tb']:.0f} K",
                    help=i18n.tr("temperatura di brillanza media del disco nella banda, dal modello") +
                    f" Tb = T0 + T1·cos(Φ − ξ) ({_moon_tb_src(m)}). " +
-                   i18n.tr("È l'emissione dei primi centimetri di suolo, non la temperatura della superficie all'infrarosso "
+                   i18n.tr("È l'emissione del suolo sotto la superficie, non la temperatura della superficie all'infrarosso "
                            "(da circa 100 K di notte a 390 K a mezzogiorno lunare)."))
     if m.get("tb_t0") is not None:
         cols[1].metric("Intervallo nel mese", f"{m['tb_min']:.0f}–{m['tb_max']:.0f} K",
@@ -901,10 +901,11 @@ def _log(D):
                                     subset=[col]).format({tr(k): _dec(n) for k, n in _MEAS_DEC.items()}),
                      hide_index=True, width="stretch")
         if df[col].notna().any():
-            from emelab import sky
+            src = sorted({_moon_tb_src((r.get("calc") or {}).get("moon") or {}) for r in rows      # older rows keep the
+                          if r["kind"] in ("moon", "echo", "qso") and _moon_tb_of(r) is not None})   # model they were saved with
             st.markdown(f"<span style='color:{ASSUMED_COLOR};font-size:0.85em'>" + i18n.tr("presunto") + "</span>"
                         "<span style='font-size:0.85em'>: " + i18n.tr("T Luna = temperatura di brillanza della Luna nella banda "
-                        "al momento della misura, dal modello") + f" {sky.MOON_TB_SOURCE}</span>", unsafe_allow_html=True)
+                        "al momento della misura, dal modello") + f" {' · '.join(src)}</span>", unsafe_allow_html=True)
         c = st.columns(3)
         dl = c[0].selectbox("Elimina misura (ID)", [None] + [r["id"] for r in rows], key="em_del_m",
                             format_func=lambda i: "—" if i is None else str(i))

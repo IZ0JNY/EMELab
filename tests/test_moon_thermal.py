@@ -47,11 +47,13 @@ def test_equator_swings_like_tognolatti(f_ghz, swing):
 
 
 @pytest.mark.parametrize("band", [10, 24, 47, 76, 134])
-def test_disc_average_keeps_the_measured_mean(band):
-    """Disc-average Tb over the lunar day: the mean is T0 of sky.MOON_TB, the maximum comes after full Moon."""
-    m0, m1, lag = mt.harmonic(*mt.day_curve(float(band)))
-    assert m0 == pytest.approx(sky.MOON_TB[band][0], abs=1.0)
-    assert 0 < m1 < sky.MOON_TB[band][1] and 0 < lag < 60
+def test_moon_table_is_the_thermal_model(band):
+    """sky.MOON_TB, used for the noise measurements, and the heat map agree: mean, swing and lag over the lunar day."""
+    t0, t1, lag = sky.MOON_TB[band]
+    m0, m1, mlag = mt.harmonic(*mt.day_curve(float(band)))
+    assert m0 == pytest.approx(t0, abs=1.0)
+    assert m1 == pytest.approx(t1, abs=0.6)
+    assert mlag == pytest.approx(lag, abs=0.6)
 
 
 @pytest.mark.parametrize("band, hpbw, offset", [(10, 0.82, 0.0039), (24, 0.35, 0.0122), (47, 0.18, 0.0768),
