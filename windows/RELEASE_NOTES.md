@@ -4,9 +4,11 @@
 
 ### 🇮🇹 Novità
 - **🟡 EVE:** nella tabella dei bersagli Tau A, Cas A e Cyg A erano descritti rispetto a Venere («3–4 volte», «poco più»), ma Venere cambia molto con la distanza e i numeri accanto dicevano altro. Ora la descrizione è sempre vera.
+- **🎯 Tracking, centra col rumore:** mentre EMELab verificava una correzione il grafico si abbassava e i numeri degli assi si accavallavano. Ora si leggono.
 
 ### 🇬🇧 What's new
 - **🟡 EVE:** in the target table Tau A, Cas A and Cyg A were described against Venus («3–4 times», «a little more»), but Venus changes a lot with its distance and the numbers beside them said otherwise. Now the description always holds.
+- **🎯 Tracking, centre on the noise:** while EMELab checked a correction the chart became lower and the axis numbers ran into each other. Now they can be read.
 
 ## EMELab 0.2.9 BETA TEST per Windows / for Windows
 

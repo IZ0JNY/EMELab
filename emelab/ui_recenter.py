@@ -230,7 +230,7 @@ def _heatmap(job, height=360, big=""):
     if not job.cells:
         return
     ax, z = rc.smooth(job.cells, vals[1] - vals[0], rc.width_deg(job.hpbw_deg), span=max(vals))
-    fig = go.Figure(go.Heatmap(x=ax, y=ax, z=z, colorscale=SCALE, zsmooth="best", colorbar=dict(title="dB", thickness=12),
+    fig = go.Figure(go.Heatmap(x=ax, y=ax, z=z, colorscale=SCALE, zsmooth="best", colorbar=dict(title="dB", thickness=12, nticks=3 if height < 200 else 0),
                                hovertemplate="AZ %{x:+.2f}° · EL %{y:+.2f}° · %{z:.2f} dB<extra></extra>"))
     fig.add_trace(go.Scatter(x=[c["az"] for c in job.cells], y=[c["el"] for c in job.cells], mode="markers", hoverinfo="skip",
                              marker=dict(size=2.5, color="rgba(60,70,80,.45)")))      # where it was really measured
@@ -249,7 +249,8 @@ def _heatmap(job, height=360, big=""):
                       xaxis=dict(title=i18n.tr("Offset AZ dal centro (°)" if mesh else "Offset AZ (°)"), zeroline=False,
                                  dtick=tick if height >= 360 else 2 * tick, tickangle=0,     # few labels where it is narrow
                                  range=[-m, m]),
-                      yaxis=dict(title=i18n.tr("Offset EL dal centro (°)" if mesh else "Offset EL (°)"), dtick=tick, zeroline=False,
+                      yaxis=dict(title=i18n.tr("Offset EL dal centro (°)" if mesh else "Offset EL (°)"), zeroline=False,
+                                 dtick=2 * tick if height < 200 else tick,      # low while a correction is checked
                                  range=[-m, m]))
     if big:                                              # same scale in AZ and EL
         fig.update_layout(xaxis_constrain="domain", yaxis=dict(scaleanchor="x", constrain="domain"))
@@ -273,6 +274,7 @@ def _cross_table(job, height=360, big=""):
     fig = go.Figure(go.Scatter(x=xs, y=ys, mode="markers+text", text=[f"{z:+z.2f} dB" for z in zs],
                                textposition=["bottom left" if not x and not y else "middle right" if not x else "top center"
                                              for x, y in zip(xs, ys, strict=True)], hoverinfo="skip",      # never on a line or a point
+                               textfont=dict(size=12 if height > 200 else 10),
                                marker=dict(size=26 if height > 200 else 16, color=zs, colorscale=SCALE, cmin=min(zs + [-0.5]), cmax=0.05,
                                            line=dict(width=1, color="#495057"))))
     r = job.result

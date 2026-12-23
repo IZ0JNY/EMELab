@@ -252,3 +252,19 @@ def test_steps_of_a_map_do_not_move_the_useful_window(monkeypatch):
     assert rc.steady_offset() == (0.2, -0.1)                  # also with a step half written (offset yes, count not yet)
     job.state = "fatta"                                       # the correction sent with «Applica» stays: it counts
     assert rc.steady_offset() == (-1.8, 1.4)
+
+
+@pytest.mark.parametrize("cls", [rc.Raster, rc.Mesh])
+def test_axis_numbers_have_room_in_the_low_chart(cls, monkeypatch):
+    """While a correction is checked the chart is 150 px high: nine numbers on the EL axis ran into each other (23/12)."""
+    from emelab import ui_recenter
+    figs = []
+    monkeypatch.setattr(ui_recenter.st, "plotly_chart", lambda fig, **k: figs.append(fig), raising=False)
+    job = cls(0.352, lambda: {}, 2.4, lambda a, b: {})
+    job.cells = [{"az": a, "el": e, "db": -a * a - e * e} for a, e in job.grid_points()]
+    for h in (150, 215):
+        ui_recenter._heatmap(job, h)
+    for fig in figs:
+        y = fig.layout.yaxis
+        numbers = int((y.range[1] - y.range[0]) / y.dtick) + 1
+        assert (fig.layout.height - 72) / numbers >= 15
