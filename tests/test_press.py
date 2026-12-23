@@ -122,3 +122,18 @@ def test_every_parameter_of_the_charts_has_a_name(tmp_path, monkeypatch):
     finally:
         i18n.set_lang("it")
     assert set(same) <= {"Mutual spread (Hz)"}, same
+
+
+def test_time_axis_with_numpy_dates_can_be_zoomed():
+    """The fitted line of the time series has numpy dates: no zoom buttons and English months in the Italian page."""
+    import datetime as dt
+    import numpy as np
+    import plotly.graph_objects as go
+    from emelab import charts, i18n
+    t = [dt.datetime(2026, 7, 1, tzinfo=dt.timezone.utc), dt.datetime(2026, 12, 1, tzinfo=dt.timezone.utc)]
+    fig = go.Figure([go.Scatter(x=t, y=[1, 2]),
+                     go.Scatter(x=np.array(["2026-07-01", "2026-12-01"], "datetime64[ns]"), y=[1, 2])])
+    lo, hi, is_date, _ = charts._extent(fig, "x")
+    assert is_date and round((hi - lo) / 86_400_000) == 153
+    i18n._date_ticks(fig)
+    assert fig.layout.xaxis.tickformatstops

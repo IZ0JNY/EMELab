@@ -4115,7 +4115,7 @@ def _wizard(D):
     elif goal == "analyse":
         st.info("Nella scheda 📈 Grafici puoi mettere in relazione i rapporti dei QSO con elevazione, spread, distanza, "
                 "umidità…; «Correlazioni» ti mostra cosa va insieme ai tuoi risultati. In 📉 Statistiche QSO trovi le "
-                "distribuzioni e la mappa.")
+                "distribuzioni, in 📡 Log QSO la mappa.")
 
 
 def _wz_plan(D, stn, hz, fc):
