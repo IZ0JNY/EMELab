@@ -757,6 +757,7 @@ def _qe_take(force: bool = False):
 
 def _qe_defaults_cb(tq, te, sfu):
     S["qe_tq"], S["qe_te"], S["qe_sfu"] = round(tq, 1), te, round(sfu, 1)
+    S["qe_start"] = {"qe_tq": S["qe_tq"], "qe_te": te, "qe_sfu": S["qe_sfu"]}
 
 
 def qe_box(D):
@@ -780,8 +781,9 @@ def qe_box(D):
     sfu0 = qe_calc.sfu_at(flux, f)
     # Streamlit forgets the fields while Moon or cold sky is shown: the values are kept apart and put back
     keep = S.setdefault("qe_keep", {})
-    for k, v in (("qe_tq", round(tq0, 1)), ("qe_te", qe_calc.TE_DEFAULT), ("qe_sfu", round(sfu0, 1)),
-                 ("qe_yeq", 0.0), ("qe_ysq", 0.0)):
+    # what EMELab put in at the start: TQ follows the elevation, so later on its suggestion is another one
+    start = S.setdefault("qe_start", {"qe_tq": round(tq0, 1), "qe_te": qe_calc.TE_DEFAULT, "qe_sfu": round(sfu0, 1)})
+    for k, v in (*start.items(), ("qe_yeq", 0.0), ("qe_ysq", 0.0)):
         S[k] = S[k] if k in S and S.get("qe_shown") else keep.get(k, v)
     _qe_take()
 
@@ -806,8 +808,8 @@ def qe_box(D):
     if S.get("nz_y_ground") or S.get("nz_y_sun"):
         c[5].button("⬇️ " + i18n.tr("Ultime letture"), key="qe_take", width="stretch", on_click=_qe_take, args=(True,))
     keep.update(qe_tq=tq, qe_te=te, qe_yeq=yeq, qe_ysq=ysq, qe_sfu=sfu)
-    assumed = [n for n, v, v0 in (("TQ", tq, tq0), ("TE", te, qe_calc.TE_DEFAULT), ("SFU", sfu, sfu0))
-               if abs(v - v0) < 0.06]
+    assumed = [n for n, v, v0, k in (("TQ", tq, tq0, "qe_tq"), ("TE", te, qe_calc.TE_DEFAULT, "qe_te"),
+                                     ("SFU", sfu, sfu0, "qe_sfu")) if min(abs(v - v0), abs(v - start[k])) < 0.06]
     if assumed:
         st.markdown(f"<span style='color:{ASSUMED_COLOR};font-size:0.85rem'>● {', '.join(assumed)} "
                     + html.escape(i18n.tr("presunto")) + " · " + html.escape(i18n.tr(

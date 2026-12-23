@@ -180,3 +180,48 @@ def test_dish_and_cold_sky_names_leave_the_crosshair_free():
             s = _label_sides([(dish, 190.0, float(el)), (cold, 190.4, el + 0.3)], star, (dish, cold))
             assert s[dish] != s[cold], (el, star, s)
     assert _off_cross("x", "bottom center").endswith("<br>x") and _off_cross("x", "top center").startswith("x<br>")
+
+
+def test_qe_start_values_stay_marked_as_assumed(monkeypatch):
+    """TQ starts from the elevation of the Moon: a few minutes later it was no longer called assumed, though untouched."""
+    from streamlit.testing.v1 import AppTest
+
+    def page():
+        import streamlit as st
+        from emelab import qe_calc, ui_noise
+        qe_calc.tq_suggested = lambda f, el: st.session_state["now"]
+        ui_noise._expected = lambda *a, **k: (None, None)
+        ui_noise.active.setup = lambda D: {"band_ghz": 24.048}
+        st.session_state["qe_shown"] = True
+        ui_noise.qe_box({})
+
+    def assumed(at):
+        return next((m.value for m in at.markdown if "●" in m.value), "")
+    from emelab import qe_calc, ui_noise
+    for o, n in ((qe_calc, "tq_suggested"), (ui_noise, "_expected"), (ui_noise.active, "setup")):
+        monkeypatch.setattr(o, n, getattr(o, n))                 # put back at the end
+    at = AppTest.from_function(page)
+    at.session_state["now"] = 103.5
+    at.run(timeout=30)
+    assert not at.exception and "TQ, TE, SFU" in assumed(at)
+    at.session_state["now"] = 104.4                              # the Moon has moved
+    at.run()
+    assert at.number_input(key="qe_tq").value == 103.5 and "TQ, TE, SFU" in assumed(at)
+    at.number_input(key="qe_tq").set_value(80.0).run()           # typed by hand: not assumed any more
+    assert "TQ" not in assumed(at) and "TE, SFU" in assumed(at)
+    at.button(key="qe_defaults").click().run()
+    assert at.number_input(key="qe_tq").value == 104.4 and "TQ, TE, SFU" in assumed(at)
+
+
+def test_stop_stays_in_the_other_tabs_during_apply_offset(monkeypatch):
+    from types import SimpleNamespace
+
+    from emelab import dish, ui_dish
+    shown = []
+    monkeypatch.setattr(ui_dish.st, "button", lambda *a, **k: shown.append(k.get("key")))
+    monkeypatch.setattr(ui_dish, "_quick_js", lambda: None)
+    for armed, applying, there in ((True, "", True), (False, "fermo la parabola", True), (False, "", False)):
+        monkeypatch.setattr(dish, "_one", SimpleNamespace(open=True, armed=armed, applying=applying))
+        shown.clear()
+        ui_dish.sidebar_stop()
+        assert bool(shown) == there

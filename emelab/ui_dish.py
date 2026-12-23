@@ -883,7 +883,7 @@ def _import_box(d):
 def sidebar_stop():
     """The STOP stays at hand in the other tabs too, while the motors are enabled."""
     d = dish._one
-    if d is None or not d.open or not d.armed:
+    if d is None or not d.open or not (d.armed or d.applying):     # Apply offset locks them for a moment, then goes on
         return
     _st.html(CSS)
     with st.container(key="dish_estop_side"):
