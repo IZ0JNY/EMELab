@@ -564,15 +564,18 @@ def _windows(key, lat, lon, h, az, el, off, radec, start, days=7.0):
     return dish.windows(key, {"lat": lat, "lon": lon, "height_m": h}, {"az": az, "el": el}, start, days, off, radec)
 
 
+PASS_H = 18                      # no pass lasts longer: from so long before now the one going on is found from its true start
+
+
 def _windows_now(D, d, days=7.0):
     k = _shown(d)
     stn, lim = D.station() or {}, _useful_limits(d)
     if k not in dish.TARGETS or stn.get("lat") is None or stn.get("lon") is None or not lim["az"] or not lim["el"]:
         return []
     now = datetime.now(timezone.utc)
-    start = now.replace(minute=0, second=0, microsecond=0)
+    start = now.replace(minute=0, second=0, microsecond=0) - timedelta(hours=PASS_H)
     w = _windows(k, stn["lat"], stn["lon"], stn.get("height_m") or 0.0, lim["az"], lim["el"], (round(d.off["az"], 1), round(d.off["el"], 1)),      # 0.1° is less than a minute: a 0.01° step does not start it again
-                 _radec() if k == "radec" else None, start, days)
+                 _radec() if k == "radec" else None, start, days + PASS_H / 24)
     return [x for x in w if x[1] > now]
 
 
@@ -609,7 +612,7 @@ def _pass_chart(D):
         return
     now = datetime.now(timezone.utc)
     w = _windows_now(D, d)
-    t0 = (min(now, w[0][0]) if w and (w[0][0] - now).total_seconds() < 16 * 3600 else now) - timedelta(hours=1)
+    t0 = max((min(now, w[0][0]) if w else now) - timedelta(hours=1), now - timedelta(hours=10))
     ts = [t0 + timedelta(minutes=10 * i) for i in range(109)]
     el = [dish.target_azel(k, t, stn, _radec())[1] for t in ts]
     fig = go.Figure(go.Scatter(x=[_local(t) for t in ts], y=el, line=dict(color=GOLD, width=2.5), name=dish.TARGETS[k]))

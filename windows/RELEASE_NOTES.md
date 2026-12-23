@@ -11,6 +11,8 @@
 - **📉 Statistiche QSO:** negli istogrammi mancava il QSO con il valore più alto.
 - **🗺️ Mappe e cielo:** i nomi non si coprono più tra loro e non si tagliano ai bordi in Volta celeste, in Dpol, sulla Luna e su Venere.
 - **📈 Errore di tracking:** nei primi minuti l'asse ripeteva la stessa ora senza i secondi, e la scritta HPBW/10 finiva sotto la legenda.
+- **🌙 Finestra utile:** a passaggio già iniziato l'ora «dalle» e la durata partivano dall'ora attuale. Ora sono quelle vere.
+- **🟡 EVE:** il disturbo del Sole era calcolato con un flusso presunto troppo basso (200 SFU invece di 600).
 - **📋 Tabelle:** note e fonti si leggono intere in RF Power, GPSDO, Mercato componenti e Libreria Componenti.
 - **📊 Analisi:** «Superficie della parabola» dava una perdita invece di un guadagno se nella configurazione mancava l'errore RMS.
 - **📡 Centra col rumore:** il riquadro non si taglia più se SDRconnect si chiude dopo una mappa.
@@ -28,6 +30,8 @@
 - **📉 QSO statistics:** the histograms left out the QSO with the highest value.
 - **🗺️ Maps and sky:** the names no longer cover each other and are no longer cut at the edges in Sky dome, in Dpol, on the Moon and on Venus.
 - **📈 Tracking error:** the HPBW/10 label was hidden under the legend.
+- **🌙 Useful window:** with the pass already going on, «from» and the duration started at the current hour. Now they are the true ones.
+- **🟡 EVE:** the disturbance of the Sun was worked out with an assumed flux that was too low (200 SFU instead of 600).
 - **📋 Tables:** notes and sources are shown whole in RF Power, GPSDO, Market Survey and Device Library.
 - **📊 Analysis:** «Dish surface» gave a loss instead of a gain if the setup had no RMS error.
 - **📡 Centre on the noise:** the box is no longer cut if SDRconnect closes after a map.

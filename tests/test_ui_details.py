@@ -197,6 +197,33 @@ def test_status_line_leaves_out_whole_items_and_never_the_warning(monkeypatch):
     assert ".dbits{" in ui_dish.CSS and "flex-wrap:wrap" in ui_dish.CSS
 
 
+def test_a_pass_going_on_keeps_its_true_start(monkeypatch):
+    """Seen 23/12: «from 19:00» or «from 21:00» for the same Moon, only because it was opened at that hour."""
+    from datetime import timezone
+    from types import SimpleNamespace as NS
+
+    from emelab import dish, ui_dish
+    stn = {"lat": 41.525, "lon": 13.274, "height_m": 200.0}
+    d = NS(off={"az": 0.0, "el": 0.0})
+    monkeypatch.setattr(ui_dish, "_shown", lambda d: "moon")
+    monkeypatch.setattr(ui_dish, "_useful_limits", lambda d: {"az": (80.5, 209.5), "el": (-.5, 89.5)})
+    got = []
+    for h, m in ((16, 30), (18, 41), (20, 1), (22, 20)):
+
+        class Clock(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return datetime(2026, 12, 22, h, m, tzinfo=timezone.utc)
+        monkeypatch.setattr(ui_dish, "datetime", Clock)
+        w = ui_dish._windows_now(NS(station=lambda: stn), d)
+        assert w[0][1] > Clock.now() and len(w) >= 6
+        got.append(w[0])
+    for a, b, e in got[1:]:
+        assert abs((a - got[0][0]).total_seconds()) < 30 and abs((b - got[0][1]).total_seconds()) < 30 and abs(e - got[0][2]) < .2
+    assert dish.reachable("moon", got[0][0] + timedelta(minutes=2), stn, {"az": (80.5, 209.5), "el": (-.5, 89.5)}, (0, 0), None)[0]
+    assert not dish.reachable("moon", got[0][0] - timedelta(minutes=2), stn, {"az": (80.5, 209.5), "el": (-.5, 89.5)}, (0, 0), None)[0]
+
+
 def test_useful_label_stays_clear_of_the_now_line_and_of_the_pass():
     """«useful 19:00–23:28» had the line of now through it; every day of a year, Moon, Sun and Venus."""
     from datetime import datetime, timedelta, timezone
