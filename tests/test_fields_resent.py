@@ -15,6 +15,7 @@ def _page():
     st.radio("Tipo", ["SSPA", "TWT"], key="kind")
     st.number_input("Potenza", 1.0, 100.0, key="watt")
     st.button("ok", key="ok")
+    st.dataframe([{"a": 1}], key="tab", on_select="rerun")
 
 
 def _sent(at):
@@ -29,6 +30,7 @@ def test_value_is_sent_again_when_the_field_was_not_in_the_page_before():
     at.session_state["fields_drawn"] = set()                    # the page in between was cut short
     at.run()
     assert _sent(at) == (True, True)
+    assert not at.dataframe[0].proto.selection_state            # the selection of a table is not a field
     assert at.radio(key="kind").value == "TWT" and at.number_input(key="watt").value == 18.2
 
 

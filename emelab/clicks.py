@@ -86,8 +86,8 @@ def _values_always_sent() -> bool:
         if drawn is None or ctx.fragment_ids_this_run or user_key is None or metadata.value_type not in _VALUES:
             return result
         drawn.add(metadata.id)
-        if metadata.id in ctx._emelab_before or result.value_changed:
-            return result
+        if metadata.id in ctx._emelab_before or result.value_changed or isinstance(result.value, dict):
+            return result                                   # dict: the selection in a table or chart, not a field
         return replace(result, value_changed=True)
     register_widget._emelab = True
     SessionState.register_widget = register_widget
