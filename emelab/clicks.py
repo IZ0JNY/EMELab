@@ -15,6 +15,10 @@ fields of the first tab and the server does not know it. Drawn again they showed
 as a choice and it was saved (the TWT of 24 GHz became an SSPA). Streamlit sends a value only when it has changed: here
 it is sent every time the field was not in the page drawn just before (page_starts).
 
+A section that closes by itself: the browser knows sections, inner tabs and pop-ups without a key by their place in the
+page. A warning above that comes or goes moves them, and they were drawn again closed (tabs: at the first one), with the
+result just asked for inside. place_key gives each one a key made of the line of code that draws it.
+
 A field the page moves by itself (the time of EVE, Dpol, Sky dome at every minute): a request that left the browser just
 before the new value arrived still carries the old one, and it looked like a time chosen by hand: the clock stopped. An
 automatic request never carries a choice, so its fields are taken out like its presses (only_the_clock); in the request
@@ -22,6 +26,8 @@ of a press on something else, a field that still has the value it had before the
 """
 from __future__ import annotations
 
+import os
+import sys
 import time
 
 _LATE_S = 5.0                    # longer than any page takes to reach the browser
@@ -110,6 +116,40 @@ def _late_values() -> bool:
     set_widgets_from_proto._emelab = True
     SessionState.set_widgets_from_proto = set_widgets_from_proto
     return True
+
+
+def place_key(kind: str, depth: int = 2) -> str | None:
+    """The key of a section, tab row or pop-up that has none: where in the code it is drawn and, for a line that draws
+    several, which one. A part of the page that refreshes alone finds the keys of the whole page again."""
+    from streamlit.runtime.scriptrunner import get_script_run_ctx
+    ctx = get_script_run_ctx()
+    if ctx is None:
+        return None
+    if getattr(ctx, "_emelab_places", (None,))[0] is not ctx.cursors:      # a new run (Streamlit makes new cursors)
+        ctx._emelab_places = (ctx.cursors, {}, {})
+        if not ctx.fragment_ids_this_run or "places_drawn" not in ctx.session_state:
+            ctx.session_state["places_drawn"] = {}
+    _, count, inside = ctx._emelab_places
+    frame = sys._getframe(depth)
+    line = f"{kind}_{os.path.basename(frame.f_code.co_filename)[:-3]}_{frame.f_lineno}"
+    part = _part_of_page()
+    k = inside[line, part] = inside.get((line, part), -1) + 1
+    places = ctx.session_state["places_drawn"]
+    if ctx.fragment_ids_this_run and (line, part, k) in places:
+        return f"{line}_{places[line, part, k]}"
+    n = count[line] = count.get(line, -1) + 1
+    if ctx.fragment_ids_this_run:
+        n = 1 + max([v for (l, _, _), v in places.items() if l == line], default=-1)      # new in this part
+    places[line, part, k] = n
+    return f"{line}_{n}"
+
+
+def _part_of_page() -> str | None:
+    try:
+        from streamlit.runtime.scriptrunner_utils.script_run_context import ThreadState
+        return ThreadState.get().fragment_id
+    except (ImportError, AttributeError, LookupError, RuntimeError):
+        return None
 
 
 def page_starts(state) -> None:

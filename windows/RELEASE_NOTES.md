@@ -14,6 +14,7 @@
 - **📒 Diario misure, 📡 Log QSO, 📈 Grafici con tanti dati:** troppi decimali nelle tabelle, una voce di legenda per ogni QSO che rimpiccioliva la mappa, colori delle bande diversi dal solito nei grafici, e la direzione del Sole accanto alle misure di cielo freddo e di terra. Corretti.
 - **🗂️ Clic veloci tra le schede:** passando in fretta da una scheda all'altra i campi potevano tornare alla prima scelta e restare salvati così (per esempio il TWT dei 24GHz diventava SSPA). Corretto in tutte le schede. Controlla una volta la tua scelta in ⚡ RF Power.
 - **🕒 Orologio di EVE, Dpol, Volta celeste e Mappa termica:** premendo un pulsante proprio al cambio del minuto l'ora poteva fermarsi da sola. Ora si ferma solo se la cambi tu.
+- **📂 Sezioni che si chiudevano da sole:** quando un avviso in alto spariva (per esempio «Previsioni non disponibili»), le sezioni aperte sotto si richiudevano e le schede interne tornavano alla prima. Ora restano come le hai lasciate.
 - **🖨️ Stampa PDF:** nel diario e nel log alcune scritte e intestazioni erano tagliate. Ora si leggono intere. Sulle etichette QSL il modo è «Q65» e non «MFSK», e gli indirizzi lunghi vanno a capo.
 - **📡 GPSDO, porta seriale:** «📥 Leggi» dava un errore. Ora mostra fix, satelliti e ora.
 - **🌌 Volta celeste:** all'alba e al tramonto scriveva «crepuscolo» anche col Sole già sopra l'orizzonte. Ora scrive «giorno».
@@ -30,6 +31,7 @@
 - **📒 Measurement log, 📡 QSO log, 📈 Charts with a lot of data:** too many decimals in the tables, one legend entry per QSO that made the map small, band colours different from the usual ones in the charts, and the direction of the Sun beside cold-sky and ground readings. Fixed.
 - **🗂️ Quick clicks between tabs:** going quickly from one tab to another, the fields could go back to their first option and stay saved so (for example the 24GHz TWT became an SSPA). Fixed in every tab. Check your choice in ⚡ RF Power once.
 - **🕒 Clock of EVE, Dpol, Sky dome and Heat map:** pressing a button right as the minute changed could stop the time by itself. Now it stops only when you change it.
+- **📂 Sections that closed by themselves:** when a warning above went away (for example «Forecast not available»), the open sections below closed and the inner tabs went back to the first one. Now they stay as you left them.
 - **🖨️ PDF prints:** in the measurement log and the QSO log some texts and headers were cut. Now they can be read whole. On the QSL labels the mode is «Q65», not «MFSK», and long addresses wrap.
 - **📡 GPSDO, serial port:** «📥 Read» gave an error. Now it shows fix, satellites and time.
 - **🌌 Sky dome:** at sunrise and sunset it said «twilight» even with the Sun already up. Now it says «day».

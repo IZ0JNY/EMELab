@@ -16,6 +16,8 @@ import locale
 import os
 import re
 
+from emelab import clicks
+
 LANGS = {"it": "Italiano", "en": "English"}
 INNO_LANG = {"italian": "it", "english": "en"}
 
@@ -315,6 +317,8 @@ def _date_ticks(fig) -> None:
 
 
 def _call(fn, name, *args, **kw):
+    if name in ("expander", "tabs", "popover") and kw.get("key") is None:
+        kw["key"] = clicks.place_key(name)                  # stays open, or on its tab, when a line above goes away
     if name in ("dataframe", "data_editor"):
         kw.setdefault("placeholder", "")                    # an empty cell is empty, never "None"
     if name == "plotly_chart" and args and _lang == "it":

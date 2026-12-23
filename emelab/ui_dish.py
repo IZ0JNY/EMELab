@@ -447,7 +447,7 @@ def _view_box():
         openems_local.save_settings(dish_view_up=S["dish_view"])
     S.setdefault("dish_view", int(up))
     with st.container(key="dish_view_box"):
-        with _st.popover(f"👁 {T('In alto')}: {_compass(up)} {up:.0f}°".replace(":  ", ": ")):
+        with _st.popover(f"👁 {T('In alto')}: {_compass(up)} {up:.0f}°".replace(":  ", ": "), key="dish_view_menu"):
             st.markdown("**Dove guardi davanti allo schermo**")
             st.number_input("Gradi in alto nel disegno", 0, 359, step=1, key="dish_view", on_change=lambda: put(S["dish_view"]))
             c = _st.columns(3)
