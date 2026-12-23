@@ -1085,7 +1085,7 @@ def _planner(D, stn, setup, pcall, ploc, use_fc):
         with st.spinner("Calcolo delle finestre…"):
             smp = planner.windows(stn, setup, datetime.now(timezone.utc).replace(minute=0, second=0, microsecond=0),
                                   int(days), 15, min_el, partner, series, horizon=_my_horizon())
-        rows = planner.daily(smp)
+        rows = planner.daily(smp, now=datetime.now(timezone.utc))
         if partner and rows:
             with st.spinner("Probabilità di QSO…"):
                 _planner_qso(D, stn, setup, rows, _st.session_state["em_plan_dx"])
@@ -4140,11 +4140,12 @@ def _wz_plan(D, stn, hz, fc):
     me = _my_model(setup, band)
     off = _learned_offset(D, band, me, (stn["lat"], stn["lon"]), models)
     if st.button("👥 Con chi posso fare QSO in questa finestra?", key="wz_rank_go"):
-        hours = (w["end"] - w["start"]).total_seconds() / 3600
+        begin = max(w["start"], datetime.now(timezone.utc))                 # a pass under way: only what is left of it
+        hours = max((w["end"] - begin).total_seconds(), 0.0) / 3600
         ok = lambda times: [wizard.visible(hz, *(lambda s: (s.moon.az, s.moon.el))(astro.sky(t, stn["lat"], stn["lon"], stn.get("height_m") or 0)))
                             for t in times]
         with st.spinner("Calcolo per ogni stazione…"):
-            S["wz_rank"] = dx.rank(me, (stn["lat"], stn["lon"]), models, band, w["start"], hours, 20.0, 5.0,
+            S["wz_rank"] = dx.rank(me, (stn["lat"], stn["lon"]), models, band, begin, hours, 20.0, 5.0,
                                    off["offset_db"] if off["n"] >= 5 else 0.0, my_ok=ok)
     rk = [r for r in (S.get("wz_rank") or []) if r.get("best")]
     if not rk:

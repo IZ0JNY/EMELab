@@ -255,7 +255,10 @@ def rank(me: dict, my_loc: tuple, others: list[dict], band: str, start: datetime
     """For every station (dicts with call, loc (lat, lon), model), the best common window in the period and
     the estimated QSO probability there (on the band's Q65 submode, or the given one), best first."""
     mode = mode or band_mode(band)
-    times = [astro.utc(start) + timedelta(minutes=step_min * i) for i in range(int(hours * 60 / step_min) + 1)]
+    t0 = astro.utc(start)                          # on the round minutes, plus the start itself: the best moment stays put
+    grid = t0.replace(minute=0, second=0, microsecond=0)
+    times = [grid + timedelta(minutes=step_min * i) for i in range(int((hours + 1) * 60 / step_min) + 1)]
+    times = [t0] + [t for t in times if t0 < t <= t0 + timedelta(hours=hours)]
     others = [o for o in others if o.get("loc") and o.get("model")]
     if not others:
         return []
@@ -271,7 +274,7 @@ def rank(me: dict, my_loc: tuple, others: list[dict], band: str, start: datetime
             continue
         i = int(np.argmax(np.where(ok, common, -99)))
         r = link_at(times[i], me, my_loc, o["model"], o["loc"], band, mode=mode)
-        out.append({**o, "best": r, "hours_common": float(ok.sum() * step_min / 60),
+        out.append({**o, "best": r, "hours_common": float(ok[1:].sum() * step_min / 60),
                     "probability": probability(r["margin_db"], offset_db) if r else 0.0})
     return sorted(out, key=lambda x: (-x["probability"], -(x["best"] or {}).get("margin_db", -99)))
 

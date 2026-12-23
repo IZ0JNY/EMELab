@@ -120,3 +120,35 @@ def test_click_in_who_can_i_work_opens_planner(monkeypatch):
     assert fake["em_p_pcall"] == "DF3GJ" and fake["em_p_setup"] == 7 and fake["em_p_minel"] == 12.0
     assert fake["em_p_auto"] and fake["main_tab"] == "🗓️ Pianificatore" and "planner" in fake["tabs_on"]
     assert fake["sg_rank_sel_n"] == 1 and fake["pl_sub"] == "🗓️ Finestre"
+
+
+def test_a_pass_under_way_keeps_its_true_start_and_end():
+    """During a pass the table said that it began at the current hour, with fewer hours; the last one was cut at the end of
+    the period."""
+    from datetime import datetime, timedelta, timezone
+    from emelab import planner
+    stn = {"lat": 41.6, "lon": 13.0, "height_m": 100.0}
+    setup = {"band_ghz": 24.048, "D_m": 2.4, "eta_ap": 0.6, "gain_dbi": 52, "tx_w": 18, "nf_db": 0.7,
+             "line_loss_db": 0.2, "spill": 0.9, "edge_taper_db": 12}
+    t0 = datetime(2026, 12, 23, 12, tzinfo=timezone.utc)
+    whole = planner.daily(planner.windows(stn, setup, t0, 3, 15, 10.0))
+    assert len(whole) == 3
+    for h in (6, 10, 13):
+        now = t0 + timedelta(hours=h, minutes=20)
+        rows = planner.daily(planner.windows(stn, setup, t0 + timedelta(hours=h), 2, 15, 10.0), now=now)
+        assert [(r["start"], r["end"], r["hours"]) for r in rows[:2]] == [(r["start"], r["end"], r["hours"]) for r in whole[:2]]
+        assert rows[0]["best_utc"] >= now                            # but the best moment is still to come
+    after = whole[0]["end"] + timedelta(minutes=40)
+    rows = planner.daily(planner.windows(stn, setup, after.replace(minute=0), 2, 15, 10.0), now=after)
+    assert rows[0]["start"] == whole[1]["start"]                     # a pass already over is left out
+
+
+def test_who_can_i_work_gives_the_same_best_moment_at_every_minute():
+    from datetime import datetime, timedelta, timezone
+    from emelab import astro, dx
+    t0 = datetime(2026, 12, 23, 9, tzinfo=timezone.utc)
+    me, other = dx.station("24G", 2.4, 18, "offset"), dx.station("24G", 4.5, 30)
+    o = [{"call": "OK1KIR", "loc": astro.locator_to_latlon("JO70EB"), "model": other}]
+    got = {(r["best"]["utc"], r["hours_common"]) for m in (0, 7, 41, 95)
+           for r in dx.rank(me, (41.6, 13.0), o, "24G", t0 + timedelta(minutes=m), 24.0)}
+    assert len(got) == 1 and next(iter(got))[0].minute in (0, 30)

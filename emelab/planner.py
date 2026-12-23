@@ -12,36 +12,47 @@ def windows(station: dict, setup: dict, start: datetime, days: int = 14, step_mi
             partner: tuple[float, float] | None = None, wx_series: list[dict] | None = None,
             partner_min_el: float = 10.0, horizon: list[dict] | None = None) -> list[dict]:
     """Samples every step_min minutes while the Moon is above min_el and above your free horizon (sectors of azimuth
-    with their lowest usable elevation, see wizard.el_min), and above the partner's horizon."""
+    with their lowest usable elevation, see wizard.el_min), and above the partner's horizon. The passes under way at the
+    start and at the end of the period are whole, so that each one begins and ends when the Moon does."""
     from .wizard import el_min
     start = astro.utc(start)
     wx_by_hour = {w["utc"].replace(minute=0, second=0, microsecond=0): w for w in (wx_series or [])}
-    out = []
-    n = int(days * 24 * 60 / step_min)
-    for i in range(n):
-        t = start + timedelta(minutes=i * step_min)
+
+    def sample(t):
         s = astro.sky(t, station["lat"], station["lon"], station.get("height_m") or 0.0)
         if s.moon.el < min_el or (horizon and s.moon.el < el_min(horizon, s.moon.az)):
-            continue
+            return None
         pel = None
         if partner:
             ps = astro.sky(t, partner[0], partner[1], 0.0)
             pel = ps.moon.el
             if pel < partner_min_el:
-                continue
+                return None
         wx = wx_by_hour.get(t.replace(minute=0, second=0, microsecond=0))
         c = analysis.snapshot(station, setup, t, wx)
-        out.append({"utc": t, "el": s.moon.el, "az": s.moon.az, "dist_km": s.moon.dist_km, "partner_el": pel,
-                    "sun_moon_deg": s.sun_moon_deg, "spread_hz": c["spread_hz"], "doppler_hz": c["doppler_hz"],
-                    "a_slant_db": c["moon"]["a_slant_db"], "tsys_moon": c["moon"]["tsys"] + c["moon"]["t_src"],
-                    "snr_1hz": c.get("echo", {}).get("snr_1hz_db"), "snr_spread": c.get("echo", {}).get("snr_spread_db"),
-                    "rh": (wx or {}).get("rh")})
-    return out
+        return {"utc": t, "el": s.moon.el, "az": s.moon.az, "dist_km": s.moon.dist_km, "partner_el": pel,
+                "sun_moon_deg": s.sun_moon_deg, "spread_hz": c["spread_hz"], "doppler_hz": c["doppler_hz"],
+                "a_slant_db": c["moon"]["a_slant_db"], "tsys_moon": c["moon"]["tsys"] + c["moon"]["t_src"],
+                "snr_1hz": c.get("echo", {}).get("snr_1hz_db"), "snr_spread": c.get("echo", {}).get("snr_spread_db"),
+                "rh": (wx or {}).get("rh")}
+
+    n, day = int(days * 24 * 60 / step_min), int(24 * 60 / step_min)
+    got = [sample(start + timedelta(minutes=i * step_min)) for i in range(n)]
+    before, after = [], []
+    for side, i, step in ((before, 0, -1), (after, n - 1, 1)):
+        if got and got[i]:
+            for k in range(1, day):
+                x = sample(start + timedelta(minutes=(i + step * k) * step_min))
+                if x is None:
+                    break
+                side.append(x)
+    return before[::-1] + [x for x in got if x] + after
 
 
-def daily(samples: list[dict], sun_min_deg: float = 10.0) -> list[dict]:
+def daily(samples: list[dict], sun_min_deg: float = 10.0, now: datetime | None = None) -> list[dict]:
     """One row per Moon pass (consecutive samples above the limits, also across midnight UTC): start, end,
-    duration and the best moment (highest echo SNR with the Sun away from the Moon)."""
+    duration and the best moment (highest echo SNR with the Sun away from the Moon). With now, a pass already over is left
+    out and the best moment is not in the past."""
     passes, cur = [], []
     step = _step(samples)
     for s in samples:
@@ -53,9 +64,12 @@ def daily(samples: list[dict], sun_min_deg: float = 10.0) -> list[dict]:
         passes.append(cur)
     rows = []
     for ss in passes:
-        good = [s for s in ss if s["sun_moon_deg"] >= sun_min_deg] or ss
+        if now and (now - ss[-1]["utc"]).total_seconds() > step:
+            continue
+        ahead = [s for s in ss if not now or s["utc"] >= now] or ss[-1:]
+        good = [s for s in ahead if s["sun_moon_deg"] >= sun_min_deg] or ahead
         best = max(good, key=lambda s: (s["snr_1hz"] if s["snr_1hz"] is not None else -s["a_slant_db"]))
-        rows.append({"day": ss[0]["utc"].date(), "start": ss[0]["utc"], "end": ss[-1]["utc"],
+        rows.append({"day": ss[0]["utc"].date(), "start": ss[0]["utc"], "end": ss[-1]["utc"], "from": ahead[0]["utc"],
                      "hours": (ss[-1]["utc"] - ss[0]["utc"]).total_seconds() / 3600,
                      "best_utc": best["utc"], "best_el": max(s["el"] for s in ss), "dist_km": best["dist_km"],
                      "snr_1hz": best["snr_1hz"], "snr_spread": best["snr_spread"], "spread_hz": best["spread_hz"],
@@ -188,6 +202,7 @@ def qso_chances(rows: list[dict], me: dict, my_loc: tuple, dx_model: dict, dx_lo
     for r in rows:
         n = max(int((r["end"] - r["start"]).total_seconds() / 60 / step_min), 0)
         times = sorted({r["start"] + timedelta(minutes=step_min * i) for i in range(n + 1)} | {r["best_utc"], r["end"]})
+        times = [t for t in times if t >= r.get("from", r["start"])]                     # not in the part already gone
         best = None
         for t in times:
             k = dx.link_at(t, me, my_loc, dx_model, dx_loc, band, h_a=h_me, mode=mode)
