@@ -4198,7 +4198,7 @@ ENTRIES = [
     ('Più alto (oggi)', 'Highest (today)'),
     ('A cosa serve', 'What it is for'),
     ("sotto l'orizzonte", 'below the horizon'),
-    ('presunto: flussi di Baars et al. 1977 con il calo secolare di Cas A e Tau A; Luna a temperatura media', 'assumed: fluxes from Baars et al. 1977 with the secular decrease of Cas A and Tau A; Moon at mean temperature'),
+    ('presunto: flussi di Baars et al. 1977 con il calo secolare di Cas A e Tau A; Luna a temperatura media; sotto i 10° di elevazione ΔT e Y sono quelli del punto più alto di oggi', 'assumed: fluxes from Baars et al. 1977 with the secular decrease of Cas A and Tau A; Moon at mean temperature; below 10° elevation ΔT and Y are those of today’s highest point'),
     ("Il bersaglio è sotto l'orizzonte o troppo basso adesso.", 'The target is below the horizon or too low now.'),
     ('Ti dico dove parcheggiare la parabola e a che ora il bersaglio passa al centro del fascio', 'I tell you where to park the dish and when the target crosses the centre of the beam'),
     ('larghezza della gobba', 'width of the bump'),

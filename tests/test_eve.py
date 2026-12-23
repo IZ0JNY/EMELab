@@ -184,3 +184,8 @@ def test_venus_names_never_cover_each_other():
                     w = min(a[0] + a[2], b[0] + b[2]) - max(a[0], b[0])
                     h = min(a[1] + a[3], b[1] + b[3]) - max(a[1], b[1])
                     assert w <= 1 or h <= 4, (d, up, fs)
+
+
+def test_same_assumed_sun_in_every_tab():
+    from emelab import skydome, ui_eve
+    assert ui_eve.SUN_SFU_ASSUMED == skydome.QUIET_SUN_SFU_15G4 >= 500      # 200 is a value at 10.7 cm, not at 15.4 GHz

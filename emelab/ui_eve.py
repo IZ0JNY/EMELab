@@ -18,7 +18,7 @@ import numpy as np
 import plotly.graph_objects as go
 import streamlit as _st
 
-from emelab import active, analysis, astro, atmos, i18n, sky, venus, venus_map, viewctl
+from emelab import active, analysis, astro, atmos, i18n, sky, skydome, venus, venus_map, viewctl
 from emelab.stations import band_label
 
 st = i18n.wrap(_st)
@@ -26,7 +26,7 @@ S = _st.session_state
 ASSUMED_COLOR = "#e8590c"
 OK, WARN, BAD = "#2f9e44", "#f08c00", "#e03131"
 BAND_COLORS = {"10G": "#1c7ed6", "24G": "#f76707", "47G": "#e03131", "76G": "#f2c200", "134G": "#2f9e44"}
-SUN_SFU_ASSUMED = 200.0          # Sun at 15.4 GHz when no measured flux is at hand (SFU) — assumed
+SUN_SFU_ASSUMED = skydome.QUIET_SUN_SFU_15G4     # Sun at 15.4 GHz (SFU), the same as in the Sky dome — assumed
 SIDE_RATIO_OK = 0.3              # Sun in the sidelobes at most 30 % of the Venus signal — assumed
 ELONG_MIN = 5.0                  # and never closer than 5° to the Sun (first sidelobes, feed spillover) — assumed
 BW_HZ_DEFAULT = 2e6              # measurement bandwidth of the radiometer when not set (Hz)
@@ -604,7 +604,7 @@ def _targets_table(rows, key, lat, lon, h):
     st.markdown(f"<table style='width:100%;border-collapse:collapse;font-size:0.9rem'><tr>{th}</tr>{tr}</table>",
                 unsafe_allow_html=True)
     st.markdown(f"<span style='color:{ASSUMED_COLOR};font-size:0.8rem'>● " + html.escape(i18n.tr(
-        "presunto: flussi di Baars et al. 1977 con il calo secolare di Cas A e Tau A; Luna a temperatura media")) +
+        "presunto: flussi di Baars et al. 1977 con il calo secolare di Cas A e Tau A; Luna a temperatura media; sotto i 10° di elevazione ΔT e Y sono quelli del punto più alto di oggi")) +
         "</span>", unsafe_allow_html=True)
 
 
