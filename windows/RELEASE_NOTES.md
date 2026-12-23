@@ -1,3 +1,13 @@
+## EMELab 0.3 BETA TEST per Windows / for Windows
+
+**Installazione / Installation:** `EMELab-Setup-0.3.exe` (senza diritti di amministratore / no admin rights) oppure / or `EMELab-0.3-portable.zip` → `EMELab.bat`. Controllo del file scaricato / check the download: `SHA256SUMS.txt`.
+
+### 🇮🇹 Novità
+- **🟡 EVE:** nella tabella dei bersagli Tau A, Cas A e Cyg A erano descritti rispetto a Venere («3–4 volte», «poco più»), ma Venere cambia molto con la distanza e i numeri accanto dicevano altro. Ora la descrizione è sempre vera.
+
+### 🇬🇧 What's new
+- **🟡 EVE:** in the target table Tau A, Cas A and Cyg A were described against Venus («3–4 times», «a little more»), but Venus changes a lot with its distance and the numbers beside them said otherwise. Now the description always holds.
+
 ## EMELab 0.2.9 BETA TEST per Windows / for Windows
 
 **Installazione / Installation:** `EMELab-Setup-0.2.9.exe` (senza diritti di amministratore / no admin rights) oppure / or `EMELab-0.2.9-portable.zip` → `EMELab.bat`. Controllo del file scaricato / check the download: `SHA256SUMS.txt`.
