@@ -30,7 +30,46 @@ LABELS = {
     "eme_path_km": "Percorso EME (km)", "eme_delay_s": "Ritardo EME (s)", "t_c": "Temperatura (°C)", "rh": "Umidità (%)",
     "p_hpa": "Pressione (hPa)", "hour": "Ora UTC", "month": "Mese", "doy": "Giorno dell'anno", "date": "Data",
     "freq_mhz": "Frequenza (MHz)", "dx_atm_db_std": "Attenuazione DX (dB)", "sublunar_lat": "Latitudine sublunare (°)",
+    "sublunar_lon": "Longitudine sublunare (°)",
+    "a_zen_db": "Attenuazione allo zenit (dB)",
+    "a_zen_h2o": "Attenuazione allo zenit, vapore acqueo (dB)",
+    "a_zen_o2": "Attenuazione allo zenit, ossigeno (dB)",
+    "az_off": "Correzione AZ al picco (°)",
+    "el_off": "Correzione EL al picco (°)",
+    "doppler_hz": "Doppler eco (Hz)",
+    "spread_hz": "Allargamento eco (Hz)",
+    "gt_expected": "G/T atteso (dB/K)",
+    "hpbw_deg": "Fascio a −3 dB (°)",
+    "path_loss_db": "Perdita di tratta (dB)",
+    "rho": "Vapore acqueo (g/m³)",
+    "value": "Altro valore",
+    "wind_ms": "Vento (m/s)",
+    "cloud_pct": "Nuvole (%)",
+    "moon_a_slant_db": "Attenuazione verso la Luna (dB)",
+    "moon_diam_deg": "Diametro Luna (°)",
+    "moon_el_radio": "Elevazione radio Luna (°)",
+    "moon_ra": "Ascensione retta Luna (°)",
+    "moon_t_sky": "Temperatura di cielo verso la Luna (K)",
+    "moon_t_src": "Rumore Luna nel fascio (K)",
+    "moon_tb": "Temperatura Luna Tb (K)",
+    "moon_tsys": "Tsys verso la Luna (K)",
+    "moon_y_db": "Y Luna atteso (dB)",
+    "sun_a_slant_db": "Attenuazione verso il Sole (dB)",
+    "sun_diam_deg": "Diametro Sole (°)",
+    "sun_el_radio": "Elevazione radio Sole (°)",
+    "sun_ra": "Ascensione retta Sole (°)",
+    "sun_t_sky": "Temperatura di cielo verso il Sole (K)",
+    "sun_t_src": "Rumore Sole nel fascio (K)",
+    "sun_tb": "Temperatura Sole Tb (K)",
+    "sun_tsys": "Tsys verso il Sole (K)",
+    "sun_y_db": "Y Sole atteso (dB)",
+    "sun_az": "Azimut Sole (°)",
+    "sun_el": "Elevazione Sole (°)",
+    "sun_dec": "Declinazione Sole (°)",
+    "sun_dist_km": "Distanza Sole (km)",
 }
+# model constants and the band written twice: nothing to plot
+_SKIP = {"f_ghz", "moon_tb_t0", "moon_tb_t1", "moon_tb_lag_deg", "moon_tb_model_band", "moon_tb_min", "moon_tb_max"}
 FITS = {"none": "Nessuna", "linear": "Lineare", "poly2": "Polinomiale di 2° grado", "poly3": "Polinomiale di 3° grado",
         "loess": "LOESS (tendenza locale)", "bins": "Mediane per classi"}
 
@@ -104,7 +143,7 @@ def numeric_columns(rows: list[dict]) -> list[str]:
     keys = {}
     for r in rows:
         for k, v in r.items():
-            if isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v):
+            if k not in _SKIP and isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v):
                 keys[k] = keys.get(k, 0) + 1
     return sorted((k for k, n in keys.items() if n >= 2), key=lambda k: (k not in LABELS, LABELS.get(k, k)))
 

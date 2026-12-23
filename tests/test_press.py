@@ -107,3 +107,18 @@ def test_equation_of_a_fit_reads_like_an_equation():
     from emelab import plots
     assert plots.equation([-0.0142, -17.34]) == "y = −0.0142·x − 17.34"
     assert plots.equation([2, 3]) == "y = 2·x + 3"
+
+
+def test_every_parameter_of_the_charts_has_a_name(tmp_path, monkeypatch):
+    """«f_ghz», «moon_a_slant_db»… were in the lists of the Charts tab as written in the program."""
+    from emelab import i18n, plots
+    D = _full_log(tmp_path, monkeypatch)
+    for rows in (plots.rows_from_qsos(D.qsos()), plots.rows_from_measurements(D.measurements())):
+        cols = plots.numeric_columns(rows)
+        assert len(cols) > 5 and not [c for c in cols if c not in plots.LABELS]
+    i18n.set_lang("en")
+    try:
+        same = [v for v in plots.LABELS.values() if i18n.tr(v) == v]
+    finally:
+        i18n.set_lang("it")
+    assert set(same) <= {"Mutual spread (Hz)"}, same

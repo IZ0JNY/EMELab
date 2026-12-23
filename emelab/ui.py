@@ -12,7 +12,7 @@ import numpy as np
 import plotly.graph_objects as go
 import streamlit as _st
 
-from emelab import active, analysis, astro, atmos, bridge, db as edb, i18n, planner, weather
+from emelab import active, autofill, analysis, astro, atmos, bridge, db as edb, i18n, planner, weather
 from emelab.stations import sig
 from emelab import settings as openems_local   # same interface: load_settings / save_settings
 
@@ -1092,13 +1092,13 @@ def _planner(D, stn, setup, pcall, ploc, use_fc):
             try:
                 series = weather.open_meteo_series(stn["lat"], stn["lon"], datetime.now(timezone.utc), min(int(days), 16))
             except Exception as e:
-                st.warning(i18n.tr("Previsioni non disponibili") + f": {e}")
+                st.warning(i18n.tr("Previsioni non disponibili") + ": " + i18n.tr(autofill._why(e)))
         series_dx = None
         if use_fc and partner:
             try:
                 series_dx = weather.open_meteo_series(partner[0], partner[1], datetime.now(timezone.utc), min(int(days), 16))
             except Exception as e:
-                st.warning(i18n.tr("Previsioni non disponibili") + f": {e}")
+                st.warning(i18n.tr("Previsioni non disponibili") + ": " + i18n.tr(autofill._why(e)))
         with st.spinner("Calcolo delle finestre…"):
             smp = planner.windows(stn, setup, datetime.now(timezone.utc).replace(minute=0, second=0, microsecond=0),
                                   int(days), 15, min_el, partner, series, horizon=_my_horizon())
@@ -1165,7 +1165,7 @@ def _planner(D, stn, setup, pcall, ploc, use_fc):
             try:
                 _st.session_state["em_clim"] = planner.monthly_climate(stn["lat"], stn["lon"], setup)
             except Exception as e:
-                st.warning(i18n.tr("Archivio meteo non disponibile") + f": {e}")
+                st.warning(i18n.tr("Archivio meteo non disponibile") + ": " + i18n.tr(autofill._why(e)))
         cl = _st.session_state.get("em_clim")
         if cl:
             st.dataframe([{"Mese": i18n.tr(planner.MONTHS_IT[r["month"] - 1]), "°C": round(r["t_c"], 1), "UR %": round(r["rh"]),
@@ -2504,7 +2504,9 @@ def _database_tab(D):
     if df.empty:
         st.info("Tabella ancora vuota.")        # an empty table says «empty», in English only
     else:
-        st.dataframe(df, hide_index=True, width="stretch")
+        num = [c for c in df.columns if df[c].dtype.kind == "f"]          # wide enough for their numbers: -14.2226 was cut
+        cells = [{c: f"{v:,.4f}".rstrip("0").rstrip(".") for c, v in zip(num, row) if v == v} for row in df[num].to_numpy()]
+        st.dataframe(df, hide_index=True, width="stretch", column_config=whole_cells(cells, dict.fromkeys(num, 220))[0])
     st.download_button("⬇️ Esporta CSV", df.to_csv(index=False), file_name=f"emelab_{t}.csv", mime="text/csv")
 
 
@@ -3259,7 +3261,7 @@ def _signal_view(D, stn, setup, band, q65, dxs, use_fc):
             wx_me = _wx_day(my_loc[0], my_loc[1], d0)
             wx_dx = _wx_day(dxs["loc"][0], dxs["loc"][1], d0)
         except Exception as e:
-            st.warning(i18n.tr("Previsioni non disponibili") + f": {e}")
+            st.warning(i18n.tr("Previsioni non disponibili") + ": " + i18n.tr(autofill._why(e)))
     elif use_fc:
         st.caption("Previsioni meteo solo per i prossimi 16 giorni: per questo giorno valori tipici.")
     hz = _my_horizon()
@@ -3305,7 +3307,7 @@ def _signal_view(D, stn, setup, band, q65, dxs, use_fc):
     fig = go.Figure()
     fig.add_trace(go.Scatter(x=xs, y=yv(lambda r: r["snr_a_hears_b"] + offset), name="lo ricevi"))
     fig.add_trace(go.Scatter(x=xs, y=yv(lambda r: r["snr_b_hears_a"]), name="ti riceve"))
-    fig.add_trace(go.Scatter(x=xs, y=yv(lambda r: r["threshold_db"]), name=f"soglia Q65-{q65}", line=dict(dash="dot")))
+    fig.add_trace(go.Scatter(x=xs, y=yv(lambda r: r["threshold_db"]), name=f"soglia Q65-{q65}" if i18n.get_lang() == "it" else f"Q65-{q65} threshold", line=dict(dash="dot")))
     fig.update_layout(title=f"{k} — " + i18n.tr("SNR atteso in 2500 Hz"), yaxis_title="dB", height=360,
                       margin=dict(l=10, r=10, t=40, b=10))
     st.plotly_chart(fig, width="stretch")

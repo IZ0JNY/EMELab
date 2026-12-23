@@ -16,7 +16,7 @@ import plotly.graph_objects as go
 import streamlit as _st
 from plotly.subplots import make_subplots
 
-from emelab import active, astro, i18n, stations, wxpath
+from emelab import active, autofill, astro, i18n, stations, wxpath
 
 st = i18n.wrap(_st)
 ASSUMED_COLOR = "#e8590c"
@@ -137,7 +137,7 @@ def tab(D):
         s_me = _forecast(my_loc[0], my_loc[1], days)
         s_dx = _forecast(dx_loc[0], dx_loc[1], days)
     except Exception as e:
-        st.warning(i18n.tr("Previsioni non disponibili") + f": {e}")
+        st.warning(i18n.tr("Previsioni non disponibili") + ": " + i18n.tr(autofill._why(e)))
         return
     hz = ui._my_horizon()
     from emelab import wizard
