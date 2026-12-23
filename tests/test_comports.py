@@ -40,6 +40,7 @@ def test_connecting_the_dish_takes_the_port_back_from_nanoham(monkeypatch):
     b = nh.new_board("24GHz")
     b.port = "COM6"
     srv = nh.Service()
+    monkeypatch.setattr(nh.SERVICE, "tick", lambda now=None: None)       # left running by a test that opened the whole app
     monkeypatch.setattr(nh, "SERVICE", srv)
     srv.configure([b], start=False)
     for _ in range(50):
