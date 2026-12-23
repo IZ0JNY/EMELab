@@ -27,6 +27,7 @@ S = st.session_state
 if "lang" not in S:
     S.lang = i18n.default_lang()
 clicks.install()
+clicks.page_starts(S)
 windows.begin()
 _extra = bool(windows.number())              # an extra window on another monitor: no pop-ups, sidebar closed
 i18n.set_lang(S.lang)
