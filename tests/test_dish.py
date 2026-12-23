@@ -24,6 +24,12 @@ def until(f, t=6.0):
     return False
 
 
+def stop_done(d, n=1):
+    """The n-th stop is over, not only begun: from here on the motors can be enabled again."""
+    return until(lambda: sum(w.startswith("STOP") for _, w, _ in d.events) >= n and time.monotonic() > d._settle
+                 and not any(d.coils[1:3]))
+
+
 @pytest.fixture
 def rig(tmp_path, monkeypatch):
     monkeypatch.setenv("EMELAB_CONFIG", str(tmp_path))
@@ -275,17 +281,18 @@ def test_log_says_where_the_dish_stopped(rig):
 def test_clock_jump_no_page_and_closing_stop(rig, monkeypatch):
     monkeypatch.setattr(dish, "NO_PAGE_S", 0.3)
     d, f = rig(speed=60)
+    d.events.clear()
     d.track("moon", ST)
     time.sleep(0.3)
     d.shift[0] = 5
     assert until(lambda: not d.armed) and "orologio" in d.message
-    assert until(lambda: time.monotonic() > d._settle and not any(d.coils[1:3]))
+    assert stop_done(d, 1)
     d.arm()
     d.track("moon", ST)
     d.pages = lambda: 0
     assert until(lambda: not d.armed) and "pagina" in d.message
     d.pages = lambda: 1
-    assert until(lambda: time.monotonic() > d._settle)
+    assert stop_done(d, 2)
     d.arm()
     d.track("moon", ST)
     n = f.stops
