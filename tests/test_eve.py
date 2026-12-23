@@ -189,3 +189,15 @@ def test_venus_names_never_cover_each_other():
 def test_same_assumed_sun_in_every_tab():
     from emelab import skydome, ui_eve
     assert ui_eve.SUN_SFU_ASSUMED == skydome.QUIET_SUN_SFU_15G4 >= 500      # 200 is a value at 10.7 cm, not at 15.4 GHz
+
+
+def test_best_day_of_venus_does_not_depend_on_the_day_the_page_is_opened():
+    from emelab import ui_eve as u, venus
+    st = {"band_ghz": 24.048, "D_m": 2.4, "eta_ap": 0.6, "nf_db": 0.7}
+    seen = []
+    for d in (23, 24):                                                   # one day in two: 26/05, then 27/05/2028
+        t0 = datetime(2026, 12, d)
+        w = u.windows(t0, venus.inferior_conjunctions(t0, 2.0), "24G", st, 41.52, 13.29, 100.0, 600.0, 1e5)
+        seen.append([(x["side"], x["from"], x["to"], x["best"], round(x["y_best"], 3)) for x in w])
+    assert seen[0] == seen[1] and len(seen[0]) == 2
+    assert all(x[1] <= x[3] <= x[2] for x in seen[0])

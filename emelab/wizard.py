@@ -53,8 +53,21 @@ def date_it(t: datetime) -> str:
 
 def moon_windows(lat: float, lon: float, h_m: float, horizon: list[dict], start: datetime, days: int = 7,
                  step_min: int = 10, bands_ghz: tuple = (10.3682, 24.0482, 47.0882, 76.0322, 134.9282)) -> list[dict]:
-    """Periods with the Moon above the free horizon: start, end, culmination, distance (and dB from perigee),
-    own-echo spread at each band, Sun–Moon angle."""
+    """Periods with the Moon above the free horizon: start, end, culmination (all to the minute, as in the Moon tab),
+    distance (and dB from perigee), own-echo spread at each band, Sun–Moon angle."""
+    def change(a, b):
+        """The instant between a and b when the Moon comes out from the obstacles or goes behind them."""
+        first = seen(a)
+        while (b - a).total_seconds() > 10:
+            mid = a + (b - a) / 2
+            a, b = (mid, b) if seen(mid) == first else (a, mid)
+        return a + (b - a) / 2
+
+    def seen(x):
+        m = astro.sky(x, lat, lon, h_m).moon
+        return visible(horizon, m.az, m.el)
+
+    step = timedelta(minutes=step_min)
     out, cur = [], None
     t = astro.utc(start).replace(second=0, microsecond=0)
     for i in range(int(days * 1440 / step_min) + 1):
@@ -63,22 +76,36 @@ def moon_windows(lat: float, lon: float, h_m: float, horizon: list[dict], start:
         ok = visible(horizon, s.moon.az, s.moon.el)
         if ok:
             if cur is None:
-                cur = {"start": ti, "samples": []}
+                cur = {"samples": []}
+                if i:
+                    a = change(ti - step, ti)
+                    cur["samples"].append((a, astro.sky(a, lat, lon, h_m)))
             cur["samples"].append((ti, s))
         elif cur is not None:
-            out.append(_close(cur, bands_ghz))
+            a = change(ti - step, ti)
+            cur["samples"].append((a, astro.sky(a, lat, lon, h_m)))
+            out.append(_close(cur, bands_ghz, (lat, lon, h_m)))
             cur = None
     if cur is not None:
-        out.append(_close(cur, bands_ghz))
+        out.append(_close(cur, bands_ghz, (lat, lon, h_m)))
     return out
 
 
-def _close(cur, bands):
+def _close(cur, bands, at):
     sm = cur["samples"]
-    tb, sb = max(sm, key=lambda x: x[1].moon.el)
+    k = max(range(len(sm)), key=lambda i: sm[i][1].moon.el)
+    tb, sb = sm[k]
+    if 0 < k < len(sm) - 1:                                  # the culmination: parabola through the three highest samples
+        (t0, a), (t2, c) = sm[k - 1], sm[k + 1]
+        d0, d2 = (t0 - tb).total_seconds(), (t2 - tb).total_seconds()
+        e0, e2 = a.moon.el - sb.moon.el, c.moon.el - sb.moon.el
+        q = (e2 / d2 - e0 / d0) / (d2 - d0)
+        if q < 0:
+            tb = tb + timedelta(seconds=-(e0 / d0 - q * d0) / (2 * q))
+            sb = astro.sky(tb, *at)
     geo = astro.moon_geocentric_km(tb)
     spreads = {f: (min(s.spread_hz_per_ghz for _, s in sm) * f, max(s.spread_hz_per_ghz for _, s in sm) * f) for f in bands}
-    return {"start": sm[0][0], "end": sm[-1][0], "hours": (sm[-1][0] - sm[0][0]).total_seconds() / 3600 + 1 / 6,
+    return {"start": sm[0][0], "end": sm[-1][0], "hours": (sm[-1][0] - sm[0][0]).total_seconds() / 3600,
             "best_utc": tb, "best_el": sb.moon.el, "best_az": sb.moon.az, "dist_km": geo,
             "perigee_db": -40 * math.log10(geo / PERIGEE_KM), "spread": spreads,
             "sun_moon_min": min(s.sun_moon_deg for _, s in sm), "phase_deg": sb.moon_phase_deg}

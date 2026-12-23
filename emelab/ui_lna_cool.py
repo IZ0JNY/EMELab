@@ -29,8 +29,8 @@ def _orange(txt: str) -> str:
 
 def _best_times(stn: dict, now: datetime):
     """Highest Sun and highest Moon in the next 24 h (the noise and echo values are given there)."""
-    tr = astro.track(now, 24, 30, stn["lat"], stn["lon"], stn.get("height_m") or 0.0)
-    return max(tr, key=lambda s: s.sun.el).t, max(tr, key=lambda s: s.moon.el).t
+    at = (stn["lat"], stn["lon"], stn.get("height_m") or 0.0)
+    return astro.highest("sun", now, *at).t, astro.highest("moon", now, *at).t
 
 
 def _band_rows(D, stn, t_phys_c: float, a: float, t_ref_c: float, cool_line: bool, cryo: dict | None) -> list[dict]:

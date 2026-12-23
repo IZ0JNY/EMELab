@@ -284,3 +284,18 @@ def mutual(dt: datetime, a: tuple[float, float], b: tuple[float, float], h_a: fl
     dop = -(vra + vrb) / C_KM_S * 1e9
     rate = math.degrees(np.linalg.norm(om_perp) / 2) * 60          # mean apparent libration rate, °/min
     return {"doppler_hz_per_ghz": float(dop), "spread_hz_per_ghz": float(spread), "libration_deg_per_min": float(rate)}
+
+
+def highest(body: str, start: datetime, lat: float, lon: float, h_m: float = 0.0, step_min: float = 30.0) -> Sky:
+    """The sky at the instant the Sun or the Moon (body «sun» or «moon») is highest in the 24 h from start: found among
+    steps, then refined to a few seconds, so that the time shown does not depend on the moment of the question."""
+    tr = track(start, 24, step_min, lat, lon, h_m)
+    top = max(tr, key=lambda s: getattr(s, body).el)
+    lo, hi = max(tr[0].t, top.t - timedelta(minutes=step_min)), min(tr[-1].t, top.t + timedelta(minutes=step_min))
+    while (hi - lo).total_seconds() > 10:
+        a, b = lo + (hi - lo) / 3, hi - (hi - lo) / 3
+        if getattr(sky(a, lat, lon, h_m), body).el < getattr(sky(b, lat, lon, h_m), body).el:
+            lo = a
+        else:
+            hi = b
+    return sky(lo + (hi - lo) / 2, lat, lon, h_m)

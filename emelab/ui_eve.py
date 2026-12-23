@@ -30,6 +30,7 @@ SUN_SFU_ASSUMED = skydome.QUIET_SUN_SFU_15G4     # Sun at 15.4 GHz (SFU), the sa
 SIDE_RATIO_OK = 0.3              # Sun in the sidelobes at most 30 % of the Venus signal — assumed
 ELONG_MIN = 5.0                  # and never closer than 5° to the Sun (first sidelobes, feed spillover) — assumed
 BW_HZ_DEFAULT = 2e6              # measurement bandwidth of the radiometer when not set (Hz)
+NEAR_DAYS = 60                   # days tried before and after a conjunction: Y falls to half within about 35
 CAL_DAYS = 8 * 366
 DEFAULT_SETUP = {"D_m": 2.4, "eta_ap": 0.55, "nf_db": 1.0}       # when a band has no setup: assumed
 STEPS = (-30 * 1440, -1440, 1440, 30 * 1440)
@@ -107,20 +108,23 @@ def _calendar(lat: float, lon: float, h: float, day0: str):
     return rows, venus.inferior_conjunctions(t0, CAL_DAYS / 365.25)
 
 
-def windows(rows, conj, key: str, s: dict | None, lat, lon, h, sfu: float, bw_hz: float) -> list[dict]:
+def windows(day0: datetime, conj, key: str, s: dict | None, lat, lon, h, sfu: float, bw_hz: float) -> list[dict]:
     """Around each inferior conjunction: the days with the Sun quiet enough in the sidelobes and Y ≥ 50 % of its
-    best, split into the window before (evening Venus) and after (morning Venus) the conjunction."""
+    best, split into the window before (evening Venus) and after (morning Venus) the conjunction. Every single day is
+    tried: with one day in two the best day changed with the day the page was opened."""
     out = []
     for c in conj:
-        near = [r for r in rows if abs((r[0] - c.replace(tzinfo=None)).days) <= 120]
-        if not near:
-            continue
+        noon = c.replace(tzinfo=None, hour=12, minute=0, second=0, microsecond=0)
         ys = []
-        for r in near:
-            vv = venus.now(r[0] + timedelta(hours=12), lat, lon, h)
-            vv.el = r[4]                             # at transit
-            b = band_row(key, s, vv, sfu, bw_hz)
-            ys.append((r, b))
+        for i in range(-NEAR_DAYS, NEAR_DAYS + 1):
+            t = noon + timedelta(days=i)
+            if t < day0:
+                continue
+            v = venus.now(t, lat, lon, h)
+            v.el = 90 - abs(lat - v.dec)             # at transit
+            ys.append(((t - timedelta(hours=12), v.dist_au, v.diam_arcsec, v.elong_deg, v.el), band_row(key, s, v, sfu, bw_hz)))
+        if not ys:
+            continue
         top = max(b["y_mdb"] for _, b in ys)
         for side, sel in (("before", [x for x in ys if x[0][0] < c.replace(tzinfo=None)]),
                           ("after", [x for x in ys if x[0][0] >= c.replace(tzinfo=None)])):
@@ -136,8 +140,8 @@ def windows(rows, conj, key: str, s: dict | None, lat, lon, h, sfu: float, bw_hz
 
 @_st.cache_data(ttl=6 * 3600, show_spinner=False)
 def _windows(lat, lon, h, day0: str, key: str, setup: dict | None, sfu: float, bw_hz: float) -> list[dict]:
-    rows, conj = _calendar(lat, lon, h, day0)
-    return windows(rows, conj, key, setup, lat, lon, h, sfu, bw_hz)
+    conj = _calendar(lat, lon, h, day0)[1]
+    return windows(datetime.fromisoformat(day0), conj, key, setup, lat, lon, h, sfu, bw_hz)
 
 
 def _fmt_t(s: float) -> str:
