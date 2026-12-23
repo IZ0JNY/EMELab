@@ -93,11 +93,12 @@ def _why_not(get_status, rad) -> str | None:
     return None
 
 
-def _run(cls, hp, y, get_status, rad):
+def _run(cls, hp, y, get_status, rad, kind):
     """Ivan's press: it approves the movements of this map, mesh or cross and nothing else."""
     J = _jobs()
     J["job"], J["verify"], J["shut"] = cls(hpbw_deg=hp, get_status=get_status, y_db=y, measure=rad.between, is_moving=_is_moving,
                                            transmitting=_transmitting), None, False
+    J["job"].target = kind
     J["job"].start()
 
 
@@ -161,19 +162,19 @@ def _panel(D, hp, kind):
         k = "raster" if cls is rc.Raster else "mesh" if cls is rc.Mesh else "cross"
         m = rc.duration_s(k, hp, y, openems_local.load_settings().get("rc_move_s_" + k)) / 60
         if col.button(name, key=key, disabled=bool(busy or why), width="stretch", help=f"~{m:.0f} min"):
-            _run(cls, hp, y, get_status, rad)
+            _run(cls, hp, y, get_status, rad, kind)
             _st.rerun()
     if busy:
         b[3].button(i18n.tr("Ferma"), key="rc_stop", width="stretch", on_click=job.stop)
     else:
         b[3].button(i18n.tr("Chiudi"), key="rc_shut", width="stretch", disabled=not showing(), on_click=lambda: J.update(shut=True))
-    _watch(watch, rad, hp, y, busy)
+    watched = not busy and why is None and _watch(watch, rad, hp, y, kind)      # only on the target, tracking
     warned = bool(why and why.startswith("⚠️"))
     if warned:
         st.warning(why)
         why = ""
     if not showing():
-        if why == "":
+        if why == "" or watched:
             return
         st.caption(why or "ogni pulsante approva solo i suoi movimenti; la correzione parte con «Applica»")
         return
@@ -182,7 +183,7 @@ def _panel(D, hp, kind):
     with st.container(key="rc_map"):
         said = job.state == "fatta" and job.result           # the proposal needs its place below
         short = said and (not said.get("ok") or (ver is not None and ver.state != "fatta"))
-        room = (0 if on else 46) + (70 if warned else 0)     # the radiometer closed after a map: its button and warning
+        room = (0 if on else 46) + (70 if warned else 0) + (46 if watched else 0)     # the radiometer closed after a map: its button and warning
         if not (said and warned):                            # with the result below there is no place: back with the radiometer
             draw(job, max(150, (150 if short else 215 if said else 310) - room))
             # a click on the picture opens it large; not a dialog: that would cover the STOP
@@ -361,26 +362,30 @@ def _verdict(job, ver, watch):
     if ver.verdict["ok"] and raster:
         _jobs()["centred"] = True
     fine = not raster or isinstance(job, rc.Mesh)
-    if ver.verdict["ok"] and fine and watch.ref_t != getattr(ver, "_ref_set", None):
+    if ver.verdict["ok"] and fine and not getattr(ver, "_ref_set", False):
         watch.set_ref(ver.after["db"])
-        ver._ref_set = watch.ref_t
+        watch.target = getattr(job, "target", None)
+        ver._ref_set = True
 
 
-def _watch(watch, rad, hp, y, busy):
-    """While receiving, compare the level with the one measured after the last good cross."""
+def _watch(watch, rad, hp, y, kind) -> bool:
+    """While receiving, compare the level with the one measured after the last good mesh or cross on this target.
+    True when it wrote something."""
+    if watch.ref_db is None or watch.target != kind:
+        return False
     watch.drop_db = rc.drop_for_echo_loss(hp, y)
     now = time.time()
-    if rad is not None and rad.alive and not busy and watch.ref_db is not None and not _transmitting():
-        if now - S.get("rc_last_feed", 0) >= 20:
-            w = rad.window(15)
-            if w:
-                watch.feed(w["db"])
-                S["rc_last_feed"] = now
+    if rad is not None and rad.alive and not _transmitting() and now - watch.fed_t >= 20:
+        w = rad.window(15)
+        if w:
+            watch.feed(w["db"])
+            watch.fed_t = now
     why = watch.due(now)
-    if why and watch.ref_db is not None:
-        st.warning("🎯 " + i18n.tr("È ora di un controllo") + f" (▦ / ✚): {why}")
-    elif watch.ref_db is not None:
+    if why:
+        st.warning("🎯 " + i18n.tr("È ora di un controllo") + f" (Mesh / {i18n.tr('Croce')}): {why}")
+    else:
         mins = (now - watch.ref_t) / 60
-        st.caption(f"🎯 {i18n.tr('Centrato')} {mins:.0f} min fa · {i18n.tr('livello')} "
-                   f"{(watch.last_db or watch.ref_db) - watch.ref_db:+z.2f} dB · {i18n.tr('nuovo controllo sotto')} "
-                   f"−{watch.drop_db:.2f} dB {i18n.tr('o dopo')} {watch.every_s / 60:.0f} min")
+        last = watch.ref_db if watch.last_db is None else watch.last_db
+        st.caption("🎯 " + rc._t("Centrato {a} min fa · livello {b} dB · nuovo controllo sotto {c} dB o dopo {d} min", a=f"{mins:.0f}",
+                                 b=f"{last - watch.ref_db:+z.2f}", c=f"−{watch.drop_db:.2f}", d=f"{watch.every_s / 60:.0f}"))
+    return True

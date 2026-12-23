@@ -5,10 +5,12 @@
 ### 🇮🇹 Novità
 - **🟡 EVE:** nella tabella dei bersagli Tau A, Cas A e Cyg A erano descritti rispetto a Venere («3–4 volte», «poco più»), ma Venere cambia molto con la distanza e i numeri accanto dicevano altro. Ora la descrizione è sempre vera.
 - **🎯 Tracking, centra col rumore:** mentre EMELab verificava una correzione il grafico si abbassava e i numeri degli assi si accavallavano. Ora si leggono.
+- **🎯 Avviso di ricentrare:** dopo una correzione riuscita EMELab doveva sorvegliare il rumore e avvisare quando cala o dopo 10 minuti, ma l'avviso non partiva mai. Ora funziona. La parabola si muove sempre e solo coi tuoi pulsanti.
 
 ### 🇬🇧 What's new
 - **🟡 EVE:** in the target table Tau A, Cas A and Cyg A were described against Venus («3–4 times», «a little more»), but Venus changes a lot with its distance and the numbers beside them said otherwise. Now the description always holds.
 - **🎯 Tracking, centre on the noise:** while EMELab checked a correction the chart became lower and the axis numbers ran into each other. Now they can be read.
+- **🎯 Time to centre again:** after a good correction EMELab should watch the noise and tell you when it drops or after 10 minutes, but the notice never came. Now it works. The dish still moves only with your own buttons.
 
 ## EMELab 0.2.9 BETA TEST per Windows / for Windows
 

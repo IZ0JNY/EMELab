@@ -269,3 +269,29 @@ def test_axis_numbers_have_room_in_the_low_chart(cls, monkeypatch):
         y = fig.layout.yaxis
         numbers = int((y.range[1] - y.range[0]) / y.dtick) + 1
         assert (fig.layout.height - 72) / numbers >= 15
+
+
+@pytest.mark.parametrize("cls", [rc.Mesh, rc.Cross])
+def test_after_a_good_correction_the_noise_is_watched(cls, monkeypatch):
+    """The reference was never taken after a good check, so «time for a check» could never come (23/12)."""
+    from emelab import ui_recenter
+    said = []
+    page = SimpleNamespace(**{k: (lambda t, k=k: said.append((k, t))) for k in ("success", "warning", "info", "caption")})
+    monkeypatch.setattr(ui_recenter, "st", page)
+    monkeypatch.setattr(ui_recenter, "_transmitting", lambda: False)
+    job = cls(0.352, lambda: {}, 2.4, lambda a, b: {})
+    job.target, job.state = "moon", "fatta"
+    ver = rc.Verify(job)
+    ver.state, ver.after, ver.verdict = "fatta", {"db": -45.7}, {"ok": True, "msg": "di nuovo centrati"}
+    watch = rc.DropWatch()
+    rad = SimpleNamespace(alive=True, window=lambda s: {"db": -46.0})
+    assert not ui_recenter._watch(watch, rad, 0.352, 2.4, "moon")            # nothing before the first correction
+    ui_recenter._verdict(job, ver, watch)
+    assert watch.ref_db == -45.7
+    said.clear()
+    assert not ui_recenter._watch(watch, rad, 0.352, 2.4, "sun") and not said      # another target: another noise
+    assert ui_recenter._watch(watch, rad, 0.352, 2.4, "moon") and said[-1][0] == "caption"
+    watch.fed_t = 0.0
+    assert ui_recenter._watch(watch, rad, 0.352, 2.4, "moon") and said[-1][0] == "warning"      # down twice in a row
+    ui_recenter._verdict(job, ver, watch)                                    # drawn again: the same reference
+    assert watch.low == 2
