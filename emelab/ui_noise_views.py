@@ -305,7 +305,9 @@ def cold_sky(D):
         fig = ui_skydome._dome(bl, f, wx, tracks, hz_rows, res["target"], res["hpbw"], mw, stars, ecl,
                                (az, el, "🎯 " + i18n.tr("Parabola")), degrees=True)
         if best:
-            fig.add_trace(go.Scatter(x=[best["az"]], y=[best["el"]], mode="markers+text", text=["❄️ " + i18n.tr("cielo freddo")],
+            fig.add_trace(go.Scatter(x=[best["az"]], y=[best["el"]], mode="markers+text", 
+                                     text=["<br>" * (abs(az - best["az"]) < 6 and abs(el - best["el"]) < 6) +     # below the crosshair
+                                           "❄️ " + i18n.tr("cielo freddo")],
                                      textposition="bottom center", textfont=dict(color="#a5d8ff"),
                                      marker=dict(size=16, color="rgba(0,0,0,0)", line=dict(color="#a5d8ff", width=2),
                                                  symbol="circle"), name=i18n.tr("Punto consigliato"),

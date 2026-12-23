@@ -141,7 +141,7 @@ def _editor(m):
             v = c[i].text_input(f"{f if f < 1000 else str(f // 1000) + 'k'} Hz (dBc/Hz)", "" if pn.get(f) is None else f"{pn[f]:g}",
                                 key=f"gp_pn_{key}_{f}_{len(found)}")
             vals[f] = v
-        c = st.columns(3)
+        c = st.columns([1, 2])
         fref = c[0].number_input("f ref (MHz)", 0.001, 2000.0, float(m.get("f_ref_mhz") or 10.0), key=f"gp_fref_{key}")
         src = c[1].text_input("Fonte o link al datasheet", m.get("source", ""), key=f"gp_src_{key}")
         c2 = st.columns(3)

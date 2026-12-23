@@ -1271,6 +1271,7 @@ ENTRIES = [
     ('File ADIF importati', 'Imported ADIF files'),
     ('Cancellare i QSO importati da', 'Delete the QSOs imported from'),
     ('Svuota tutto il log', 'Empty the whole log'),
+    ('Tabella ancora vuota.', 'This table is still empty.'),
     ('Cancella tutti i QSO del log, così puoi importare di nuovo i file ADIF da capo. Le Stazioni EME e le misure restano.', 'Deletes every QSO in the log, so you can import the ADIF files again from scratch. EME stations and measurements stay.'),
     ('Confermo: cancella tutti i QSO', 'I confirm: delete all QSOs'),
     ('🗑️ Svuota il log QSO', '🗑️ Empty the QSO log'),

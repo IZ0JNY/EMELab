@@ -2183,7 +2183,7 @@ def _qsl_upload_box(D, qs, my_call):
     """📤 LoTW and Club Log: ADIF of the QSOs not sent yet, then a mark on them (0.1.30)."""
     from emelab import qsl_upload as qu
     todo = {k: qu.pending(D, k, qs) for k in qu.SERVICES}
-    n_all = sum(len(v) for v in todo.values())
+    n_all = max((len(v) for v in todo.values()), default=0)     # the same QSO goes to both: counted once
     with st.expander("📤 Invia a LoTW e Club Log" + (f" ({n_all} " + i18n.tr("QSO da inviare") + ")" if n_all else "")):
         st.caption("EMELab prepara un file ADIF con i soli QSO EME non ancora inviati (Q65 scritto come MFSK/Q65 e "
                    "PROP_MODE=EME, come li vogliono LoTW e Club Log). Caricalo con TQSL per LoTW o nella pagina "
@@ -2476,7 +2476,10 @@ def _database_tab(D):
     t = st.selectbox("Tabella", list(tabs), format_func=lambda k: tabs[k], key="db_table")
     df = pd.read_sql_query(f"SELECT * FROM {t}", D.con)
     st.caption(i18n.tr("Righe") + f": {len(df)}")
-    st.dataframe(df, hide_index=True, width="stretch")
+    if df.empty:
+        st.info("Tabella ancora vuota.")        # an empty table says «empty», in English only
+    else:
+        st.dataframe(df, hide_index=True, width="stretch")
     st.download_button("⬇️ Esporta CSV", df.to_csv(index=False), file_name=f"emelab_{t}.csv", mime="text/csv")
 
 

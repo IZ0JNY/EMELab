@@ -124,3 +124,10 @@ def test_table_texts_are_shown_whole():
     assert high is None and cfg["Note"]["width"] > 6 * len(note) and cfg["Sigla"]["width"] < 90
     cfg, high = ui.whole_cells(rows, {"Note": 440})
     assert cfg["Note"]["width"] == 440 and high > 64   # Streamlit wraps only over 64 px
+
+
+def test_dome_names_leave_the_stars_uncovered():
+    """«Ori A» was written over the belt of Orion: unreadable (23/12/2026)."""
+    belt = [(208.0, 43.2), (209.5, 43.6), (211.0, 44.2)]
+    assert ui_skydome._label_sides([("Ori A", 208.5, 38.0)])["Ori A"] == "top center"
+    assert ui_skydome._label_sides([("Ori A", 208.5, 38.0)], belt)["Ori A"] != "top center"

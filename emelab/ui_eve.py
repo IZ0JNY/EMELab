@@ -586,7 +586,8 @@ def _targets_table(rows, key, lat, lon, h):
             tt, el = rs.transit(rs.SOURCES[k], day0, lat, lon, h)
             hi = f"{tt.astimezone().strftime('%H:%M')} · {el:.0f}°"
         else:
-            hi = "—"
+            top = max((target_now(k, day0 + timedelta(minutes=10 * i), lat, lon, h)["el"], i) for i in range(145))
+            hi = f"{(day0 + timedelta(minutes=10 * top[1])).astimezone().strftime('%H:%M')} · {top[0]:.0f}°"
         now_txt = f"AZ {p['az']:.0f}° EL {p['el']:.0f}°" if p["el"] > 0 else i18n.tr("sotto l'orizzonte")
         assumed = k != "venus"
         bold = "font-weight:600;" if k == S.get("eve_target") else ""

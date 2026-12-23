@@ -100,17 +100,20 @@ def _split(pts):
     return xs, ys
 
 
-def _label_sides(pts) -> dict:
+def _label_sides(pts, stars=()) -> dict:
     """{name: textposition}: the name above its body, or on the first free side when it would cover another name.
-    pts: [(name, az, el)], the most important first (degrees; a letter is about 1.6° × 5° on the page)."""
+    pts: [(name, az, el)], the most important first (degrees; a letter is about 1.6° × 5° on the page).
+    stars: [(az, el)], left uncovered too when a side is free (the belt of Orion over «Ori A»)."""
     boxes, out = [(az - 2.0, el - 1.5, 4.0) for _, az, el in pts], {}       # the bodies themselves are not covered
     for name, az, el in pts:
         w = 1.6 * (len(name) + 1)
-        for side, x0, y0 in (("top center", az - w / 2, el + 3.6), ("bottom center", az - w / 2, el - 8.6),
-                             ("middle right", az + 2.1, el - 2.5), ("middle left", az - 2.1 - w, el - 2.5),
-                             ("top left", az - w, el + 3.6), ("top right", az, el + 3.6)):
-            if y0 >= 0 and not any(x0 < b[0] + b[2] and b[0] < x0 + w and y0 < b[1] + 5 and b[1] < y0 + 5 for b in boxes):
-                break
+        sides = (("top center", az - w / 2, el + 3.6), ("bottom center", az - w / 2, el - 8.6),
+                 ("middle right", az + 2.1, el - 2.5), ("middle left", az - 2.1 - w, el - 2.5),
+                 ("top left", az - w, el + 3.6), ("top right", az, el + 3.6))
+        free = [(s, x, y) for s, x, y in sides if y >= 0 and
+                not any(x < b[0] + b[2] and b[0] < x + w and y < b[1] + 5 and b[1] < y + 5 for b in boxes)] or [sides[-1]]
+        side, x0, y0 = next((f for f in free if not any(f[1] - 0.4 < a < f[1] + w + 0.4 and f[2] < e < f[2] + 5
+                                                        for a, e in stars)), free[0])
         boxes.append((x0, y0, w))
         out[name] = side
     return out
@@ -172,6 +175,8 @@ def _dome(bl, f, wx, tracks, hz, tgt, hp, mw, stars, ecl, point=None, degrees=Fa
                                      name=f"{ICON[name]} " + i18n.tr(label), hoverinfo="skip", legendgroup=name + label))
         marks = [(t, a, e) for t, a, e in tr if e > 0 and t.minute < 10 and t.hour % 3 == 0          # not under a name
                  and not any(b["el"] > 0 and abs(b["az"] - a) < 12 and -4 < e - b["el"] < 12 for b in bl)]
+        marks = [m for i, m in enumerate(marks)       # 24 h: the first and the last hour are the same, one over the other
+                 if not any(n[0].hour == m[0].hour and abs(n[1] - m[1]) < 6 for n in marks[i + 1:])]
         fig.add_trace(go.Scatter(x=[a for _, a, _ in marks], y=[e for _, _, e in marks], mode="text", showlegend=False,
                                  text=[f"{t.astimezone(tz):%H}" for t, _, _ in marks], textposition="bottom center",
                                  textfont=dict(color=col.format(0.8), size=9), hoverinfo="skip"))
@@ -186,7 +191,8 @@ def _dome(bl, f, wx, tracks, hz, tgt, hp, mw, stars, ecl, point=None, degrees=Fa
     rank = {"sun": 0, "moon": 1, "planet": 2}
     near = [("🎯 " + "x" * len(point[2]), point[0], point[1])] if point and point[1] > -1 else []      # the dish first
     side = _label_sides(near + [(b["name"], b["az"], b["el"]) for b in
-                                sorted(vis, key=lambda b: (rank.get(b["kind"], 3), -(b.get("flux_jy") or 0)))])
+                                sorted(vis, key=lambda b: (rank.get(b["kind"], 3), -(b.get("flux_jy") or 0)))],
+                        [(s[1], s[2]) for s in st_up])
     for b in vis:
         hov = f"{_icon(b)} {i18n.tr(b['name'])}<br>AZ {b['az']:.1f}° · EL {b['el']:.1f}°"
         if b["kind"] == "sun":
