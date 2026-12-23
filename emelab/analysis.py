@@ -181,7 +181,7 @@ def advice(rows: list[dict], setup: dict) -> list[str]:
     if pm:
         tips.append(f"Puntamento ({pm['n']} misure): zero AZ {pm['az_zero']:+z.3f}°, zero EL {pm['el_zero']:+z.3f}°, "
                     f"inclinazione dell'asse {pm['az_tilt']:+z.3f}°, cedimento {pm['el_sag']:+z.3f}°·cos(EL); "
-                    f"residui {pm['rms_az']:.3f}°/{pm['rms_el']:.3f}°. Correggi gli zeri nel programma di inseguimento.")
+                    f"residui {pm['rms_az']:.3f}°/{pm['rms_el']:.3f}°. Correggi gli zeri nella scheda 🎯 Tracking.")
         hp = hpbw_of(setup)
         if max(abs(pm["az_zero"]), abs(pm["el_zero"])) > hp / 4:
             tips.append(f"Gli errori di zero superano 1/4 del fascio ({hp / 4:.3f}°): costano più di 0.7 dB in ricezione "

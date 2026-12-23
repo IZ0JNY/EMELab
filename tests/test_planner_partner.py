@@ -152,3 +152,27 @@ def test_who_can_i_work_gives_the_same_best_moment_at_every_minute():
     got = {(r["best"]["utc"], r["hours_common"]) for m in (0, 7, 41, 95)
            for r in dx.rank(me, (41.6, 13.0), o, "24G", t0 + timedelta(minutes=m), 24.0)}
     assert len(got) == 1 and next(iter(got))[0].minute in (0, 30)
+
+
+def test_a_sked_is_proposed_only_while_the_moon_is_up_at_both_ends():
+    """It was always half an hour before and after the best moment, even with the Moon already down for one of the two."""
+    from datetime import datetime, timedelta, timezone
+
+    import numpy as np
+
+    from emelab import astro, dx
+    me, us = (41.52, 13.29), astro.locator_to_latlon("EM13QC")
+    t0 = datetime(2026, 12, 24, 19, tzinfo=timezone.utc)
+    clear = lambda times: [t <= datetime(2026, 12, 25, 1, 5, tzinfo=timezone.utc) for t in times]      # my obstacles
+    r = dx.rank(dx.station("24G", 2.4, 18, "offset"), me, [{"call": "W5LUA", "loc": us, "model": dx.station("24G", 5.0, 80)}],
+                "24G", t0, 6.1, 20.0, 5.0, my_ok=clear)[0]
+    a, b = dx.sked_span(r["best"]["utc"], me, us, t0, 5.0, clear)
+    assert a <= r["best"]["utc"] <= b <= datetime(2026, 12, 25, 1, 5, tzinfo=timezone.utc) and a < b
+    assert dx.moon_elevations([a, b], np.array([me, us], float)).min() >= 5.0
+    assert b - a < timedelta(hours=1)
+    # both see it for hours: half an hour before and after, but never in the past
+    de = astro.locator_to_latlon("JO62PK")
+    best = datetime(2026, 12, 24, 22, tzinfo=timezone.utc)
+    half = timedelta(minutes=30)
+    assert dx.sked_span(best, me, de, t0, 5.0) == (best - half, best + half)
+    assert dx.sked_span(best, me, de, best, 5.0) == (best, best + half)

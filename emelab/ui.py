@@ -4141,9 +4141,9 @@ def _wz_plan(D, stn, hz, fc):
             for w in ws:
                 w["wx"] = wizard.window_weather(fc, w, f)
                 w["score"], w["quality"] = wizard.window_score(w, f, w["wx"])
-        S["wz_windows"] = ws
+        S["wz_windows"], S["wz_windows_of"] = ws, sid
         S.pop("wz_rank", None)
-    ws = S.get("wz_windows")
+    ws = S.get("wz_windows") if S.get("wz_windows_of") == sid else None          # another band: other scores
     if not ws:
         return
     st.markdown("#### " + i18n.tr("Le tue finestre di Luna"))
@@ -4170,15 +4170,17 @@ def _wz_plan(D, stn, hz, fc):
         return
     me = _my_model(setup, band)
     off = _learned_offset(D, band, me, (stn["lat"], stn["lon"]), models)
+    ok = lambda times: [wizard.visible(hz, *(lambda s: (s.moon.az, s.moon.el))(astro.sky(t, stn["lat"], stn["lon"], stn.get("height_m") or 0)))
+                        for t in times]
+    learned = off["offset_db"] if off["n"] >= 5 else 0.0
     if st.button("👥 Con chi posso fare QSO in questa finestra?", key="wz_rank_go"):
-        begin = max(w["start"], datetime.now(timezone.utc))                 # a pass under way: only what is left of it
+        begin = S["wz_rank_from"] = max(w["start"], datetime.now(timezone.utc))      # a pass under way: only what is left
         hours = max((w["end"] - begin).total_seconds(), 0.0) / 3600
-        ok = lambda times: [wizard.visible(hz, *(lambda s: (s.moon.az, s.moon.el))(astro.sky(t, stn["lat"], stn["lon"], stn.get("height_m") or 0)))
-                            for t in times]
+        S["wz_rank_of"] = (sid, w["start"])
         with st.spinner("Calcolo per ogni stazione…"):
             S["wz_rank"] = dx.rank(me, (stn["lat"], stn["lon"]), models, band, begin, hours, 20.0, 5.0,
-                                   off["offset_db"] if off["n"] >= 5 else 0.0, my_ok=ok)
-    rk = [r for r in (S.get("wz_rank") or []) if r.get("best")]
+                                   learned, my_ok=ok)
+    rk = [r for r in (S.get("wz_rank") or []) if r.get("best") and S.get("wz_rank_of") == (sid, w["start"])]
     if not rk:
         return
     worked = {q["call"] for q in D.qsos(band=band)}
@@ -4186,7 +4188,7 @@ def _wz_plan(D, stn, hz, fc):
     st.dataframe([{"Nominativo": r["call"], "Già collegato": "✓" if r["call"] in worked else "",
                    "Probabilità tecnica": f"{min(100 * r['probability'], 99):.0f} %",
                    "Momento migliore (UTC)": f"{r['best']['utc']:%d/%m %H:%M}", "Ore in comune": round(r["hours_common"], 1),
-                   "Lo ricevi a (dB)": round(r["best"]["snr_a_hears_b"] + (off["offset_db"] if off["n"] >= 5 else 0), 1),
+                   "Lo ricevi a (dB)": round(r["best"]["snr_a_hears_b"] + learned, 1),
                    "Ti riceve a (dB)": round(r["best"]["snr_b_hears_a"], 1), "Modo": "Q65-" + r["best"]["mode"] + ("" if r["best"]["spread_ok"] else " ⚠️"),
                    "Mutual spread (Hz)": round(r["best"]["spread_hz"]),
                    "Polarizzazioni": f"{r['best']['pol_a']}/{r['best']['pol_b']}", "Dpol (°)": round(r["best"]["dpol_deg"]),
@@ -4209,10 +4211,11 @@ def _wz_plan(D, stn, hz, fc):
         c[1].link_button("🌐 " + i18n.tr("Sito della stazione"), web if web.startswith("http") else "https://" + web)
     lang = c[2].radio("Lingua del messaggio", ["en", "it"], index=1 if pick.startswith("I") else 0, horizontal=True,
                       format_func=lambda k: {"en": "English", "it": "Italiano"}[k], key="wz_lang")
-    t0 = r["best"]["utc"] - timedelta(minutes=30)
-    t1 = r["best"]["utc"] + timedelta(minutes=30)
+    t0, t1 = dx.sked_span(r["best"]["utc"], (stn["lat"], stn["lon"]), r["loc"], S.get("wz_rank_from") or r["best"]["utc"],
+                          5.0, ok)
     st.code(wizard.sked_text(lang, stn.get("callsign") or "", stn.get("locator") or "", pick, info.get("name"), band, t0, t1,
-                             r["best"]["mode"], (stn.get("callsign") or "") < pick, r["best"]["snr_a_hears_b"], r["best"]["snr_b_hears_a"]),
+                             r["best"]["mode"], (stn.get("callsign") or "") < pick, r["best"]["snr_a_hears_b"] + learned,
+                             r["best"]["snr_b_hears_a"]),
             language=None)
     st.caption("Copia il testo e mandalo come preferisci (email, chat EME, HB9Q logger). EMELab non conserva le email: "
                "l'indirizzo lo trovi su QRZ.com o sul sito della stazione.")

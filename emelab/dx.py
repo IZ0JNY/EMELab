@@ -279,6 +279,24 @@ def rank(me: dict, my_loc: tuple, others: list[dict], band: str, start: datetime
     return sorted(out, key=lambda x: (-x["probability"], -(x["best"] or {}).get("margin_db", -99)))
 
 
+def sked_span(best: datetime, my_loc: tuple, dx_loc: tuple, begin: datetime, min_el: float = 10.0, my_ok=None,
+              half_min: int = 30, step_min: int = 5) -> tuple[datetime, datetime]:
+    """From when to when to propose a sked around the best moment: half an hour before and after, but only while the
+    Moon is up at both ends (and clear of my obstacles) and not before `begin`."""
+    n = half_min // step_min
+    times = [best + timedelta(minutes=step_min * k) for k in range(-n, n + 1)]
+    el = moon_elevations(times, np.array([my_loc, dx_loc], float))
+    ok = (el.min(axis=1) >= min_el) & np.array([t >= astro.utc(begin) for t in times])
+    if my_ok is not None:
+        ok &= np.asarray(my_ok(times), bool)
+    a = b = n                                      # the best moment itself is good: go out from there while it lasts
+    while a > 0 and ok[a - 1]:
+        a -= 1
+    while b < 2 * n and ok[b + 1]:
+        b += 1
+    return times[a], times[b]
+
+
 def learn_offset(pairs: list[tuple[float, float]]) -> dict:
     """Offset between reported and predicted SNR from logged QSOs (robust: median, with its spread)."""
     if not pairs:
