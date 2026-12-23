@@ -761,9 +761,15 @@ class DishControl:
                     self._check(cmd["az"], cmd["el"])
                 except DishError as e:
                     why = str(e)
+            if not self.armed:                                # stopped while this step was being worked out: nothing to send,
+                return                                        # and no second stop, which Apply offset takes for the user's
             if why is None:
                 m["cmd"] = cmd
-                self._write(cmd)
+                try:
+                    self._write(cmd)
+                except bus.BusError:
+                    if self.armed:
+                        raise                                 # a real fault of the link
         if why:
             self.stop(why)
 

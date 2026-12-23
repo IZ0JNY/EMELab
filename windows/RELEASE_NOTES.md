@@ -5,7 +5,7 @@
 ### 🇮🇹 Novità
 - **📐 Menu fermo:** il menu in alto e la colonna a sinistra sono nello stesso punto in tutte le schede, come in Tracking.
 - **🔎 Tutte le schede ricontrollate,** in italiano e in inglese, anche nelle finestre extra: scritte tagliate o sovrapposte, pulsanti non allineati, unità e titoli mancanti nei grafici, date e testi non tradotti.
-- **🛑 STOP durante «Applica offset»:** premuto subito dopo «Applica offset» poteva essere ignorato, e il tracking ripartiva da solo. Ora ferma tutto in qualunque istante, e il pulsante resta visibile anche nelle altre schede.
+- **🛑 STOP durante «Applica offset»:** premuto subito dopo «Applica offset» poteva essere ignorato, e il tracking ripartiva da solo. Ora ferma tutto in qualunque istante, e il pulsante resta visibile anche nelle altre schede. «Applica offset» non rinuncia più da solo se il PC è molto carico.
 - **🎯 STOP durante la mappa del rumore:** premuto nell'istante esatto di un passo, l'offset poteva restare spostato di 0,25°. Ora torna sempre al valore di partenza. La parabola restava comunque ferma.
 - **🧮 Calcolatore QE / SQE:** i valori scritti a mano non si perdono più cambiando tra Sole, Luna, Terra e cielo freddo, e TQ resta in arancione finché non lo cambi tu.
 - **📉 Statistiche QSO:** negli istogrammi mancava il QSO con il valore più alto.
@@ -25,7 +25,7 @@
 ### 🇬🇧 What's new
 - **📐 Steady menu:** the top menu and the left column are at the same point in every tab, as in Tracking.
 - **🔎 Every tab checked again,** in Italian and in English, in the extra windows too: cut or overlapping texts, buttons out of line, missing units and axis titles in the charts, dates and texts not translated.
-- **🛑 STOP during «Apply offset»:** pressed right after «Apply offset» it could be ignored, and the tracking started again by itself. Now it stops everything at any moment, and the button stays in sight in the other tabs too.
+- **🛑 STOP during «Apply offset»:** pressed right after «Apply offset» it could be ignored, and the tracking started again by itself. Now it stops everything at any moment, and the button stays in sight in the other tabs too. «Apply offset» no longer gives up by itself when the PC is very busy.
 - **🎯 STOP during the noise map:** pressed in the very instant of a step, the offset could stay moved by 0.25°. Now it always goes back to its starting value. The dish stayed still in any case.
 - **🧮 QE / SQE calculator:** the values typed by hand are no longer lost when you switch between Sun, Moon, ground and cold sky, and TQ stays orange until you change it.
 - **📉 QSO statistics:** the histograms left out the QSO with the highest value.

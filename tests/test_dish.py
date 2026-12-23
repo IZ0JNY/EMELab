@@ -612,6 +612,30 @@ def test_stop_wins_at_any_moment_of_apply_offset(rig, monkeypatch, when):
         assert f.param(2, "OffSet") == zero and d.off["az"] == 0.3
 
 
+@pytest.mark.parametrize("where", ["_trim", "_check", "_write"])
+def test_a_stop_in_the_middle_of_a_tracking_step_is_one_stop(rig, monkeypatch, where):
+    """23/12: the step under way found the motors locked and gave a second stop: Apply offset took it for the user's STOP
+    and gave up by itself; after a real STOP the page said «motori bloccati» instead."""
+    d, f = rig(az=115.3, el=62.8, speed=20)
+    d.set_offset(0.3, 0.0)
+    d.track("moon", ST)
+    assert until(lambda: abs(d.last["err_az"]) < .01)
+    real, hit, stops = getattr(d, where), [], []
+
+    def slow(*a, **k):
+        if threading.current_thread() is d._thread and not hit:
+            hit.append(threading.Thread(target=d.stop, args=("STOP",)))
+            stops.append(d._stops)
+            hit[0].start()
+            assert until(lambda: not d.armed)
+        return real(*a, **k)
+    monkeypatch.setattr(d, where, slow)
+    assert until(lambda: hit and not hit[0].is_alive())
+    n = len(f.positions)
+    time.sleep(0.5)
+    assert d._stops == stops[0] + 1 and d.message == "STOP" and d.connected and not d.motion and len(f.positions) == n
+
+
 def test_apply_offset_handled_just_after_a_stop_does_nothing(rig):
     """The two presses close together and the STOP handled first (seen 23/12): the zero is not written, the STOP stays."""
     d, f = rig(az=115.3, el=62.8, speed=20)
