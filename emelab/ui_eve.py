@@ -460,8 +460,8 @@ def _save_scans(sc_list: list[dict]):
 
 TARGETS = {"venus": "🟡 Venere", "moon": "🌙 Luna", "taua": "Tau A", "casa": "Cas A", "cyga": "Cyg A"}
 TARGET_HELP = {"venus": "il bersaglio vero", "moon": "segnale forte: controlla che la catena funzioni",
-               "taua": "3–4 volte Venere: la prima prova", "casa": "poco più di Venere, sempre sopra l'orizzonte",
-               "cyga": "debole come Venere: la prova generale"}
+               "taua": "la radiosorgente più forte: la prima prova", "casa": "più debole di Tau A, sempre sopra l'orizzonte",
+               "cyga": "la più debole delle tre: la prova generale"}
 
 
 def _tsys(s: dict, f: float, el: float) -> tuple[float, float]:
