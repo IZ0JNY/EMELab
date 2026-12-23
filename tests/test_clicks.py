@@ -9,6 +9,8 @@ def _state(auto):
     a.id, a.trigger_value = "button", True
     b = c.widget_states.widgets.add()
     b.id, b.double_value = "number", 3.5
+    t = c.widget_states.widgets.add()
+    t.id, t.json_value = "table", "{}"
     return c
 
 
@@ -25,7 +27,64 @@ def test_press_only_in_its_own_request(monkeypatch):
     s.request_rerun(_state(False))
     s.request_rerun(None)
     monkeypatch.undo()
-    assert got == [["number"], ["button", "number"], None]
+    assert got == [["table"], ["button", "number", "table"], None]
+
+
+def _clock_page():
+    import streamlit as st
+
+    from emelab import clicks
+    clicks.install()
+    clicks.page_starts(st.session_state)
+    S = st.session_state
+    S.setdefault("minute", "11:42")
+    S["hour"] = S["minute"] if S.get("follow", True) else S["hour"]
+    st.text_input("Ora", key="hour", on_change=lambda: S.__setitem__("follow", False))
+    st.radio("Bersaglio", ["Venere", "Luna", "Tau A"], key="target")
+    st.button("ok", key="ok")
+
+
+def _send(at, **fields):
+    """A request with these values, as the browser sends it (all the fields it has)"""
+    from streamlit.proto.WidgetStates_pb2 import WidgetStates
+    ws = WidgetStates()
+    for k, v in fields.items():
+        w = ws.widgets.add()
+        w.id = at.button(key=k).proto.id if k == "ok" else (
+            at.radio(key=k) if k == "target" else at.text_input(key=k)).proto.id
+        if k == "ok":
+            w.trigger_value = True
+        else:
+            w.string_value = v
+    at._run(ws)
+    assert not at.exception
+    return at
+
+
+def test_the_time_does_not_stop_when_a_press_leaves_as_the_minute_changes():
+    """The browser had still 11:42 when another field was chosen: it was taken for a time written by hand."""
+    from streamlit.testing.v1 import AppTest
+    at = _send(AppTest.from_function(_clock_page).run(), hour="11:42", target="Venere")
+    at.session_state["minute"] = "11:43"
+    _send(at, hour="11:42", target="Luna")                        # the page moves the time to 11:43
+    at.session_state["minute"] = "11:44"
+    _send(at, hour="11:42", target="Tau A")                       # left before 11:43 arrived
+    assert at.session_state["hour"] == "11:44" and "follow" not in at.session_state
+    assert at.radio(key="target").value == "Tau A"
+    at.session_state["minute"] = "11:45"
+    _send(at, hour="11:43", target="Tau A", ok=True)
+    assert at.session_state["hour"] == "11:45" and "follow" not in at.session_state
+
+
+def test_a_time_written_by_hand_is_kept_even_if_it_is_the_one_of_before():
+    from streamlit.testing.v1 import AppTest
+    at = _send(AppTest.from_function(_clock_page).run(), hour="11:42", target="Venere")
+    at.session_state["minute"] = "11:43"
+    _send(at, hour="11:42", target="Luna")
+    _send(at, hour="11:42", target="Luna")                        # nothing else changed: written by hand
+    assert at.session_state["hour"] == "11:42" and at.session_state["follow"] is False
+    _send(at, hour="09:15", target="Venere")
+    assert at.session_state["hour"] == "09:15"
 
 
 def test_field_of_a_page_not_there_is_not_a_choice():

@@ -13,17 +13,28 @@ time of Dpol and EVE stopped following the clock. A field that a person changes 
 A field back at its first option: with two quick changes of tab the page in between is cut short, the browser forgets the
 fields of the first tab and the server does not know it. Drawn again they showed the first option of each list, sent it
 as a choice and it was saved (the TWT of 24 GHz became an SSPA). Streamlit sends a value only when it has changed: here
-it is sent every time the field was not in the page drawn just before (page_starts)."""
+it is sent every time the field was not in the page drawn just before (page_starts).
+
+A field the page moves by itself (the time of EVE, Dpol, Sky dome at every minute): a request that left the browser just
+before the new value arrived still carries the old one, and it looked like a time chosen by hand: the clock stopped. An
+automatic request never carries a choice, so its fields are taken out like its presses (only_the_clock); in the request
+of a press on something else, a field that still has the value it had before the page moved it is left out (_late_values).
+"""
 from __future__ import annotations
+
+import time
+
+_LATE_S = 5.0                    # longer than any page takes to reach the browser
 
 _VALUES = {"string_value", "int_value", "double_value", "bool_value", "string_array_value", "int_array_value",
            "double_array_value"}
 _TRIGGERS = {"trigger_value", "string_trigger_value", "chat_input_value", "json_trigger_value"}
 
 
-def without_presses(states) -> bool:
-    """Takes the presses out of a WidgetStates; True if there were any."""
-    keep = [w for w in states.widgets if w.WhichOneof("value") not in _TRIGGERS]
+def only_the_clock(states) -> bool:
+    """Takes presses and fields out of the WidgetStates of an automatic request (a person's press or choice always has
+    its own request); selections in tables and components stay. True if there were any."""
+    keep = [w for w in states.widgets if w.WhichOneof("value") not in _TRIGGERS | _VALUES]
     if len(keep) == len(states.widgets):
         return False
     keep = [type(w).FromString(w.SerializeToString()) for w in keep]
@@ -55,6 +66,52 @@ def _known_fields_only() -> bool:
     return True
 
 
+def _notes(state) -> tuple[dict, dict]:
+    """Kept in the session, for each field: the value the page gave it, and those it had just before (value, until when)"""
+    try:
+        return state["fields_seen"]
+    except KeyError:
+        state["fields_seen"] = notes = ({}, {})
+        return notes
+
+
+def _late_values() -> bool:
+    """In a request where something else was pressed or chosen, leaves out the fields that still have the value from
+    before the page moved them. A field changed alone is a person's choice, whatever its value."""
+    try:
+        from streamlit.runtime.state.session_state import SessionState
+        take = SessionState.set_widgets_from_proto
+    except (ImportError, AttributeError):
+        return False
+    if getattr(take, "_emelab", False):
+        return True
+
+    def set_widgets_from_proto(self, widget_states):
+        take(self, widget_states)
+        (shown, before), late, chosen, now = _notes(self), [], False, time.monotonic()
+        for w in widget_states.widgets:
+            kind = w.WhichOneof("value")
+            if kind in _TRIGGERS:
+                chosen = True
+            elif kind in _VALUES and w.id in self._old_state:
+                value = self._new_widget_state.get(w.id)
+                if value == self._old_state.get(w.id):
+                    continue
+                # what is shown, when the run that moved the field was cut short before drawing it, or was until now
+                if (w.id in shown and value == shown[w.id]) or any(
+                        value == v and now - t < _LATE_S for v, t in before.get(w.id, ())):
+                    late.append((w.id, value))
+                else:
+                    chosen, shown[w.id] = True, value
+        if not chosen:
+            shown.update(late)
+        for wid, _ in late if chosen else ():
+            del self._new_widget_state[wid]                 # the page's own value stays
+    set_widgets_from_proto._emelab = True
+    SessionState.set_widgets_from_proto = set_widgets_from_proto
+    return True
+
+
 def page_starts(state) -> None:
     """At the start of every run of the whole page (app.py). The run keeps its own list, because the one it replaces can
     still be going for a moment."""
@@ -81,6 +138,13 @@ def _values_always_sent() -> bool:
 
     def register_widget(self, metadata, user_key):
         result = register(self, metadata, user_key)
+        if user_key is not None and metadata.value_type in _VALUES:
+            shown, before = _notes(self)
+            if result.value_changed and metadata.id in shown and shown[metadata.id] != result.value:
+                now = time.monotonic()
+                before[metadata.id] = [x for x in before.get(metadata.id, ()) if now - x[1] < _LATE_S] + [
+                    (shown[metadata.id], now)]
+            shown[metadata.id] = result.value
         ctx = get_script_run_ctx()
         drawn = getattr(ctx, "_emelab_drawn", None)
         if drawn is None or ctx.fragment_ids_this_run or user_key is None or metadata.value_type not in _VALUES:
@@ -97,6 +161,7 @@ def _values_always_sent() -> bool:
 def install() -> bool:
     """Once per server; False if this Streamlit is made in another way (then nothing is touched)."""
     _known_fields_only()
+    _late_values()
     _values_always_sent()
     try:
         from streamlit.runtime.app_session import AppSession
@@ -108,7 +173,7 @@ def install() -> bool:
 
     def request_rerun(self, client_state, *a, **kw):
         if client_state is not None and getattr(client_state, "is_auto_rerun", False):
-            without_presses(client_state.widget_states)
+            only_the_clock(client_state.widget_states)
         return ask(self, client_state, *a, **kw)
     request_rerun._emelab = True
     AppSession.request_rerun = request_rerun
