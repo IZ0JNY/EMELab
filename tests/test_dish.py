@@ -695,3 +695,52 @@ def test_slow_reading_is_not_a_jump(rig, monkeypatch):
     d.goto(az=108.0)
     time.sleep(3)
     assert "salto" not in d.message
+
+
+COMMANDS = {
+    "arm": lambda d: d.arm(), "track": lambda d: d.track("moon", ST), "goto": lambda d: d.goto(120.0, 50.0),
+    "jog": lambda d: d.jog("az", 1.0), "park": lambda d: d.park(), "set_offset": lambda d: d.set_offset(0.5, 0.2),
+    "take_back": lambda d: d.take_back(0.1, 0.1), "apply_offset": lambda d: d.apply_offset()}
+
+
+@pytest.mark.parametrize("at", ["first", "before order", "after order", "end"])
+@pytest.mark.parametrize("command", list(COMMANDS))
+def test_stop_wins_against_every_command_of_the_same_instant(rig, monkeypatch, command, at):
+    """Two presses at once, on a busy PC: the command is handled while the STOP is at work. In the third round of 0.2.9
+    Apply offset took that STOP for an old one and wrote the offset."""
+    d, f = rig(az=115.3, el=62.8, speed=20)
+    d.set_offset(0.3, 0.0)
+    d.track("moon", ST)
+    assert until(lambda: abs(d.last["err_az"]) < .01)
+    zero, order, ran = f.param(2, "OffSet"), d._order_stop, []
+
+    def press():
+        if not ran:
+            def go():
+                try:
+                    COMMANDS[command](d)
+                except dish.DishError:
+                    pass
+            ran.append(threading.Thread(target=go))
+            ran[0].start()
+            ran[0].join(0.4)
+
+    def ordered():
+        if at == "before order":
+            press()
+        ok = order()
+        if at == "after order":
+            press()
+        return ok
+    monkeypatch.setattr(d, "_order_stop", ordered)
+    if at == "first":
+        monkeypatch.setattr(dish, "ON_STOP", [press])
+    d.stop()
+    if at == "end":
+        press()
+    ran[0].join(5)
+    assert until(lambda: not d.applying and not d._stopping, 15)
+    n = len(f.positions)
+    time.sleep(0.5)
+    assert not d.armed and not d.motion and len(f.positions) == n and "STOP" in d.message
+    assert f.param(2, "OffSet") == zero

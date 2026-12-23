@@ -180,6 +180,7 @@ class DishControl:
         self._log_rest = 0.0             # when to write in the log where the dish stopped
         self._written = 0                # parameter writings so far
         self._stops = 0                  # orders to stop so far: one more = give up what was being done
+        self._stopping: list = []        # a stop at work, from its first instant to its end
         self.applying = ""               # what «Applica offset» is doing now
         self.applied = ""                # how the last one went
         self._rest: dict = {}            # where each axis was left still
@@ -468,7 +469,7 @@ class DishControl:
                 raise DishError(why)
             if len(self.coils) > bus.COIL_STOW and self.coils[bus.COIL_STOW]:
                 raise DishError("ingresso di emergenza (stow) attivo sul Controller")
-            if any(self.coils[1:3]) or self._owed or time.monotonic() < self._settle:
+            if any(self.coils[1:3]) or self._stopping or self._owed or time.monotonic() < self._settle:
                 raise DishError("la parabola non è ancora ferma: riprova fra qualche secondo")
             self.armed, self.message = True, ""
         self.log("motori abilitati")
@@ -603,6 +604,13 @@ class DishControl:
         """Stops both axes and takes the control away: nothing is sent any more until arm(). True when the controller has
         confirmed the order. own = the first step of Apply offset, which goes on after it: not counted, so that a STOP of
         the user pressed in the same moment is never taken for this one."""
+        self._stopping.append(own)                            # first of all: whoever looks from now on sees a stop at work
+        try:
+            return self._stop(why, own)
+        finally:
+            self._stopping.pop()
+
+    def _stop(self, why: str, own: bool) -> bool:
         moving = self.motion is not None
         if not own:
             self._stops += 1
@@ -840,6 +848,7 @@ class DishControl:
         """Ivan's press: the pointing offset goes into the zero of the encoders and EMELab's offset returns to 0. The dish
         does not move: it is stopped first, because the controller holds its goal in degrees of the old zero; a tracking
         that was on starts again from there. Works on its own, so the page and the STOP stay free."""
+        mine = self._stops            # one more STOP from this press on, whoever gives it: give up. Read before the check below
         with self._lk:
             if self.applying:
                 raise DishError("sto già applicando l'offset")
@@ -847,7 +856,8 @@ class DishControl:
                 raise DishError("Controller non collegato")
             if self.motion and self.motion["kind"] != "track":
                 raise DishError("ferma prima la parabola")
-            if self._owed or time.monotonic() < self._settle:   # the two presses close together, STOP handled first: STOP wins
+            # the two presses close together, STOP handled first or still at work: STOP wins
+            if self._stopping or self._owed or time.monotonic() < self._settle:
                 raise DishError("la parabola non è ancora ferma: riprova fra qualche secondo")
             off = {ax: v for ax, v in self.off.items() if abs(v) > 5e-4}
             if not off:
@@ -859,7 +869,6 @@ class DishControl:
                     raise DishError(f"offset non applicato: {ax.upper()} diventerebbe {new:.2f}°, fuori dai limiti")
             again = self.motion and (self.motion["key"], dict(self.station), self.radec)
             self.applying, self.applied = "fermo la parabola", ""
-            mine = self._stops                                # one more STOP from this press on, whoever gives it: give up
         threading.Thread(target=self._apply, args=(off, again, mine), name="DishApplyOffset", daemon=True).start()
 
     def _apply(self, off: dict, again, mine: int):
