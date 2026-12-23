@@ -185,7 +185,7 @@ def _live(D, stn):
                 help=i18n.tr("con la rifrazione radio (ITU-R P.834); geometrica") + f" {n['el']:.2f}°")
     c[2].metric("Distanza", f"{n['dist_km']:,.0f} km",
                 help=i18n.tr("dalla tua stazione; dal centro della Terra") + f" {n['geo_km']:,.0f} km, "
-                + f"{n['bands']['10G']['perigee_db']:+.2f} dB " + i18n.tr("rispetto al perigeo") + " (356 400 km)")
+                + f"{round(-n['bands']['10G']['perigee_db'], 2) + 0.0:+.2f} dB " + i18n.tr("rispetto al perigeo") + " (356 400 km)")
     c[3].metric("Angolo Sole–Luna", f"{n['sun_moon_deg']:.1f}°",
                 help="sotto 10–15° il Sole entra nel fascio o nei lobi laterali e alza il rumore")
     c = st.columns(4)
@@ -286,7 +286,7 @@ def _live(D, stn):
         st.caption("Sorge e tramonta con il centro della Luna a 0° di elevazione radio (rifrazione inclusa).")
         st.markdown("#### " + i18n.tr("📅 Prossimi eventi"))
         evs = [(p[0], ("🔻 " + i18n.tr("Perigeo") if p[2] == "perigeo" else "🔺 " + i18n.tr("Apogeo")) + f" · {p[1]:,.0f} km · "
-                + f"{40 * math.log10(p[1] / moon.PERIGEE_KM):+.1f} dB") for p in per]
+                + f"{round(-40 * math.log10(p[1] / moon.PERIGEE_KM), 1) + 0.0:+.1f} dB") for p in per]
         evs += [(tt, i18n.tr(PHASE_EVENT[k])) for tt, k in phases]
         evs += [(tt, ("⤴️ " + i18n.tr("Declinazione massima") if k == "max" else "⤵️ " + i18n.tr("Declinazione minima"))
                  + f" {d:+.1f}°") for tt, d, k in ext if tt > t]
@@ -300,7 +300,7 @@ def _live(D, stn):
     st.markdown("#### " + i18n.tr("📈 Andamento della declinazione"))
     st.plotly_chart(_dec_plot(dec, ext, t), width="stretch", key="moon_dec")
     st.caption("Con la declinazione alta la Luna resta più ore sopra l'orizzonte e sale di più; vicino al perigeo "
-               "l'eco è più forte (fino a 2.2 dB rispetto all'apogeo).")
+               "l'eco è più forte (fino a 2.3 dB rispetto all'apogeo).")
     _map_box(t, lat, lon, h, n)
 
 

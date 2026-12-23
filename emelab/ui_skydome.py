@@ -106,22 +106,56 @@ def _label_sides(pts, stars=(), cross=()) -> dict:
     stars: [(az, el)], left uncovered too when a side is free (the belt of Orion over «Ori A»).
     cross: the names under a crosshair, whose arms are longer than a body: see _off_cross()."""
     boxes = [(az - 6.0, el - 5.0, 12.0, 10.0) if n in cross else (az - 2.0, el - 1.5, 4.0, 5.0) for n, az, el in pts]
-    out = {}                                                                 # the bodies themselves are not covered
-    for i, (name, az, el) in enumerate(pts):
+    names, sides, tight = [], [], False                                      # the bodies themselves are not covered
+    for name, az, el in pts:
         w = 1.6 * (len(name) + 1)
         up, dn, sd = (5.2, 10.2, 6.1) if name in cross else (3.6, 8.6, 2.1)
-        sides = (("top center", az - w / 2, el + up), ("bottom center", az - w / 2, el - dn),
-                 ("middle right", az + sd, el - 2.5), ("middle left", az - sd - w, el - 2.5),
-                 ("top left", az - w, el + up), ("top right", az, el + up))
-        free = [(s, x, y) for s, x, y in sides if 0 <= y <= 88 and 0 <= x <= 360 - w and
-                not any(x < b[0] + b[2] and b[0] < x + w and y < b[1] + b[3] and b[1] < y + 5 for j, b in enumerate(boxes)
-                        if not (name in cross and j < len(pts) and pts[j][0] in cross))] or \
-            [sides[3 if az > 360 - w else 2 if az < w else 1 if el > 84 else -1]]
-        side, x0, y0 = next((f for f in free if not any(f[1] - 0.4 < a < f[1] + w + 0.4 and f[2] < e < f[2] + 5
-                                                        for a, e in stars)), free[0])
-        boxes.append((x0, y0, w, 5.0))
-        out[name] = side
-    return out
+        sides.append([(s, x, y, w, 5.0) for s, x, y in (
+            ("top center", az - w / 2, el + up), ("bottom center", az - w / 2, el - dn),
+            ("middle right", az + sd, el - 2.5), ("middle left", az - sd - w, el - 2.5),
+            ("top left", az - w, el + up), ("top right", az, el + up))])
+
+    def over(a, b):
+        return a[0] < b[0] + b[2] and b[0] < a[0] + a[2] and a[1] < b[1] + b[3] and b[1] < a[1] + a[3]
+
+    def inside(f):
+        return 0 <= f[2] <= 88 and 0 <= f[1] <= 360 - f[3]
+
+    def on_body(i, f):
+        return sum(over(f[1:], b) for j, b in enumerate(boxes) if not (pts[i][0] in cross and pts[j][0] in cross))
+
+    def on_star(f):
+        return any(f[1] - 0.4 < a < f[1] + f[3] + 0.4 and f[2] < e < f[2] + 5 for a, e in stars)
+
+    for i, (name, az, el) in enumerate(pts):
+        w = 1.6 * (len(name) + 1)
+        free = [f for f in sides[i] if inside(f) and not on_body(i, f) and not any(over(f[1:], n[1:]) for n in names)]
+        if not free:
+            tight = True
+            free = [sides[i][3 if az > 360 - w else 2 if az < w else 1 if el > 84 else -1]]
+        names.append(next((f for f in free if not on_star(f)), free[0]))
+    if tight:                                         # a crowd: two names at a time change side until none is covered
+        def share(a, b):                              # how much of the name is covered: a hair is only the margin
+            return (min(a[0] + a[2], b[0] + b[2]) - max(a[0], b[0])) * \
+                (min(a[1] + a[3], b[1] + b[3]) - max(a[1], b[1])) if over(a, b) else 0.0
+
+        def cost(i, f, j):
+            return (20 * sum(share(f[1:], n[1:]) for k, n in enumerate(names) if k not in (i, j)) + 5 * on_body(i, f) +
+                    0.5 * on_star(f) + 0.1 * [s[0] for s in sides[i]].index(f[0]))
+
+        ok = [[f for f in s if inside(f)] or [n] for s, n in zip(sides, names)]
+        for _ in range(3):
+            before = list(names)
+            for i in range(len(pts)):
+                for j in range(i):
+                    if abs(pts[i][1] - pts[j][1]) > 30 or abs(pts[i][2] - pts[j][2]) > 25:
+                        continue
+                    fi, fj = [[(cost(a, f, b), f) for f in ok[a]] for a, b in ((i, j), (j, i))]
+                    names[i], names[j] = min(((ca + cb + 20 * share(a[1:], b[1:]), a, b) for ca, a in fi for cb, b in fj),
+                                             key=lambda t: t[0])[1:]
+            if names == before:
+                break
+    return {p[0]: n[0] for p, n in zip(pts, names)}
 
 
 def _off_cross(text: str, side: str) -> str:

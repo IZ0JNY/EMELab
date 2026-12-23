@@ -1158,9 +1158,9 @@ def _planner(D, stn, setup, pcall, ploc, use_fc):
         if st.button("Calcola perigei", key="em_p_peri"):
             pts = planner.perigees(datetime.now(timezone.utc), 200)
             st.dataframe([{"UTC": t.strftime("%Y-%m-%d %H:%M"), "Tipo": k, "Distanza (km)": round(d),
-                           "Eco rispetto al perigeo (dB)": round(-40 * math.log10(d / min(x[1] for x in pts)), 2)}
+                           "Eco rispetto al perigeo (dB)": round(-40 * math.log10(d / min(x[1] for x in pts)), 2) + 0.0}
                           for t, d, k in pts], hide_index=True, width="stretch")
-        st.caption("Al perigeo le eco sono fino a 2.2 dB più forti che all'apogeo (la perdita di tratta va con R⁴).")
+        st.caption("Al perigeo le eco sono fino a 2.3 dB più forti che all'apogeo (la perdita di tratta va con R⁴).")
 
 
 SUN_MOON_WARN_DEG = 10.0      # below this the Sun is in or near the beam: much more noise, echoes and QSOs suffer
@@ -4061,7 +4061,7 @@ def _wizard(D):
     with c[1]:
         vis = i18n.tr("visibile dal tuo orizzonte") if now["visible"] else i18n.tr("non visibile adesso")
         st.markdown(f"**{i18n.tr('Luna')}:** AZ {now['moon_az']:.0f}° EL {now['moon_el']:.0f}° — {vis}; " +
-                    f"{now['dist_km']:,.0f} km ({now['perigee_db']:+.1f} dB " + i18n.tr("rispetto al perigeo") + "), " +
+                    f"{now['dist_km']:,.0f} km ({round(now['perigee_db'], 1) + 0.0:+.1f} dB " + i18n.tr("rispetto al perigeo") + "), " +
                     i18n.tr("illuminata al") + f" {100 * now['illum']:.0f} %")
         st.markdown(f"**{i18n.tr('Spread delle eco proprie')}:** " +
                     " · ".join(f"{_bl(f)} {v:.0f} Hz" for f, v in now["spread"].items()) +
@@ -4117,7 +4117,7 @@ def _wz_plan(D, stn, hz, fc):
     st.markdown("#### " + i18n.tr("Le tue finestre di Luna"))
     st.dataframe([{"Dal (UTC)": wizard.short_it(w["start"]), "Al (UTC)": w["end"].strftime("%d/%m %H:%M"),
                    "Ore": round(w["hours"], 1), "Culmine": f"{w['best_utc']:%H:%M} EL {w['best_el']:.0f}°",
-                   "Distanza (km)": f"{w['dist_km']:,.0f}", "Rispetto al perigeo (dB)": round(w["perigee_db"], 2),
+                   "Distanza (km)": f"{w['dist_km']:,.0f}", "Rispetto al perigeo (dB)": round(w["perigee_db"], 2) + 0.0,
                    "Spread (Hz)": "{:.0f}–{:.0f}".format(*w["spread"].get(f, w["spread"][min(w["spread"], key=lambda k: abs(k - f))])),
                    "Sole–Luna min (°)": round(w["sun_moon_min"]),
                    "Meteo": i18n.tr(w["wx"]["label"]) if w.get("wx") else "—",

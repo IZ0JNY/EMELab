@@ -92,9 +92,8 @@ def test_utc_text():
 def test_dome_names_do_not_cover_each_other():
     pts = [("Cyg A", 323.0, 5.0), ("V404 Cyg", 316.0, 2.5), ("Cyg X-1", 320.0, 0.8), ("Luna", 160.0, 75.0)]
     side = ui_skydome._label_sides(pts)
-    assert side["Luna"] == "top center" and side["Cyg A"] == "top center"
-    assert side["V404 Cyg"] != "top center"
-    assert len(side) == 4
+    assert side["Luna"] == "top center"
+    assert side == {**side, "Cyg A": "top left", "V404 Cyg": "middle left", "Cyg X-1": "top right"}   # apart from each other
 
 
 def test_qe_values_survive_the_other_pages():
@@ -300,3 +299,39 @@ def test_stop_stays_in_the_other_tabs_during_apply_offset(monkeypatch):
         shown.clear()
         ui_dish.sidebar_stop()
         assert bool(shown) == there
+
+
+def test_crowded_names_in_the_sky_step_aside():
+    """23/12/2026 21:59: «Cyg A» was drawn over «Cyg X-1» low in the north-west. Every few hours for a year."""
+    from datetime import datetime, timedelta, timezone
+
+    from emelab import skydome
+    rank, covered, n = {"sun": 0, "moon": 1, "planet": 2}, [], 0
+
+    def ink(name, az, el, side):
+        w = 1.6 * len(name)
+        y = {"t": el + 4.0, "b": el - 7.8, "m": el - 1.8}[side[0]]
+        gap = 2.1 if side[0] == "m" else 0.0
+        return (az - w / 2 if side.endswith("center") else az + gap if side.endswith("right") else az - gap - w), y, w, 3.6
+
+    for h in [0] + list(range(1, 365 * 24, 11)):
+        t = datetime(2026, 12, 23, 20, 59, tzinfo=timezone.utc) + timedelta(hours=h)
+        bl = sorted((b for b in skydome.bodies(t, 41.52, 13.29, 100.0) if b["el"] > 0),
+                    key=lambda b: (rank.get(b["kind"], 3), -(b.get("flux_jy") or 0)))
+        pts = [(b["name"], b["az"], b["el"]) for b in bl]
+        side = ui_skydome._label_sides(pts)
+        r = [ink(*p, side[p[0]]) for p in pts]
+        n += 1
+        hit = [(pts[i][0], pts[j][0]) for i in range(len(r)) for j in range(i)
+               if r[i][0] < r[j][0] + r[j][2] and r[j][0] < r[i][0] + r[i][2] and
+               r[i][1] < r[j][1] + r[j][3] and r[j][1] < r[i][1] + r[i][3]]
+        assert h or not hit, hit
+        covered += [(t, x) for x in hit]
+    assert len(covered) <= n * 0.005, covered           # only bodies really on the same spot at the horizon
+
+
+def test_perigee_never_reads_minus_zero():
+    """«356,888 km (-0.0 dB relative to perigee)»; at apogee the echo is weaker everywhere, not «+2.3 dB»."""
+    ui_src, moon_src = ((SRC / f).read_text(encoding="utf-8") for f in ("ui.py", "ui_moon.py"))
+    assert "round(now['perigee_db'], 1) + 0.0" in ui_src and f"{round(-0.02, 1) + 0.0:+.1f}" == "+0.0"
+    assert "2.2 dB" not in ui_src + moon_src and "-40 * math.log10(p[1] / moon.PERIGEE_KM)" in moon_src
