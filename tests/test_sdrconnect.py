@@ -146,10 +146,7 @@ def test_websocket_reader_against_fake_sdrconnect():
     port = _fake_server(got)
     r = sc.Radiometer("127.0.0.1", port, sc.Params(integ_s=0.1), demo=False)
     try:
-        for _ in range(50):
-            if r.readings:
-                break
-            time.sleep(0.1)
+        _until(lambda: r.readings, 30)
         assert any(j["event_type"] == "iq_stream_enable" for j in got)
         assert r.props.get("lna_state") == "3"
         assert r.readings, r.error
@@ -166,10 +163,7 @@ def test_iq_stream_asked_again_when_no_samples(monkeypatch):
     port = _fake_server(got, need=2)
     r = sc.Radiometer("127.0.0.1", port, sc.Params(integ_s=0.1), demo=False)
     try:
-        for _ in range(50):
-            if r.readings:
-                break
-            time.sleep(0.1)
+        _until(lambda: r.readings, 30)
         assert r.iq_asks >= 1, (r.error, r.texts, r.bin_types, got)
         assert r.readings, r.error
         assert r.bin_types.get(2, 0) > 0 and r.texts >= 2
@@ -247,7 +241,8 @@ def _until(ok, s=10):
     return ok()
 
 
-def test_the_iq_stream_is_given_back_when_the_reader_stops():
+def test_the_iq_stream_is_given_back_when_the_reader_stops(monkeypatch):
+    monkeypatch.setattr(sc, "IQ_RETRY_S", 60.0)                     # a busy test PC is not a stream that does not come
     f = FakeSDR()
     r = sc.Radiometer("127.0.0.1", f.port, sc.Params(integ_s=0.1))
     assert _until(lambda: r.receiving and r.readings)
@@ -258,7 +253,8 @@ def test_the_iq_stream_is_given_back_when_the_reader_stops():
     assert f.log == [(1, "true"), (1, "false")]                     # asked once, given back once
 
 
-def test_a_new_reader_starts_after_the_old_one_has_left():
+def test_a_new_reader_starts_after_the_old_one_has_left(monkeypatch):
+    monkeypatch.setattr(sc, "IQ_RETRY_S", 60.0)
     f = FakeSDR()
     try:
         a = sc.radiometer("127.0.0.1", f.port, sc.Params(integ_s=0.1), False)

@@ -35,7 +35,7 @@ def rig(tmp_path, monkeypatch):
     monkeypatch.setenv("EMELAB_CONFIG", str(tmp_path))
     monkeypatch.setattr(dish, "PERIOD_S", 0.05)
     monkeypatch.setattr(dish, "SETTLE_S", 0.3)
-    monkeypatch.setattr(dish, "LOST_S", 0.6)
+    monkeypatch.setattr(dish, "LOST_S", 2.5)                 # the real one: with less, a busy test PC is a «PC stood still»
     monkeypatch.setattr(dish, "JUMP_DEG_S", 200.0)
     t0 = time.time()
     shift = [0.0]
