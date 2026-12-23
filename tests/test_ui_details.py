@@ -148,3 +148,24 @@ def test_status_line_leaves_out_whole_items_and_never_the_warning(monkeypatch):
     bits = out[0].split("class='dbits'>")[1]
     assert bits.index("⚠️") < bits.index("COM6")
     assert ".dbits{" in ui_dish.CSS and "flex-wrap:wrap" in ui_dish.CSS
+
+
+def test_useful_label_stays_clear_of_the_now_line_and_of_the_pass():
+    """«useful 19:00–23:28» had the line of now through it; every day of a year, Moon, Sun and Venus."""
+    from datetime import datetime, timedelta, timezone
+
+    from emelab import dish, ui_dish
+    stn = {"lat": 41.525, "lon": 13.274, "h_m": 100}
+    bad = 0
+    for k in ("moon", "sun", "venus"):
+        for day in range(0, 365, 5):
+            now = datetime(2027, 1, 1, (day * 7) % 24, 17, tzinfo=timezone.utc) + timedelta(days=day)
+            ts = [now - timedelta(hours=1) + timedelta(minutes=30 * i) for i in range(37)]
+            el = [dish.target_azel(k, t, stn, None)[1] for t in ts]
+            up = [t for t, e in zip(ts, el) if e > 2]
+            if len(up) < 6:
+                continue
+            x, y = ui_dish._useful_place(up[0], up[-1], now, ts, el)
+            assert ts[0] <= x <= ts[-1] - timedelta(hours=5)
+            bad += x < now < x + timedelta(hours=5) or any(x <= t <= x + timedelta(hours=5) and abs(e - y) < 6 for t, e in zip(ts, el))
+    assert bad == 0

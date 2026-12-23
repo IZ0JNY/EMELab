@@ -583,6 +583,20 @@ def _why_no_window(D, d) -> str:
     return "nessuna finestra utile nei prossimi 7 giorni"
 
 
+def _useful_place(a, b, now, ts, el, taken=(), wide=5.0):
+    """Start and height (°) of the «useful» label: inside the chart, clear of the line of now and of the pass curve."""
+    span, gap = timedelta(hours=wide), timedelta(minutes=8)
+    last = ts[-1] - span
+    free = []
+    for x in (a, max(now + gap, a), b - span):
+        x = max(ts[0], min(x, last))
+        for y in (8.0, 82.0):
+            hit = (x - gap < now < x + span) + any(x <= t <= x + span and abs(e - y) < 8 for t, e in zip(ts, el))
+            hit += any(abs(y - yy) < 10 and x < xx + span and xx < x + span for xx, yy in taken)
+            free.append((hit, len(free), x, y))
+    return min(free)[2:]
+
+
 def _pass_chart(D):
     d = dish.get()
     k = _shown(d)
@@ -597,10 +611,12 @@ def _pass_chart(D):
     ts = [t0 + timedelta(minutes=10 * i) for i in range(109)]
     el = [dish.target_azel(k, t, stn, _radec())[1] for t in ts]
     fig = go.Figure(go.Scatter(x=[_local(t) for t in ts], y=el, line=dict(color=GOLD, width=2.5), name=dish.TARGETS[k]))
+    put = []
     for a, b, _ in w:
         if a < ts[-1]:
             fig.add_vrect(x0=_local(a), x1=_local(min(b, ts[-1])), fillcolor=GREEN, opacity=.13, line_width=0)
-            fig.add_annotation(x=_local(a), y=8, text=f"{T('utile')} {_local(a):%H:%M}–{_local(b):%H:%M}", showarrow=False, xanchor="left", xshift=4, font_size=12)
+            put.append(_useful_place(a, min(b, ts[-1]), now, ts, el, put))
+            fig.add_annotation(x=_local(put[-1][0]), y=put[-1][1], text=f"{T('utile')} {_local(a):%H:%M}–{_local(b):%H:%M}", showarrow=False, xanchor="left", xshift=4, font_size=12)
     fig.add_vline(x=_local(now), line_color=BLUE)
     fig.update_layout(title=dict(text="Passaggio e limiti, ora locale", font_size=15), height=256, margin=dict(l=5, r=5, t=34, b=5),
                       yaxis=dict(range=[0, 90], ticksuffix="°"), xaxis=dict(range=[_local(ts[0]), _local(ts[-1])]), showlegend=False)
