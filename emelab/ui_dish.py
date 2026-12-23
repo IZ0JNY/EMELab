@@ -76,7 +76,8 @@ table.dtab td:first-child,table.dtab th:first-child{text-align:left}
 .st-key-dish_ra button[data-testid^=stNumberInputStep],.st-key-dish_dec button[data-testid^=stNumberInputStep],.st-key-dish_maz button[data-testid^=stNumberInputStep],.st-key-dish_mel button[data-testid^=stNumberInputStep]{display:none}
 .st-key-dish_estop_bar button,.st-key-dish_estop_side button{background:#d3201c!important;color:#fff!important;border:none!important}
 .st-key-dish_estop_bar button p,.st-key-dish_estop_side button p{font-weight:900!important}
-.block-container{padding-bottom:0!important}.block-container>div>[data-testid=stVerticalBlock],.stMainBlockContainer>[data-testid=stVerticalBlock]{gap:.5rem}
+.block-container{padding-bottom:0!important}.block-container>div>[data-testid=stVerticalBlock],.stMainBlockContainer>[data-testid=stVerticalBlock],
+.st-key-page_place0,.st-key-page_place1{gap:.5rem}
 .st-key-dish_all [data-testid=stVerticalBlock],.st-key-dish_all{gap:8px}.st-key-dish_all>[data-testid=stHorizontalBlock],.st-key-dish_dials [data-testid=stHorizontalBlock],.st-key-dish_charts [data-testid=stHorizontalBlock]{gap:12px}
 .st-key-dish_all .st-key-dish_estop{gap:0}
 .st-key-dish_all [data-testid=stHorizontalBlock]:has(>[class*=st-key-zc_]){margin-bottom:-36px;position:relative;z-index:2;gap:.3rem;pointer-events:none}

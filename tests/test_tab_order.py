@@ -102,3 +102,28 @@ def test_menu_opens_only_the_chosen_tab(tmp_path, monkeypatch):
     assert at.session_state["main_tab"] == "🏠 Stazione"
     assert at.get("button_group")[0].value == "station"
     assert not any("Schede da mostrare" in e.label for e in at.expander)       # the Assistant is no longer drawn
+
+
+def test_page_of_the_tab_left_is_emptied(tmp_path, monkeypatch):
+    """At a change of tab the new page is drawn in the other place and the old place is emptied outright: nothing of
+    the tab just left can stay inside the new one, even if the browser skips Streamlit's own clean-up (0.2.9)."""
+    import os
+    monkeypatch.setenv("EMELAB_CONFIG", str(tmp_path))
+    monkeypatch.setenv("EMELAB_LANG", "it")
+    monkeypatch.delenv("EMELAB_TABS", raising=False)
+    from streamlit.testing.v1 import AppTest
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    at = AppTest.from_file(os.path.join(root, "emelab_main.py"), default_timeout=300)
+
+    def places():
+        page = [x for x in at.main.children.values() if x.type == "empty" or "page_place" in str(getattr(x, "proto", ""))]
+        return [x.type == "empty" for x in page]
+    at.run()
+    assert not at.exception
+    first = places()
+    assert sorted(first) == [False, True], first
+    at.run()
+    assert places() == first                                    # same tab: the page stays where it is
+    at.session_state["main_tab"] = "📡 Log QSO"
+    at.run()
+    assert not at.exception and places() == first[::-1]

@@ -12,6 +12,7 @@
 - **📋 Tabelle:** note e fonti si leggono intere in RF Power, GPSDO, Mercato componenti e Libreria Componenti.
 - **📊 Analisi:** «Superficie della parabola» dava una perdita invece di un guadagno se nella configurazione mancava l'errore RMS.
 - **📡 Centra col rumore:** il riquadro non si taglia più se SDRconnect si chiude dopo una mappa.
+- **🧹 Cambio scheda:** a volte un pulsante della scheda appena lasciata restava dentro quella nuova. Ora non succede più.
 
 ### 🇬🇧 What's new
 - **📐 Steady menu:** the top menu and the left column are at the same point in every tab, as in Tracking.
@@ -23,6 +24,7 @@
 - **📋 Tables:** notes and sources are shown whole in RF Power, GPSDO, Market Survey and Device Library.
 - **📊 Analysis:** «Dish surface» gave a loss instead of a gain if the setup had no RMS error.
 - **📡 Centre on the noise:** the box is no longer cut if SDRconnect closes after a map.
+- **🧹 Changing tab:** at times a button of the tab just left stayed inside the new one. It no longer happens.
 
 ## EMELab 0.2.8 BETA TEST per Windows / for Windows
 

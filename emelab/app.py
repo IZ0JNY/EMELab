@@ -373,9 +373,15 @@ _all = os.environ.get("EMELAB_RENDER") == "all"     # tests: every tab drawn one
 if (_active != "radio" and not _all and "emelab.radio_scope" in sys.modules
         and not windows.shown_elsewhere("radio")):
     sys.modules["emelab.radio_scope"].stop()        # the Radio scope lets go of the IC-9700 audio once you leave the tab
-for k, _, fn in shown:
-    if k != _active and not _all:
-        continue
+# Two places for the page, used in turn at each change of tab. The one left is emptied outright: at times the browser
+# skips Streamlit's own clean-up (a part that refreshes by itself has already started) and a button of the tab just
+# left stayed inside the new one.
+if S.get("page_tab") != _active:
+    S["page_tab"], S["page_place"] = _active, 1 - S.get("page_place", 1)
+_places = [_st.container(key=f"page_place{i}") if i == S["page_place"] else _st.empty() for i in (0, 1)]
+
+
+def _draw(k, fn):
     if k == "station":
         ui._station(D)
         st.divider()
@@ -393,6 +399,12 @@ for k, _, fn in shown:
         fn(D, k == _active)
     else:
         fn(D)
+
+
+with _places[S["page_place"]]:
+    for k, _, fn in shown:
+        if k == _active or _all:
+            _draw(k, fn)
 
 nav.toast_hook()
 _show_counters()                            # QSO/measurements added or deleted in this run (ADIF import, WSJT-X…)
