@@ -201,8 +201,8 @@ def box(D, lat: float, lon: float, h: float, sets: dict, cur: str):
                         config=viewctl.CONFIG_NO_WHEEL)
         st.caption(i18n.tr("Come la vedi dalla stazione, zenit in alto: a destra = azimut maggiore.") + " " +
                    (i18n.tr("Temperatura della superficie (quella che vede una termocamera).") if layer == SURFACE else
-                    i18n.tr("Temperatura di brillanza alla frequenza della banda: viene da qualche centimetro sotto la "
-                            "superficie, per questo segue il Sole in ritardo.")))
+                    i18n.tr("Temperatura di brillanza alla frequenza della banda: viene da sotto la superficie (da 44 cm "
+                            "a 10 GHz a 3 cm a 134 GHz), per questo segue il Sole in ritardo.")))
     phase_signed = moon.now(t, lat, lon, h, None, {})["phase_signed_deg"]
     lons, lats, z, sub_sun, sub_obs = _globe(t_iso, layer)
     with cols[1]:
@@ -216,7 +216,8 @@ def box(D, lat: float, lon: float, h: float, sets: dict, cur: str):
                     config=viewctl.CONFIG_NO_WHEEL)
     st.caption(i18n.tr("Modello termico della regolite tarato sulle misure Diviner di LRO (Hayne et al. 2017): a "
                        "mezzogiorno lunare 385 K, prima dell'alba 95 K, a un metro 255 K. A microonde la profondità di "
-                       "emissione per banda è tarata sulle misure del disco (Krotikov e Troitskii; Linsky).") + " " +
+                       "emissione per banda è tarata fino a 37 GHz sulle curve di Di Carlofelice e Tognolatti (2021); sopra è "
+                       "estrapolata.") + " " +
                i18n.tr("Il massimo del rumore lunare è dove la croce di centratura col rumore porta la parabola: con un "
                        "lato più caldo non è il centro della Luna. La correzione va aggiunta dopo la croce."))
 
