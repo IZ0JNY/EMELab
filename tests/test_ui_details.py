@@ -335,3 +335,19 @@ def test_perigee_never_reads_minus_zero():
     ui_src, moon_src = ((SRC / f).read_text(encoding="utf-8") for f in ("ui.py", "ui_moon.py"))
     assert "round(now['perigee_db'], 1) + 0.0" in ui_src and f"{round(-0.02, 1) + 0.0:+.1f}" == "+0.0"
     assert "2.2 dB" not in ui_src + moon_src and "-40 * math.log10(p[1] / moon.PERIGEE_KM)" in moon_src
+
+
+def test_names_are_drawn_over_every_symbol():
+    """23/12/2026 22:17: the C of «Cyg X-1» was under the diamond of Cyg A, both near the horizon."""
+    from datetime import datetime, timezone
+
+    from emelab import skydome
+    t = datetime(2026, 12, 23, 21, 17, tzinfo=timezone.utc)
+    bl = skydome.bodies(t, 41.52, 13.29, 100.0)
+    fig = ui_skydome._dome(bl, 24.0, {"t_c": 7.0, "rh": 90.0, "p_hpa": 1013.0}, ui_skydome._background(t, 41.52, 13.29, 100.0)[0],
+                           None, None, 0.35, [], [], [])
+    sc = [tr for tr in fig.data if tr.type == "scatter"]
+    names = [i for i, tr in enumerate(sc) if tr.mode == "markers+text"]
+    assert len(names) == sum(b["el"] > 0 for b in bl)
+    assert all(tr.marker.opacity == 0 for tr in sc[min(names):] if tr.mode == "markers+text")
+    assert not [i for i, tr in enumerate(sc) if i > min(names) and tr.mode == "markers" and tr.x[0] is not None]

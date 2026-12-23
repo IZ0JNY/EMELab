@@ -119,7 +119,7 @@ def _label_sides(pts, stars=(), cross=()) -> dict:
         return a[0] < b[0] + b[2] and b[0] < a[0] + a[2] and a[1] < b[1] + b[3] and b[1] < a[1] + a[3]
 
     def inside(f):
-        return 0 <= f[2] <= 88 and 0 <= f[1] <= 360 - f[3]
+        return (-0.75 if f[0].startswith("middle") else 0) <= f[2] <= 88 and 0 <= f[1] <= 360 - f[3]   # 0.75: empty margin
 
     def on_body(i, f):
         return sum(over(f[1:], b) for j, b in enumerate(boxes) if not (pts[i][0] in cross and pts[j][0] in cross))
@@ -265,6 +265,10 @@ def _dome(bl, f, wx, tracks, hz, tgt, hp, mw, stars, ecl, point=None, degrees=Fa
         else:
             _glow(fig, [b["az"]], [b["el"]], "#c77dff", [22, 10], [0.25, 1.0], None, [b["name"]],
                   hov + f"<br>{b['flux_jy']:.0f} Jy", symbol="diamond", side=side[b["name"]])
+    for tr in [t for t in fig.data if t.type == "scatter" and t.mode == "markers+text"]:   # names over every symbol
+        fig.add_trace(go.Scatter(x=tr.x, y=tr.y, mode="markers+text", text=tr.text, textposition=tr.textposition,
+                                 textfont=tr.textfont, marker=dict(size=tr.marker.size, opacity=0), showlegend=False, hoverinfo="skip"))
+        tr.mode, tr.text = "markers", None
     if point and point[1] > -1:                       # the dish: crosshair and beam ring (×3 so that it shows)
         _glow(fig, [point[0]], [point[1]], "#00e5ff", [34], [0.18], None)
         fig.add_trace(go.Scatter(x=[point[0]], y=[point[1]], mode="markers+text", text=[_off_cross(point[2], side[near[0][0]])],
