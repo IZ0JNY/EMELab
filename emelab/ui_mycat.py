@@ -9,6 +9,7 @@ from __future__ import annotations
 import streamlit as _st
 
 from emelab import i18n, parts, parts_pdf as pp
+from emelab.stations import sig
 
 st = i18n.wrap(_st)
 TECHS = ["", "GaN", "GaAs", "InP", "SiGe", "LDMOS", "CMOS", "TWT"]
@@ -245,7 +246,7 @@ def form(D, key: str, init: dict | None = None, kind: str | None = None):
                                        key=f"{stamp}_{cat}_{k}", format="%g",
                                        help=(i18n.tr("letto nel PDF") + f": «{lines[k]}»") if o and k in lines else None)
             if k == "psat_dbm" and vals[k] is not None:
-                col.caption(f"= {10 ** (vals[k] / 10) / 1000:.3g} W")
+                col.caption(f"= {sig(10 ** (vals[k] / 10) / 1000)} W")
     texts = {}
     tf = pp.TEXT_FIELDS.get(cat, [])
     if tf:

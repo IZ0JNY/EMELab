@@ -20,7 +20,7 @@
 - **🧹 Cambio scheda:** a volte un pulsante della scheda appena lasciata restava dentro quella nuova. Ora non succede più.
 - **💾 Scelte salvate da sole:** cambiando scheda, l'amplificatore scelto in RF Power poteva essere sostituito, e le coordinate in Stazione spostate al centro del locator, senza toccare niente. Ora si salva solo quello che scegli tu.
 - **🔗 Datasheet e testi in inglese:** con EMELab in inglese alcuni link ai datasheet non si aprivano e alcune parole erano sbagliate.
-- **🔢 Numeri:** uno scarto nullo non si legge più «−0.000», né in Tracking né nelle altre schede.
+- **🔢 Numeri:** uno scarto nullo non si legge più «−0.000», né in Tracking né nelle altre schede. In Dpol, di giorno, la rotazione a 144 MHz si leggeva «1.01e+03»: ora «1010».
 - **📍 Locator** sempre in maiuscolo, anche quando cambi le coordinate a mano.
 
 ### 🇬🇧 What's new
@@ -41,7 +41,7 @@
 - **🧹 Changing tab:** at times a button of the tab just left stayed inside the new one. It no longer happens.
 - **💾 Choices saved by themselves:** changing tab, the amplifier chosen in RF Power could be replaced, and the coordinates in Station moved to the centre of the locator, without touching anything. Now only what you choose is saved.
 - **🔗 Datasheets and English texts:** with EMELab in English some datasheet links did not open and some words were wrong.
-- **🔢 Numbers:** a value of zero no longer reads «−0.000», in Tracking and in the other tabs.
+- **🔢 Numbers:** a value of zero no longer reads «−0.000», in Tracking and in the other tabs. In Dpol, by day, the rotation at 144 MHz read «1.01e+03»: now «1010».
 - **📍 Locator** always in capitals, also when you change the coordinates by hand.
 
 ## EMELab 0.2.8 BETA TEST per Windows / for Windows

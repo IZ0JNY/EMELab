@@ -13,6 +13,7 @@ import plotly.graph_objects as go
 import streamlit as _st
 
 from emelab import active, analysis, astro, atmos, bridge, db as edb, i18n, planner, weather
+from emelab.stations import sig
 from emelab import settings as openems_local   # same interface: load_settings / save_settings
 
 st = i18n.wrap(_st)
@@ -2615,7 +2616,7 @@ def _charts_tab(D):
                 m[2].metric("Scarto quadratico medio", f"{f['rmse']:.2f}")
                 if f.get("equation"):
                     per = " (" + i18n.tr("x in giorni") + ")" if xcol == "date" else ""
-                    m[3].metric("Pendenza", f"{f['coef'][-2]:+.3g}" + (f" ± {f['slope_err']:.2g}" if f.get("slope_err") else ""),
+                    m[3].metric("Pendenza", sig(f["coef"][-2], sign=True) + (f" ± {sig(f['slope_err'], 2)}" if f.get("slope_err") else ""),
                                 help=i18n.tr("variazione di Y per unità di X") + per)
                     st.caption(f["equation"] + per)
                 with st.expander("Residui (misura − interpolazione)"):
@@ -3956,7 +3957,7 @@ def _thermal_svg(items, p_w, n_dev, color):
         name = _h.escape(str(i18n.tr(name)))[:34]
         if val is None:
             body = (f"<div style='border:2px solid {color};border-radius:5px;padding:3px 10px;background:var(--background-color,#fff);"
-                    f"font-weight:600'>{sym:.3g} K/W</div>")
+                    f"font-weight:600'>{sig(sym)} K/W</div>")
         else:
             hot = "#c92a2a" if sym == "Tj" else color
             body = (f"<div style='color:{hot};font-weight:700;font-size:1.05em'>{sym} {val:.0f} °C</div>"

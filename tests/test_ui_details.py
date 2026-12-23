@@ -379,3 +379,13 @@ def test_no_number_reads_minus_zero():
         for n, line in enumerate(f.read_text(encoding="utf-8").splitlines(), 1):
             for m in re.finditer(r"\{+[^{}]*:\+,?\.\d+f\}", line):
                 assert line[:m.start()].endswith("%"), f"{f.name}:{n} {m[0]}"
+
+
+def test_no_number_reads_as_an_exponent():
+    """Dpol by day: «1.01e+03» turns of Faraday at 144 MHz instead of «1010»."""
+    from emelab.stations import sig
+    assert [sig(v) for v in (1012.4, 112.0, 0.000413, 0.0, 25.0, 100000)] == ["1010", "112", "0.000413", "0", "25", "100000"]
+    assert sig(1234.5, 4, sign=True) == "+1234" and sig(-0.5, sign=True) == "-0.5" and sig(1.234e-7, 2) == "1.2·10⁻⁷"
+    for f in SRC.glob("*.py"):
+        for n, line in enumerate(f.read_text(encoding="utf-8").splitlines(), 1):
+            assert not re.search(r"\{[^{}]*:\+?\.[1-5]g\}", line), f"{f.name}:{n} {line.strip()[:80]}"

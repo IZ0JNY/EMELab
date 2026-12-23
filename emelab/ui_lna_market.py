@@ -9,6 +9,7 @@ from __future__ import annotations
 import streamlit as _st
 
 from emelab import i18n, lna_market, parts
+from emelab.stations import sig
 
 st = i18n.wrap(_st)
 BANDS = [10.368, 24.048, 47.088, 76.032, 122.25, 134.928]
@@ -32,7 +33,7 @@ def _fmt(f: str | None) -> str:
 
 
 def _w(p: dict) -> str:
-    return "" if p.get("psat_dbm") is None else f"{10 ** ((p['psat_dbm'] - 30) / 10):.3g} W"
+    return "" if p.get("psat_dbm") is None else f"{sig(10 ** ((p['psat_dbm'] - 30) / 10))} W"
 
 
 def _line(p: dict) -> str:

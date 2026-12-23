@@ -516,7 +516,7 @@ def _body(D, live_built: bool):
                     unsafe_allow_html=True)
         st.dataframe([{i18n.tr("Banda"): (f"{r['f_mhz']:.0f} MHz" if r["f_mhz"] < 10000 else stations.band_label(r["f_mhz"] / 1000.0))
                        + (" ◀" if r["current"] else ""),
-                       i18n.tr("Solo andata (°)"): f"{r['one_way_deg']:.3g}", i18n.tr("Andata e ritorno, caso peggiore (°)"): f"{r['path_deg']:.3g}",
+                       i18n.tr("Solo andata (°)"): stations.sig(r['one_way_deg']), i18n.tr("Andata e ritorno, caso peggiore (°)"): stations.sig(r['path_deg']),
                        i18n.tr("Effetto"): (i18n.tr("più giri: la polarizzazione arriva a caso") if r["path_deg"] >= 180 else
                                             i18n.tr("da compensare") if r["path_deg"] >= 10 else
                                             i18n.tr("piccolo") if r["path_deg"] >= 1 else i18n.tr("trascurabile"))}
