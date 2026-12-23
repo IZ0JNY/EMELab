@@ -241,3 +241,13 @@ def test_tight_mesh_centres_and_stays_within_half_degree(monkeypatch, hpbw, y):
 
 def test_durations():
     assert rc.duration_s("cross", 0.365, 2.4) < rc.duration_s("mesh", 0.365, 2.4) < rc.duration_s("raster", 0.365, 2.4)
+
+
+def test_steps_of_a_map_do_not_move_the_useful_window(monkeypatch):
+    """The hours of the useful window changed by minutes at every step of the map (23/12)."""
+    job = rc.Raster(0.35, lambda: {}, 2.4, lambda a, b: {})
+    monkeypatch.setattr(rc, "_ACTIVE", [job])
+    job.net, job.state = [-2.0, 1.5], "in corso"
+    assert rc.temporary() == (-2.0, 1.5)
+    job.state = "fatta"                                       # the correction sent with «Applica» stays: it counts
+    assert rc.temporary() == (0, 0)

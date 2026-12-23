@@ -16,7 +16,7 @@ import pandas  # noqa: F401  (loaded before the charts: plotly fails if another 
 import plotly.graph_objects as go
 import streamlit as _st
 
-from emelab import active, astro, dials, dish, ea3hmj, i18n, sunscan, ui_recenter
+from emelab import active, astro, dials, dish, ea3hmj, i18n, recenter, sunscan, ui_recenter
 from emelab import dish_bus as bus
 from emelab import settings as openems_local
 
@@ -559,9 +559,16 @@ def _useful_limits(d) -> dict:
     return out
 
 
+@_st.cache_data(ttl=7200, max_entries=20, show_spinner=False)
+def _sky_path(key, lat, lon, h, radec, start, days):
+    return dish.sky_path(key, {"lat": lat, "lon": lon, "height_m": h}, start, days, radec)
+
+
 @_st.cache_data(ttl=1800, max_entries=20, show_spinner=False)
 def _windows(key, lat, lon, h, az, el, off, radec, start, days=7.0):
-    return dish.windows(key, {"lat": lat, "lon": lon, "height_m": h}, {"az": az, "el": el}, start, days, off, radec)
+    """The path in the sky (1–2 s of work) is kept: a new offset or limit does not hold the page."""
+    return dish.windows(key, {"lat": lat, "lon": lon, "height_m": h}, {"az": az, "el": el}, start, days, off, radec,
+                        path=_sky_path(key, lat, lon, h, radec, start, days))
 
 
 PASS_H = 18                      # no pass lasts longer: from so long before now the one going on is found from its true start
@@ -574,7 +581,9 @@ def _windows_now(D, d, days=7.0):
         return []
     now = datetime.now(timezone.utc)
     start = now.replace(minute=0, second=0, microsecond=0) - timedelta(hours=PASS_H)
-    w = _windows(k, stn["lat"], stn["lon"], stn.get("height_m") or 0.0, lim["az"], lim["el"], (round(d.off["az"], 1), round(d.off["el"], 1)),      # 0.1° is less than a minute: a 0.01° step does not start it again
+    tmp = recenter.temporary()                       # a map or cross at work: its steps do not move the hours
+    off = (round(d.off["az"] - tmp[0], 1), round(d.off["el"] - tmp[1], 1))      # 0.1° is less than a minute
+    w = _windows(k, stn["lat"], stn["lon"], stn.get("height_m") or 0.0, lim["az"], lim["el"], off,
                  _radec() if k == "radec" else None, start, days + PASS_H / 24)
     return [x for x in w if x[1] > now]
 

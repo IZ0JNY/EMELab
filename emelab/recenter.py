@@ -169,6 +169,13 @@ def _done(job):
         _ACTIVE.remove(job)
 
 
+def temporary() -> tuple[float, float]:
+    """The offset (AZ, EL) that a map, a mesh or a cross at work has added for its steps: it goes away at the end.
+    Not the correction of «Applica», which stays."""
+    jobs = [j for j in list(_ACTIVE) if j.state == "in corso"]
+    return sum(j.net[0] for j in jobs), sum(j.net[1] for j in jobs)
+
+
 def halt_all():
     for j in list(_ACTIVE):
         j.halt()

@@ -103,13 +103,22 @@ def valid_limits(p: dict | None) -> bool:
 def reachable(key, when, station, lims, off=(0.0, 0.0), radec=None) -> tuple[bool, float]:
     """(inside the limits and above the horizon, EL) of a target. lims = {"az": (lo, hi), "el": (lo, hi)}, None = unknown."""
     az, el = target_azel(key, when, station, radec)
-    ok = el > 0 and all(lims.get(a) and lims[a][0] <= v + o <= lims[a][1] for a, v, o in (("az", az, off[0]), ("el", el, off[1])))
-    return ok, el
+    return _inside(az, el, lims, off), el
 
 
-def windows(key, station, lims, start: datetime, days: float = 7.0, off=(0.0, 0.0), radec=None, step_min: float = 10.0):
+def _inside(az: float, el: float, lims: dict, off) -> bool:
+    return el > 0 and all(lims.get(a) and lims[a][0] <= v + o <= lims[a][1] for a, v, o in (("az", az, off[0]), ("el", el, off[1])))
+
+
+def sky_path(key, station, start: datetime, days: float = 7.0, radec=None, step_min: float = 10.0) -> list[tuple[float, float]]:
+    """AZ and EL of a target every step_min: the slow part of windows(), the same for every offset and limit."""
+    return [target_azel(key, start + timedelta(minutes=i * step_min), station, radec) for i in range(int(days * 1440 / step_min) + 1)]
+
+
+def windows(key, station, lims, start: datetime, days: float = 7.0, off=(0.0, 0.0), radec=None, step_min: float = 10.0, path=None):
     """Times when the dish can follow a target: [(from, to, highest EL)], edges to about 10 s. A window already open
-    at `start` begins at `start`."""
+    at `start` begins at `start`. path: sky_path() with the same key, station, start, days, radec and step_min."""
+    path = path or sky_path(key, station, start, days, radec, step_min)
     f = lambda t: reachable(key, t, station, lims, off, radec)
 
     def edge(a, b, inside_b):
@@ -124,7 +133,7 @@ def windows(key, station, lims, start: datetime, days: float = 7.0, off=(0.0, 0.
     out, cur, prev = [], None, None
     for i in range(int(days * 1440 / step_min) + 1):
         t = start + timedelta(minutes=i * step_min)
-        ok, el = f(t)
+        ok, el = _inside(*path[i], lims, off), path[i][1]
         if ok and cur is None:
             cur = [start if prev is None else edge(prev, t, True), t, el]
         if ok:

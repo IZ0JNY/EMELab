@@ -345,6 +345,19 @@ def test_moon_windows():
     assert 74 < w[0][2] < 77 and len(w) == 3
 
 
+def test_windows_from_a_kept_path_are_the_same_and_quick(monkeypatch):
+    """23/12: at every step of a noise map the week of the Moon was worked out again, and the page stood still."""
+    t0, lim = datetime(2026, 12, 21, 22, tzinfo=timezone.utc), {"az": (80, 210), "el": (-1, 90)}
+    path, n, real = dish.sky_path("moon", ST, t0, 7.75), [], dish.target_azel
+    monkeypatch.setattr(dish, "target_azel", lambda *a: (n.append(1), real(*a))[1])
+    for off in ((0.0, 0.0), (2.0, -2.0), (-1.3, 0.4)):
+        kept = dish.windows("moon", ST, lim, t0, 7.75, off, path=path)
+        few = len(n)
+        assert kept == dish.windows("moon", ST, lim, t0, 7.75, off) and len(kept) >= 7
+        assert few < 150 < len(n) - few
+        n.clear()
+
+
 @pytest.mark.parametrize("fw,custom,track", [(4, False, False), (5, True, False), (6, True, True)])
 def test_firmware_generations(rig, fw, custom, track):
     d, _ = rig(firmware=fw, arm=False)
