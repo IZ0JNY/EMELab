@@ -187,8 +187,8 @@ def _dome(bl, f, wx, tracks, hz, tgt, hp, mw, stars, ecl, point=None, degrees=Fa
                                      hoverinfo="skip", showlegend=False))
             fig.add_trace(go.Scatter(x=xs, y=ys, mode="lines", line=dict(color=col.format(alpha), width=1.6),
                                      name=f"{ICON[name]} " + i18n.tr(label), hoverinfo="skip", legendgroup=name + label))
-        marks = [(t, a, e) for t, a, e in tr if e > 0 and t.minute < 10 and t.hour % 3 == 0          # not under a name
-                 and not any(b["el"] > 0 and abs(b["az"] - a) < 12 and -4 < e - b["el"] < 12 for b in bl)]
+        marks = [(t, a, e) for t, a, e in tr if e > 4 and t.minute < 10 and t.hour % 3 == 0          # lower, the horizon cuts it
+                 and not any(b["el"] > 0 and abs(b["az"] - a) < 12 and -4 < e - b["el"] < 12 for b in bl)]   # not under a name
         marks = [m for i, m in enumerate(marks)       # 24 h: the first and the last hour are the same, one over the other
                  if not any(n[0].hour == m[0].hour and abs(n[1] - m[1]) < 6 for n in marks[i + 1:])]
         fig.add_trace(go.Scatter(x=[a for _, a, _ in marks], y=[e for _, _, e in marks], mode="text", showlegend=False,

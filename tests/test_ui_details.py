@@ -108,6 +108,17 @@ def test_name_at_the_edge_of_the_sky_is_not_cut():
     assert sides["V404 Cyg"].startswith("top")
 
 
+def test_hour_at_the_horizon_is_not_cut():
+    """23/12/2026: the Moon rises at 15:45, its «16» was drawn half below the axis of the Sky dome."""
+    from datetime import datetime, timedelta, timezone
+    for h in range(0, 48, 3):
+        t = datetime(2026, 12, 23, 3, 52, tzinfo=timezone.utc) + timedelta(hours=h)
+        tracks, *_ = ui_skydome._background(t, 41.52, 13.29, 100.0)
+        fig = ui_skydome._dome([], 24.0, {"t_c": 7.0, "rh": 90.0, "p_hpa": 1013.0}, tracks, None, None, 0.35, [], [], [])
+        hours = [y for tr in fig.data if tr.mode == "text" and tr.textfont.size == 9 for y in tr.y]
+        assert hours and min(hours) > 4, t
+
+
 def test_a_better_dish_surface_never_costs_db():
     """A setup without its surface error is taken as 0.30 mm everywhere: halving it gains, it does not lose (22/12/2026)."""
     from emelab import analysis
