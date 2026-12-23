@@ -29,7 +29,7 @@ def _bands(r: dict) -> str:
 def _num(v, unit=" dB", sign=False) -> str:
     if v is None:
         return "—"
-    return (f"{v:+.1f}" if sign else f"{v:g}") + unit
+    return (f"{v:+z.1f}" if sign else f"{v:g}") + unit
 
 
 def _trend(reps: list[dict]):

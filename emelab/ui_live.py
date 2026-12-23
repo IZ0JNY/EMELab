@@ -130,11 +130,11 @@ def strip_items(status: dict | None, ini: dict | None, bkt: dict | None, ntp: di
         out.append(("BktTimeSync", "—", "none"))
     if ntp and ntp.get("offset_s") is not None:
         v = timesync.verdict(ntp["offset_s"])
-        out.append(("NTP", f"{ntp['offset_s']:+.2f} s", v or "none"))
+        out.append(("NTP", f"{ntp['offset_s']:+z.2f} s", v or "none"))
     if dt is None:
         out.append(("DT", "—", "none"))
     else:
-        out.append(("DT", f"{dt:+.1f} s ({n_dt})", "ok" if abs(dt) <= DT_WARN_S else "warn" if abs(dt) <= DT_BAD_S else "bad"))
+        out.append(("DT", f"{dt:+z.1f} s ({n_dt})", "ok" if abs(dt) <= DT_WARN_S else "warn" if abs(dt) <= DT_BAD_S else "bad"))
     if not gp:
         out.append(("GPSDO", "—", "none"))
     elif gp.get("error"):
@@ -280,7 +280,7 @@ def _camera_live(cfg):
         badge("✅ In tracking", "ok")
     else:
         badge("Luna non trovata nell'immagine", "warn")
-    kv(([("Scostamento", f"{off['total_deg']:.3f}°"), ("Az", f"{off['az_deg']:+.3f}°"), ("El", f"{off['el_deg']:+.3f}°")]
+    kv(([("Scostamento", f"{off['total_deg']:.3f}°"), ("Az", f"{off['az_deg']:+z.3f}°"), ("El", f"{off['el_deg']:+z.3f}°")]
         if off else []) + [("Soglia", f"{m['tol']:.3f}°")])
     ui_camera.alarm_feedback(m, cfg)
     corrections(off, "live")
@@ -307,8 +307,8 @@ def corrections(off: dict | None, prefix: str = "live"):
     if p and d:
         new_az, new_el = (d.get("off_az") or 0) + p["az"], (d.get("off_el") or 0) + p["el"]
         big = abs(p["az_full"]) > rotor.MAX_STEP_DEG or abs(p["el_full"]) > rotor.MAX_STEP_DEG
-        st.caption(i18n.tr("Correzione proposta") + f": **Az {p['az']:+.3f}°** · **El {p['el']:+.3f}°** → "
-                   + i18n.tr("offset di puntamento") + f" Az {new_az:+.3f}° · El {new_el:+.3f}° (" + i18n.tr("limite") + " ±0,5°)"
+        st.caption(i18n.tr("Correzione proposta") + f": **Az {p['az']:+z.3f}°** · **El {p['el']:+z.3f}°** → "
+                   + i18n.tr("offset di puntamento") + f" Az {new_az:+z.3f}° · El {new_el:+z.3f}° (" + i18n.tr("limite") + " ±0,5°)"
                    + (" · " + i18n.tr("max 0,25° per volta") if big else ""))
     why = rotor.preflight(d)
     c = st.columns([3, 2])
@@ -604,7 +604,7 @@ def panel_pairs(v: dict, local: str, towards: str, wx: dict | None) -> list:
     w = weather_pairs(wx) if wx else [("Temperatura", "—"), ("Umidità", "—"), ("Pioggia", "—")]
     return [("Ora locale", local), ("Luna Az", _deg("az", ".1f")), ("Luna El", _deg("el", ".1f")),
             ("Distanza Luna", g("dist_km", ",.0f") + " km"), ("Sole–Luna", _deg("sun_moon", ".0f")),
-            (i18n.tr("Dpol verso") + f" {towards}", _deg("dpol", "+.0f")),
+            (i18n.tr("Dpol verso") + f" {towards}", _deg("dpol", "+z.0f")),
             *w]
 
 

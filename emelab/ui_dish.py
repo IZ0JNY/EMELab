@@ -110,7 +110,7 @@ def _frag(run_every):
 def num(v, nd=3, sign=False) -> str:
     if v is None:
         return "—"
-    s = f"{v:{'+' if sign else ''}.{nd}f}".replace("-", "−")
+    s = f"{v:{'+' if sign else ''}z.{nd}f}".replace("-", "−")            # z: never «−0.000»
     return s.replace(".", ",") if i18n.get_lang() == "it" else s
 
 

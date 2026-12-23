@@ -700,13 +700,13 @@ def _measure(D, cfg, rad, w):
                 help=f"{hot['to']:%H:%M:%S} UTC · σ {hot['sd']:.4f} · n {hot['n']}" if hot else None)
     ok = bool(res) and 2 * res["y_err"] <= tgt
     m[2].metric("Y misurato", (f"{res['y_db']:.2f} ± {res['y_err']:.2f} dB " + ("✅" if ok else "⚠️")) if res else "—",
-                help=(f"{res['y_db']:+.3f} ± {res['y_err']:.3f} dB · " if res else "") +
+                help=(f"{res['y_db']:+z.3f} ± {res['y_err']:.3f} dB · " if res else "") +
                 i18n.tr("✅ = incertezza (2σ) entro la precisione voluta") + f" ({tgt:g} dB)")
     m[3].metric("Y atteso", f"{exp:.2f} dB" if exp is not None else "—",
-                delta=f"{res['y_db'] - exp:+.2f} dB" if (res and exp is not None) else None, delta_color="off",
+                delta=f"{res['y_db'] - exp:+z.2f} dB" if (res and exp is not None) else None, delta_color="off",
                 help="Dal modello di EMELab per la configurazione in uso, adesso (flusso solare della scheda Analisi).")
     if el is not None and el <= 0:
-        st.caption(i18n.tr(SOURCES[kind]) + f" {i18n.tr('sotto l’orizzonte')} (EL {el:.1f}°)")
+        st.caption(i18n.tr(SOURCES[kind]) + f" {i18n.tr('sotto l’orizzonte')} (EL {el:z.1f}°)")
     why_txt = {"deriva": "il livello è cambiato durante la lettura (parabola ancora in movimento, sorgente che esce "
                          "dal fascio o guadagno che deriva): ripeti con la parabola ferma.",
                "incerta": "incertezza troppo alta per la precisione voluta: allunga la finestra di lettura o allarga la "
@@ -716,7 +716,7 @@ def _measure(D, cfg, rad, w):
         why = unsteady(r, sc.Params.from_dict(dict(r.get("params") or {}, target_db=tgt))) if r else None
         if why:
             st.warning(i18n.tr(name) + ": " + i18n.tr(why_txt[why]) +
-                       f" (Δ {r.get('drift', 0):+.3f} dB · ± {r['sem']:.3f} dB)")
+                       f" (Δ {r.get('drift', 0):+z.3f} dB · ± {r['sem']:.3f} dB)")
     if (cold and (cold["overload"] or cold["gain_changes"])) or (hot and (hot["overload"] or hot["gain_changes"])):
         st.error("Durante la misura c'è stato un sovraccarico o il guadagno è cambiato: ripeti.")
     if res:
@@ -740,7 +740,7 @@ def _linearity(cfg):
         if a and b:
             d = a["db"] - b["db"]
             ok = abs(d - att) <= max(0.1, 0.02 * att)
-            c[3].metric("Differenza letta", f"{d:.3f} dB", delta=f"{d - att:+.3f} dB", delta_color="normal" if ok else "inverse")
+            c[3].metric("Differenza letta", f"{d:.3f} dB", delta=f"{d - att:+z.3f} dB", delta_color="normal" if ok else "inverse")
             (st.success if ok else st.warning)(
                 i18n.tr("Lineare") if ok else i18n.tr("Non lineare: abbassa il guadagno in SDRconnect o nel transverter e ripeti."))
 
@@ -823,7 +823,7 @@ def qe_box(D):
                 help=(f"{rng[0]:.0f}–{rng[1]:.0f} K " + i18n.tr("con ±0.1 dB su Terra − cielo")) if rng else None)
     nf_exp = float(setup["nf_db"]) if setup and setup.get("nf_db") else None
     m[1].metric("NF ricevitore", f"{r['nf_db']:.2f} dB" if r else "—",
-                delta=f"{r['nf_db'] - nf_exp:+.2f} dB" if (r and nf_exp is not None) else None, delta_color="inverse",
+                delta=f"{r['nf_db'] - nf_exp:+z.2f} dB" if (r and nf_exp is not None) else None, delta_color="inverse",
                 help=(i18n.tr("Differenza dalla NF della configurazione in uso") + f" ({nf_exp:g} dB)") if nf_exp else None)
     m[2].metric("T sistema (cielo freddo)", f"{r['t_sys']:.0f} K" if r else "—", help="TR + TQ")
     m[3].metric("G/T", f"{q['gt_db']:.1f} dB/K" if q else "—",
@@ -840,7 +840,7 @@ def qe_box(D):
         if g_exp:
             ghelp += f" · {i18n.tr('configurazione')} {g_exp:g} dBi"
     m[4].metric("Guadagno antenna", gtxt,
-                delta=f"{(q.get('g_dbi_corr', q['g_dbi']) - g_exp) + 0.0:+.1f} dB".replace("-0.0", "0.0").replace("+0.0", "0.0")
+                delta=f"{(q.get('g_dbi_corr', q['g_dbi']) - g_exp) + 0.0:+z.1f} dB".replace("-0.0", "0.0").replace("+0.0", "0.0")
                 if (q and g_exp) else None,
                 delta_color="normal", help=ghelp)
     if yeq > 0 and not r:

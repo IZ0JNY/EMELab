@@ -367,3 +367,15 @@ def test_texts_call_every_tab_by_its_name():
             if tab in text and icon in tr and en.get(tab, tab).split(" ", 1)[1] not in tr:
                 wrong.append((name, tr))
     assert not wrong
+
+
+def test_no_number_reads_minus_zero():
+    """«−0.000°» or «-0.00 dB» for a value that rounds to zero: numbers written with their sign use the z option.
+    The browser's own templates (%{y:+.0f}) do not have it."""
+    from emelab import ui_dish
+    assert ui_dish.num(-0.0004) == ui_dish.num(0.0) and "−" not in ui_dish.num(-0.0004, sign=True)
+    assert ui_dish.num(-0.0006).startswith("−")
+    for f in SRC.glob("**/*.py"):
+        for n, line in enumerate(f.read_text(encoding="utf-8").splitlines(), 1):
+            for m in re.finditer(r"\{+[^{}]*:\+,?\.\d+f\}", line):
+                assert line[:m.start()].endswith("%"), f"{f.name}:{n} {m[0]}"

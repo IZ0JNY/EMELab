@@ -148,10 +148,10 @@ def box(D, nf1: float, g1: float, nf2: float, l_pre: float, t_ant: float, tphys:
     t_w, t_k = tsys(nf1, tphys), tsys(nf_c, t_line)
     m = st.columns(5)
     m[0].metric("Temperatura dell'LNA", f"{t_c:.0f} °C", f"{t_c + cooling.ZERO_C:.0f} K", delta_color="off", delta_arrow="off")
-    m[1].metric("NF LNA", f"{nf_c:.2f} dB", f"{nf_c - nf1:+.2f} dB", delta_color="inverse")
-    m[2].metric("Te LNA", f"{te_c:.0f} K", f"{te_c - cooling.te_of_nf(nf1):+.0f} K", delta_color="inverse")
-    m[3].metric("Tsys", f"{t_k:.0f} K", f"{t_k - t_w:+.0f} K", delta_color="inverse")
-    m[4].metric("G/T e eco propria", f"{10 * math.log10(t_w / t_k):+.2f} dB", delta_color="off",
+    m[1].metric("NF LNA", f"{nf_c:.2f} dB", f"{nf_c - nf1:+z.2f} dB", delta_color="inverse")
+    m[2].metric("Te LNA", f"{te_c:.0f} K", f"{te_c - cooling.te_of_nf(nf1):+z.0f} K", delta_color="inverse")
+    m[3].metric("Tsys", f"{t_k:.0f} K", f"{t_k - t_w:+z.0f} K", delta_color="inverse")
+    m[4].metric("G/T e eco propria", f"{10 * math.log10(t_w / t_k):+z.2f} dB", delta_color="off",
                 help=i18n.tr("in ricezione l'eco guadagna quanto il G/T: stessa potenza, meno rumore"))
     if t_c < t_amb:
         dp = cooling.dew_point_c(t_amb, rh)

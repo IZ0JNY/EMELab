@@ -435,7 +435,7 @@ def tab(D):
     win, base = _windows(track, hz, manual, trd, hzd, 5.0)
     tot = sum((w["end"] - w["start"]).total_seconds() / 60 + 5 for w in win)
     st.metric("Finestra comune nelle prossime 24 ore", f"{tot / 60:.1f} h",
-              f"{(tot - base):+.0f} min " + i18n.tr("rispetto a «Luna sopra 0° per tutti e due»"), delta_color="off")
+              f"{(tot - base):+z.0f} min " + i18n.tr("rispetto a «Luna sopra 0° per tutti e due»"), delta_color="off")
     if win:
         st.dataframe([{"Inizio": _hm(w["start"]), "Fine": _hm(w["end"] + timedelta(minutes=5)),
                        "Durata (min)": int((w["end"] - w["start"]).total_seconds() / 60 + 5),

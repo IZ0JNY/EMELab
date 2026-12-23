@@ -86,7 +86,7 @@ def clock_alerts(state: dict) -> list[dict]:
     ntp = state.get("ntp") or {}
     if timesync.verdict(ntp.get("offset_s")) in ("warn", "bad"):
         out.append({"key": "clock", "msg": "Orologio del PC fuori di più di 0,5 s",
-                    "detail": f"{ntp['offset_s']:+.2f} s " + i18n.tr("rispetto a") + f" {ntp['server']}", "action": None})
+                    "detail": f"{ntp['offset_s']:+z.2f} s " + i18n.tr("rispetto a") + f" {ntp['server']}", "action": None})
     return out
 
 
@@ -109,7 +109,7 @@ def _clock_box():
         c[1].warning(i18n.tr("Server NTP non raggiungibile") + f" ({ntp['server']}): {i18n.tr(ntp['error'])}")
     else:
         v = timesync.verdict(ntp["offset_s"])
-        txt = (i18n.tr("Scarto dell'orologio del PC") + f" {ntp['offset_s']:+.3f} s " + i18n.tr("rispetto a")
+        txt = (i18n.tr("Scarto dell'orologio del PC") + f" {ntp['offset_s']:+z.3f} s " + i18n.tr("rispetto a")
                + f" {ntp['server']} (stratum {ntp['stratum']}, " + i18n.tr("ritardo") + f" {ntp['delay_s'] * 1000:.0f} ms)")
         {"ok": c[1].success, "warn": c[1].warning, "bad": c[1].error}[v](txt)
     st.caption("Q65 e gli altri modi di WSJT-X vogliono l'orologio del PC entro pochi decimi di secondo (colonna DT): "
@@ -526,7 +526,7 @@ def no_decode_rows(status: dict, ini: dict, clock: dict, sets: dict) -> list[dic
     state = BAD if (v in ("warn", "bad") or bkt is False) else OK if v == "ok" else ASK
     add(state, "Orologio del PC sbagliato o corretto a metà periodo",
         "BktTimeSync acceso e scarto entro ±0,5 s; una correzione dell'ora durante il periodo rovina la decodifica",
-        f"{ntp['offset_s']:+.2f} s" if ntp.get("offset_s") is not None else "")
+        f"{ntp['offset_s']:+z.2f} s" if ntp.get("offset_s") is not None else "")
     gps_due = gpsdo.reminder_due(sets)
     drift = ini.get("max_drift")
     add(ASK if gps_due else OK, "Segnale che deriva o instabile",

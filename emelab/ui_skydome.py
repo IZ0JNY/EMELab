@@ -248,7 +248,7 @@ def _dome(bl, f, wx, tracks, hz, tgt, hp, mw, stars, ecl, point=None, degrees=Fa
                                 sorted(vis, key=lambda b: (rank.get(b["kind"], 3), -(b.get("flux_jy") or 0)))],
                         [(s[1], s[2]) for s in st_up], cross)
     for b in vis:
-        hov = f"{_icon(b)} {i18n.tr(b['name'])}<br>AZ {b['az']:.1f}° · EL {b['el']:.1f}°"
+        hov = f"{_icon(b)} {i18n.tr(b['name'])}<br>AZ {b['az']:.1f}° · EL {b['el']:z.1f}°"
         if b["kind"] == "sun":
             _glow(fig, [b["az"]], [b["el"]], "#ffb300", [70, 44, 26], [0.10, 0.25, 1.0], i18n.tr("Sole"),
                   ["☀️ " + i18n.tr("Sole")], hov, side=side[b["name"]])
@@ -295,7 +295,7 @@ def _dome(bl, f, wx, tracks, hz, tgt, hp, mw, stars, ecl, point=None, degrees=Fa
         ("🌆 " + i18n.tr("crepuscolo"))
     if sun:
         fig.add_annotation(x=0.005, y=0.99, xref="paper", yref="paper", xanchor="left", yanchor="top", showarrow=False,
-                           text=f"{phase} · {i18n.tr('Sole a')} {sun['el']:+.0f}°", font=dict(color=FG, size=12),
+                           text=f"{phase} · {i18n.tr('Sole a')} {sun['el']:+z.0f}°", font=dict(color=FG, size=12),
                            bgcolor="rgba(0,0,0,0.25)" if day < 0.5 else "rgba(255,255,255,0.45)")
     fig.update_layout(height=560, margin=dict(l=10, r=10, t=10, b=10), plot_bgcolor=bg, paper_bgcolor=bg, uirevision="sd",
                       font=dict(color=FG), hoverlabel=dict(bgcolor="#111a33", font=dict(color=FG)),
@@ -523,7 +523,7 @@ def _body(D, stn):
         c[1].radio("Punto verso", opts, horizontal=True, key="sd_tgt", format_func=lambda k: labels[k], disabled=True,
                    help="il corpo che la parabola sta inseguendo")
         c[2].markdown(f"🎯 **{i18n.tr("Tracking")}**: {html.escape(trk_dd['target'] or '?')} · "
-                      f"{i18n.tr('parabola')} AZ {trk_dd['az']:.2f}° · EL {trk_dd['el']:.2f}° · "
+                      f"{i18n.tr('parabola')} AZ {trk_dd['az']:.2f}° · EL {trk_dd['el']:z.2f}° · "
                       f"{trk_dd['utc'].astimezone(_local_tz()):%H:%M:%S}")
         target = tracked if tracked in ("Luna", "Sole") else None
         az_el, exclude = (trk_dd["az"], trk_dd["el"]), tracked
@@ -583,13 +583,13 @@ def _body(D, stn):
     m = st.columns(4)
     lab = (f"{ICON[target]} " + i18n.tr(target)) if target and az_el is None else \
         ("🎯 " + i18n.tr("Parabola") if trk_dd else "✍️ " + i18n.tr("Puntamento a mano"))
-    m[0].metric(lab, f"AZ {tg['az']:.1f}° · EL {tg['el']:.1f}°")
+    m[0].metric(lab, f"AZ {tg['az']:.1f}° · EL {tg['el']:z.1f}°")
     m[1].metric("Fascio a −3 dB", f"{res['hpbw']:.2f}°", f"G {res['gmax_dbi']:.1f} dBi", delta_color="off")
-    m[2].metric("Rumore dagli altri corpi", f"{tot:.2f} K", f"{10 * math.log10((tsys + tot) / tsys):+.2f} dB " +
+    m[2].metric("Rumore dagli altri corpi", f"{tot:.2f} K", f"{10 * math.log10((tsys + tot) / tsys):+z.2f} dB " +
                 i18n.tr("su Tsys"), delta_color="inverse" if tot > 1 else "off")
     m[3].metric("Cielo (atmosfera) a quella EL", f"{t_atm:.0f} K", delta_color="off")
     if tg["el"] < 0:
-        st.warning(i18n.tr("Il puntamento è sotto l'orizzonte") + f" (EL {tg['el']:.1f}°).")
+        st.warning(i18n.tr("Il puntamento è sotto l'orizzonte") + f" (EL {tg['el']:z.1f}°).")
     if not trk_dd:
         worst = vis_rows[0] if vis_rows else None
         if worst and worst["dt_k"] >= 1:

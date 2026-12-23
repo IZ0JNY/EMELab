@@ -175,7 +175,7 @@ def tab(D):
                "cella del modello: un temporale locale può dare molto di più. Riferimento per le tabelle di pioggia e "
                "nubi: EME Link Budget & Analysis Tool di OE2IGL/DF3GJ.")
     if offset:
-        st.caption(i18n.tr("«Lo ricevi» include la correzione appresa dai tuoi QSO") + f" ({offset:+.1f} dB, n={off['n']}).")
+        st.caption(i18n.tr("«Lo ricevi» include la correzione appresa dai tuoi QSO") + f" ({offset:+z.1f} dB, n={off['n']}).")
 
 
 def _metric(col, label, value, note):
@@ -197,18 +197,18 @@ def _summary(rows, wins, who, band, mode, offset, my_loc, dx_loc):
     m = st.columns(6)
     _metric(m[0], "Ora migliore (UTC)", b["utc"].strftime("%d/%m %H:%M"),
                 i18n.tr("da te") + f" {_hm(b['utc'], *my_loc)} · {who} {_hm(b['utc'], *dx_loc)}")
-    _metric(m[1], i18n.tr("Margine") + f" Q65-{mode}", f"{b['margin_o']:+.1f} dB",
+    _metric(m[1], i18n.tr("Margine") + f" Q65-{mode}", f"{b['margin_o']:+z.1f} dB",
                 f"{100 * dx.probability(b['margin_o']):.0f} % " + i18n.tr("probabilità"))
-    _metric(m[2], "Lo ricevi (RX)", f"{b['rx_db_o']:+.1f} dB", i18n.tr("sereno") + f" {b['rx_clear_db'] + offset:+.1f} dB")
-    _metric(m[3], "Ti riceve (TX)", f"{b['tx_db']:+.1f} dB", i18n.tr("sereno") + f" {b['tx_clear_db']:+.1f} dB")
-    _metric(m[4], "Tua eco", f"{b['echo_db']:+.1f} dB", i18n.tr("sereno") + f" {b['echo_clear_db']:+.1f} dB")
+    _metric(m[2], "Lo ricevi (RX)", f"{b['rx_db_o']:+z.1f} dB", i18n.tr("sereno") + f" {b['rx_clear_db'] + offset:+z.1f} dB")
+    _metric(m[3], "Ti riceve (TX)", f"{b['tx_db']:+z.1f} dB", i18n.tr("sereno") + f" {b['tx_clear_db']:+z.1f} dB")
+    _metric(m[4], "Tua eco", f"{b['echo_db']:+z.1f} dB", i18n.tr("sereno") + f" {b['echo_clear_db']:+z.1f} dB")
     _metric(m[5], "Atmosfera del collegamento", f"{b['a_link_db']:.2f} dB",
                 i18n.tr("da te") + f" {b['me']['a_db']:.2f} · {who} {b['dx']['a_db']:.2f}")
     lines = []
     for w in wins:
         bb = w["best"]
         lines.append(f"- {_verdict(bb)} **{_span(w['start'], w['end'])} UTC** · " + i18n.tr("migliore") +
-                     f" **{bb['utc']:%H:%M}** ({bb['margin_o']:+.1f} dB, EL {bb['me']['el']:.0f}° / {bb['dx']['el']:.0f}°) · "
+                     f" **{bb['utc']:%H:%M}** ({bb['margin_o']:+z.1f} dB, EL {bb['me']['el']:z.0f}° / {bb['dx']['el']:z.0f}°) · "
                      + i18n.tr("Δ meteo fino a") + f" {w['wx_loss_max_db']:.1f} dB")
     st.markdown("**" + i18n.tr("Finestre comuni con") + f" {who}** ({stations.band_label(band)})\n" + "\n".join(lines))
     wl = max(worst["wx_loss_rx_db"], worst["wx_loss_tx_db"])
@@ -275,7 +275,7 @@ def _table(rows, best, who, my_loc, dx_loc, offset):
         a, b = r["me"], r["dx"]
         out.append({"UTC": r["utc"].strftime("%d/%m %H:%M"),
                     "Ora locale te/DX": _hm(r["utc"], *my_loc) + " / " + _hm(r["utc"], *dx_loc),
-                    "EL te/DX (°)": f"{a['el']:.0f} / {b['el']:.0f}", "Meteo": _verdict(r),
+                    "EL te/DX (°)": f"{a['el']:z.0f} / {b['el']:z.0f}", "Meteo": _verdict(r),
                     "Margine (dB)": round(r["margin_o"], 1), "Lo ricevi (dB)": round(r["rx_db_o"], 1),
                     "Ti riceve (dB)": round(r["tx_db"], 1), "Tua eco (dB)": round(r["echo_db"], 1),
                     "Δ meteo (dB)": round(max(r["wx_loss_rx_db"], r["wx_loss_tx_db"]), 1),

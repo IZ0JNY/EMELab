@@ -587,7 +587,7 @@ class DishControl:
                 if self.params["az"] and self.last:
                     self._publish()
         openems_local.save_settings(dish_off_az=round(new["az"], 4), dish_off_el=round(new["el"], 4))
-        self.log("offset", f"AZ {new['az']:+.3f}° EL {new['el']:+.3f}°")
+        self.log("offset", f"AZ {new['az']:+z.3f}° EL {new['el']:+z.3f}°")
 
     def take_back(self, az: float, el: float):
         """After a STOP: a temporary offset (map or cross of the noise) leaves the books. Moves nothing: with a tracking

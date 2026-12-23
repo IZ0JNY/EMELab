@@ -76,7 +76,7 @@ def _prep(D, *_):
     dd = _dd_status()
     if dd:
         st.caption(i18n.tr("Parabola ora") + f": {dd.get('target', '—')} · Az {dd.get('dish_az', 0):.3f}° El {dd.get('dish_el', 0):.3f}° · "
-                   + "Offset Az " + f"{dd.get('off_az', 0):+.3f}° El {dd.get('off_el', 0):+.3f}° · "
+                   + "Offset Az " + f"{dd.get('off_az', 0):+z.3f}° El {dd.get('off_el', 0):+z.3f}° · "
                    + ("TRACKING ON" if dd.get("tracking") else "TRACKING OFF"))
 
 
@@ -115,9 +115,9 @@ def _peak(D, *_):
         st.warning("Punti insufficienti per trovare il massimo: servono almeno 3 letture lungo Az e 3 lungo El.")
         return
     S["sa_peak"] = pk
-    st.success(i18n.tr("Massimo del rumore solare") + f": Az **{pk[0]:+.3f}°**, El **{pk[1]:+.3f}°** "
+    st.success(i18n.tr("Massimo del rumore solare") + f": Az **{pk[0]:+z.3f}°**, El **{pk[1]:+z.3f}°** "
                + i18n.tr("rispetto al centro della scansione") + f" ({max(db):.1f} dB).")
-    st.markdown(i18n.tr("Per portare la parabola sul massimo aggiungi nella scheda 🎯 Tracking") + f" Az {pk[0]:+.3f}° · El {pk[1]:+.3f}° "
+    st.markdown(i18n.tr("Per portare la parabola sul massimo aggiungi nella scheda 🎯 Tracking") + f" Az {pk[0]:+z.3f}° · El {pk[1]:+z.3f}° "
                 + i18n.tr("agli offset attuali (EMELab non la muove), oppure lasciala dov'è: al passo 3 ne tengo conto io."))
     _plot(az, el, db, pk)
 
@@ -157,8 +157,8 @@ def _camera(D, sun_in_camera, save_rf):
     pk = S.get("sa_peak") or (0.0, 0.0)
     pos = sun_in_camera()
     if pos:
-        st.info(i18n.tr("Sole nella telecamera") + f": Az {pos[0]:+.3f}°, El {pos[1]:+.3f}° "
-                + i18n.tr("dal centro dell'immagine") + " · " + i18n.tr("massimo del passo 2") + f": Az {pk[0]:+.3f}°, El {pk[1]:+.3f}°")
+        st.info(i18n.tr("Sole nella telecamera") + f": Az {pos[0]:+z.3f}°, El {pos[1]:+z.3f}° "
+                + i18n.tr("dal centro dell'immagine") + " · " + i18n.tr("massimo del passo 2") + f": Az {pk[0]:+z.3f}°, El {pk[1]:+z.3f}°")
     else:
         st.warning("Nessun disco luminoso nella telecamera: controlla filtro, esposizione e che il Sole sia inquadrato.")
     c = st.columns(2)
@@ -180,7 +180,7 @@ def _save(save_rf, rf):
 
 def _done(D, *_):
     sets = openems_local.load_settings()
-    st.success(i18n.tr("Centro radio salvato") + f": Az {sets.get('cam_rf_az_deg', 0):+.3f}°, El {sets.get('cam_rf_el_deg', 0):+.3f}° "
+    st.success(i18n.tr("Centro radio salvato") + f": Az {sets.get('cam_rf_az_deg', 0):+z.3f}°, El {sets.get('cam_rf_el_deg', 0):+z.3f}° "
                + i18n.tr("rispetto al centro della telecamera") + (f" · {sets['cam_rf_aligned_utc'].replace('T', ' ')} UTC"
                                                                     if sets.get("cam_rf_aligned_utc") else ""))
     st.markdown(i18n.tr("La croce azzurra ora è il centro del fascio radio. Ripeti l'allineamento se smonti la "

@@ -270,7 +270,7 @@ def _cross_table(job, height=360, big=""):
             xs.append(sa * rc.step_deg(job.hpbw_deg))
             ys.append(se * rc.step_deg(job.hpbw_deg))
             zs.append(job.points[k]["db"] - ref)
-    fig = go.Figure(go.Scatter(x=xs, y=ys, mode="markers+text", text=[f"{z:+.2f} dB" for z in zs],
+    fig = go.Figure(go.Scatter(x=xs, y=ys, mode="markers+text", text=[f"{z:+z.2f} dB" for z in zs],
                                textposition=["bottom left" if not x and not y else "middle right" if not x else "top center"
                                              for x, y in zip(xs, ys, strict=True)], hoverinfo="skip",      # never on a line or a point
                                marker=dict(size=26 if height > 200 else 16, color=zs, colorscale=SCALE, cmin=min(zs + [-0.5]), cmax=0.05,
@@ -316,20 +316,20 @@ def _proposal(job, ver, get_status, watch, D=None):
             extra = None
     use = False
     if extra:
-        use = st.checkbox(f"🌡️ {i18n.tr('Correggi per la mappa termica')}: AZ {extra[0]:+.3f}°, EL {extra[1]:+.3f}°",
+        use = st.checkbox(f"🌡️ {i18n.tr('Correggi per la mappa termica')}: AZ {extra[0]:+z.3f}°, EL {extra[1]:+z.3f}°",
                           value=True, key="rc_thermal",
                           help=i18n.tr("Il massimo del rumore lunare non è il centro della Luna quando un lato è più "
                                        "caldo: dopo la correzione e la verifica sul rumore, EMELab sposta ancora di "
                                        "questo valore per puntare il centro del disco (mappa termica qui sotto)."))
     raster = isinstance(job, rc.Raster)
     c = [st.container(), st.container(), st.container()]
-    txt = f"{i18n.tr('Correzione proposta')}: **AZ {r['az']:+.3f}°**, **EL {r['el']:+.3f}°**"
+    txt = f"{i18n.tr('Correzione proposta')}: **AZ {r['az']:+z.3f}°**, **EL {r['el']:+z.3f}°**"
     if raster and not isinstance(job, rc.Mesh):
         txt += f" · {i18n.tr('la mappa sale di')} {r['rise_db']:.2f} dB"
     elif raster:
         pass
     else:
-        txt += f" · {i18n.tr('deriva')} {r['drift_db']:+.3f} dB"
+        txt += f" · {i18n.tr('deriva')} {r['drift_db']:+z.3f} dB"
     c[0].markdown(txt)
     if not r.get("ok"):
         c[0].warning(r.get("why") or (r.get("az_info") or {}).get("why") or (r.get("el_info") or {}).get("why"))
@@ -354,7 +354,7 @@ def _verdict(job, ver, watch):
     (st.success if ver.verdict["ok"] else st.warning)(ver.verdict["msg"])
     if ver.extra_done:
         st.info("🌡️ " + i18n.tr("Poi spostata della correzione termica") +
-                f": AZ {ver.extra[0]:+.3f}°, EL {ver.extra[1]:+.3f}° " + i18n.tr("(centro del disco)"))
+                f": AZ {ver.extra[0]:+z.3f}°, EL {ver.extra[1]:+z.3f}° " + i18n.tr("(centro del disco)"))
     raster = isinstance(job, rc.Raster)
     if ver.verdict["ok"] and raster:
         _jobs()["centred"] = True
@@ -380,5 +380,5 @@ def _watch(watch, rad, hp, y, busy):
     elif watch.ref_db is not None:
         mins = (now - watch.ref_t) / 60
         st.caption(f"🎯 {i18n.tr('Centrato')} {mins:.0f} min fa · {i18n.tr('livello')} "
-                   f"{(watch.last_db or watch.ref_db) - watch.ref_db:+.2f} dB · {i18n.tr('nuovo controllo sotto')} "
+                   f"{(watch.last_db or watch.ref_db) - watch.ref_db:+z.2f} dB · {i18n.tr('nuovo controllo sotto')} "
                    f"−{watch.drop_db:.2f} dB {i18n.tr('o dopo')} {watch.every_s / 60:.0f} min")

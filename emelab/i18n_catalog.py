@@ -3856,7 +3856,7 @@ ENTRIES = [
     ('Doppler proprio eco', 'Own echo Doppler'),
     ('Doppler verso il corrispondente', 'Doppler to the correspondent'),
     ('serve il locator del corrispondente', "needs the correspondent's locator"),
-    ('Il mio eco arriva a {x:+.0f} Hz dal pitch.', 'My echo arrives {x:+.0f} Hz from the pitch.'),
+    ('Il mio eco arriva a {x:+z.0f} Hz dal pitch.', 'My echo arrives {x:+z.0f} Hz from the pitch.'),
     ('Fase 1: solo calcolo, la radio non viene toccata. Keyer, macro e Doppler verso la radio arrivano nella fase 2, sempre e solo con un tasto.', 'Phase 1: computation only, the radio is not touched. Keyer, macros and Doppler to the radio come in phase 2, always and only from a button.'),
     ('Full sul DX', 'Full on DX'),
     ('Own Echo', 'Own Echo'),

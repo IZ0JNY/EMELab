@@ -172,7 +172,7 @@ def tab(D):
                       "Tecnologia": p.get("tech") or "", "Stato": i18n.tr(p.get("status") or ""),
                       "Prezzo": i18n.tr(lna_market.price(p)), "Negozio": p.get("price_source") or ""})
             if lna and mine:
-                r["ΔG/T se sostituisce il tuo (dB)"] = _n(gt.get(p["part"]), "{:+.2f}")
+                r["ΔG/T se sostituisce il tuo (dB)"] = _n(gt.get(p["part"]), "{:+z.2f}")
             r.update({"Nota": p.get("note") or "", "Datasheet": lna_market.link(p)})
             out.append(r)
         from emelab import ui

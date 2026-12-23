@@ -190,7 +190,7 @@ def _dish(key: str, default_el: float, default_az: float | None = None):
     from emelab import ui_skydome
     trk = ui_skydome._tracking()
     if trk:
-        return trk["az"], trk["el"], "🎯 " + i18n.tr("Parabola") + f" AZ {trk['az']:.1f}° EL {trk['el']:.1f}°"
+        return trk["az"], trk["el"], "🎯 " + i18n.tr("Parabola") + f" AZ {trk['az']:.1f}° EL {trk['el']:z.1f}°"
     c = st.columns([1, 1, 3])
     az = c[0].number_input("AZ parabola (°)", 0.0, 360.0, float(S.get(key + "_az", default_az if default_az is not None else 180.0)),
                            0.5, key=key + "_az")
@@ -260,7 +260,7 @@ def check(az: float, el: float, t: datetime, lat: float, lon: float, h: float, f
             why.append(f"{i18n.tr(r['name'])} {i18n.tr('a')} {r['sep_deg']:.1f}° (+{r['dt_k']:.2f} K)")
     hz = _horizon_el(az, hz_rows)
     if el < hz + 10:
-        why.append(i18n.tr("troppo vicina all'orizzonte") + f" (EL {el:.1f}°, " + i18n.tr("ostacoli a") + f" {hz:.0f}°)")
+        why.append(i18n.tr("troppo vicina all'orizzonte") + f" (EL {el:z.1f}°, " + i18n.tr("ostacoli a") + f" {hz:.0f}°)")
     gal = gal if gal is not None else skydome.radec_to_azel(skydome.galactic_plane(361), t, lat, lon)
     g = min((math.hypot(((a - az + 180) % 360 - 180) * math.cos(math.radians(el)), e - el) for a, e in gal), default=99.0)
     if g < GAL_MIN_DEG:
@@ -292,7 +292,7 @@ def cold_sky(D):
         else:
             st.success("❄️ " + i18n.tr("Parabola su cielo freddo: niente di caldo vicino al fascio") + f" ({src}).")
         if best:
-            st.markdown(f"❄️ **{i18n.tr('Punto consigliato')}: AZ {best['az']:.0f}° · EL {best['el']:.1f}°** · " +
+            st.markdown(f"❄️ **{i18n.tr('Punto consigliato')}: AZ {best['az']:.0f}° · EL {best['el']:z.1f}°** · " +
                         (i18n.tr("stessa elevazione della Luna") + f", {best['daz']:.0f}° " + i18n.tr("in azimut") + " · "
                          if sg["moon"]["el"] >= 20 else "") +
                         f"{best['gal_deg']:.0f}° " + i18n.tr("dalla Via Lattea") + f" · +{best['dt_k']:.2f} K " +

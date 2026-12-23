@@ -182,7 +182,7 @@ def render_display(state: dict, now: datetime | None = None, scope: dict | None 
         t1, t2 = fmt_freq(tx_hz)
         txline = f"TX {t1}{t2}"
         if state.get("doppler_hz") is not None:
-            txline += f" · Doppler {state['doppler_hz']:+,.0f} Hz".replace(",", ".")
+            txline += f" · Doppler {state['doppler_hz']:+z,.0f} Hz".replace(",", ".")
     head = (f'<div class="top"><span class="tx {"" if tx else "off"}">TX</span>{icons}'
             f'<span class="clk">{now:%H:%M}</span><span class="pbt">UTC</span></div>'
             f'<div class="vfo"><div><div class="boxes"><span class="mode"{mode_st}>{html.escape(mode)}</span>'

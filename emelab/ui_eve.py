@@ -237,7 +237,7 @@ def _picture(t, lat, lon, h, up, v):
     _st.image(im, width="stretch")
     lat0, lon0 = info["sub_obs"]
     st.caption(f"{t.astimezone().strftime('%d/%m/%Y %H:%M')} · " +
-               i18n.tr("faccia verso la Terra") + f": {lon0 % 360:.0f}° E, {lat0:+.0f}° · " +
+               i18n.tr("faccia verso la Terra") + f": {lon0 % 360:.0f}° E, {lat0:+z.0f}° · " +
                i18n.tr("illuminata") + f" {100 * v.illum:.0f} % · " +
                i18n.tr("ruota al contrario in 243 giorni") + ". " +
                i18n.tr("Superficie: mappa radar Magellan (NASA/JPL, PIA00255–PIA00256): le nuvole la nascondono alla "
@@ -304,7 +304,7 @@ def _now_box(v: venus.VenusNow):
     m[1].metric("Diametro", f"{v.diam_arcsec:.1f}″")
     m[2].metric("Dal Sole", f"{v.elong_deg:.1f}°", help=i18n.tr("Angolo Sole–Venere visto dalla stazione"))
     m[3].metric("Azimut", f"{v.az:.0f}°")
-    m[4].metric("Elevazione", f"{v.el:.0f}°")
+    m[4].metric("Elevazione", f"{v.el:z.0f}°")
     m[5].metric("Luce (andata)", f"{v.light_time_s / 60:.1f} min",
                 help=i18n.tr("Il rumore che senti adesso è partito da Venere questi minuti fa"))
     if v.el < 0:
@@ -406,7 +406,7 @@ def _windows_box(D, setups, lat, lon, h, sfu, bw):
             x["conj"].strftime("%d/%m/%Y"),
             i18n.tr("della sera") if x["side"] == "before" else i18n.tr("del mattino"),
             x["from"].strftime("%d/%m/%Y"), x["to"].strftime("%d/%m/%Y"), "<b>" + x["best"].strftime("%d/%m/%Y") + "</b>",
-            f"{x['y_best']:.1f} mdB", f"{x['dta']:.3f} K", f"{x['elong']:.0f}°", f"{x['el']:.0f}°", f"{x['diam']:.0f}″")) +
+            f"{x['y_best']:.1f} mdB", f"{x['dta']:.3f} K", f"{x['elong']:.0f}°", f"{x['el']:z.0f}°", f"{x['diam']:.0f}″")) +
             "</tr>")
     st.markdown(f"<table style='width:100%;border-collapse:collapse;font-size:0.92rem'><tr>{th}</tr>{tr}</table>",
                 unsafe_allow_html=True)
@@ -584,14 +584,14 @@ def _targets_table(rows, key, lat, lon, h):
     for k, e, p in rows:
         if k in rs.SOURCES:
             tt, el = rs.transit(rs.SOURCES[k], day0, lat, lon, h)
-            hi = f"{tt.astimezone().strftime('%H:%M')} · {el:.0f}°"
+            hi = f"{tt.astimezone().strftime('%H:%M')} · {el:z.0f}°"
         else:
             def el_at(mins):
                 return target_now(k, day0 + timedelta(minutes=mins), lat, lon, h)["el"], mins
             top = max(el_at(10 * i) for i in range(145))
             top = max(el_at(m) for m in range(max(0, top[1] - 9), top[1] + 10))      # to the minute, as in the Moon tab
             hi = f"{(day0 + timedelta(minutes=top[1])).astimezone().strftime('%H:%M')} · {top[0]:.0f}°"
-        now_txt = f"AZ {p['az']:.0f}° EL {p['el']:.0f}°" if p["el"] > 0 else i18n.tr("sotto l'orizzonte")
+        now_txt = f"AZ {p['az']:.0f}° EL {p['el']:z.0f}°" if p["el"] > 0 else i18n.tr("sotto l'orizzonte")
         assumed = k != "venus"
         bold = "font-weight:600;" if k == S.get("eve_target") else ""
         dt_txt = f"{e['dta']:.3f} K" if e["dta"] < 10 else f"{e['dta']:.0f} K"
@@ -630,7 +630,7 @@ def _plan_box(key, hp, lat, lon, h, pos, tk):
                    f" ({i18n.tr('larghezza della gobba')} {hp:.2f}°).")
         return
     tc, t0, t1 = (datetime.fromisoformat(pl[k]) for k in ("tc", "t0", "t1"))
-    st.markdown(f"<div style='font-size:1.35rem;font-weight:600'>AZ {pl['az']:.2f}° · EL {pl['el']:.2f}°</div>",
+    st.markdown(f"<div style='font-size:1.35rem;font-weight:600'>AZ {pl['az']:.2f}° · EL {pl['el']:z.2f}°</div>",
                 unsafe_allow_html=True)
     st.caption(i18n.tr(TARGETS[pl.get("target", "venus")]) + " · " +
                i18n.tr("Inseguimento OFF, parabola ferma qui. Al centro del fascio alle") +
@@ -641,7 +641,7 @@ def _plan_box(key, hp, lat, lon, h, pos, tk):
     elif now < t1:
         f = (now - t0).total_seconds() / (t1 - t0).total_seconds()
         st.progress(min(1.0, f), text="⏺ " + i18n.tr("Registrazione") +
-                    f" · {(tc - now).total_seconds():+.0f} s " + i18n.tr("al centro"))
+                    f" · {(tc - now).total_seconds():+z.0f} s " + i18n.tr("al centro"))
         if rad:
             _show_quality(rad.quality(t0))
     else:
@@ -761,7 +761,7 @@ def _results(key, exp, tk):
         rows = "".join(
             f"<tr><td style='padding:1px 8px'>{datetime.fromisoformat(x['tc']).astimezone().strftime('%d/%m %H:%M')}</td>"
             f"<td style='padding:1px 8px;text-align:right'>{x['y_mdb']:.1f} ± {x['err_mdb']:.1f}</td>"
-            f"<td style='padding:1px 8px;text-align:right'>{x['el']:.0f}°</td></tr>" for x in reversed(mine[-8:]))
+            f"<td style='padding:1px 8px;text-align:right'>{x['el']:z.0f}°</td></tr>" for x in reversed(mine[-8:]))
         st.markdown("<table style='font-size:0.85rem;border-collapse:collapse'><tr><th style='padding:1px 8px'>" +
                     html.escape(i18n.tr("Ora")) + "</th><th style='padding:1px 8px'>Y (mdB)</th><th style='padding:1px 8px'>EL"
                     "</th></tr>" + rows + "</table>", unsafe_allow_html=True)
@@ -942,7 +942,7 @@ def _stab_show(res: dict):
         st.plotly_chart(fig, config=viewctl.CONFIG_NO_WHEEL, width="stretch", key="eve_stab_allan")
     with c[1]:
         m = st.columns(2)
-        m[0].metric(i18n.tr("Deriva"), f"{res['drift_mdb_min']:+.1f} mdB/min",
+        m[0].metric(i18n.tr("Deriva"), f"{res['drift_mdb_min']:+z.1f} mdB/min",
                     help=i18n.tr("Pendenza della registrazione intera"))
         tv = res["targets"].get("venus", {})
         if tv.get("sigma_mdb"):

@@ -157,7 +157,7 @@ def _cell(label, a, b, fmt, unit, has_b, better_low, only_delta=False) -> str:
     col = "#2f9e44" if good else "#e03131"
     sub = ""
     if has_b and abs(dd) > 1e-9 and not only_delta:
-        sub = f'<div style="color:{col};font-size:0.85rem">{dd:+.2f} {unit}</div>'
+        sub = f'<div style="color:{col};font-size:0.85rem">{dd:+z.2f} {unit}</div>'
     style = f"color:{col}" if only_delta and has_b and abs(dd) > 1e-9 else ""
     return (f'<div><div style="font-size:0.8rem;opacity:0.75">{lab}</div>'
             f'<div style="font-size:1.35rem;font-weight:600;{style}">{html.escape(main)}</div>{sub}</div>')
@@ -220,12 +220,12 @@ def tab(D):
         if A["rx"]:
             cells += [_cell("NF del sistema", A["rx"]["nf_db"], B["rx"]["nf_db"], "{:.2f}", "dB", has_b, True),
                       _cell("Tsys", A["rx"]["tsys_K"], B["rx"]["tsys_K"], "{:.0f}", "K", has_b, True),
-                      _cell("G/T", 0.0, d.get("d_gt_db", 0.0), "{:+.2f}", "dB", has_b, False, only_delta=True)]
+                      _cell("G/T", 0.0, d.get("d_gt_db", 0.0), "{:+z.2f}", "dB", has_b, False, only_delta=True)]
         if A["tx"]:
             cells += [_cell("Potenza al feed", A["tx"]["p_out_w"], B["tx"]["p_out_w"], "{:.1f}", "W", has_b, False),
                       _cell("Consumo DC", A["tx"]["dc_w"], B["tx"]["dc_w"], "{:.0f}", "W", has_b, True),
                       _cell("Calore da dissipare", A["tx"]["heat_w"], B["tx"]["heat_w"], "{:.0f}", "W", has_b, True)]
-        cells.append(_cell("Sulla tua eco", 0.0, d["d_echo_db"], "{:+.2f}", "dB", has_b, False, only_delta=True))
+        cells.append(_cell("Sulla tua eco", 0.0, d["d_echo_db"], "{:+z.2f}", "dB", has_b, False, only_delta=True))
         head = "🅰️ " + i18n.tr("in uso") + ("  →  🅱️ " + i18n.tr("con le alternative scelte") if has_b else "")
         st.markdown(f'<div style="font-weight:600;margin-bottom:0.3rem">{html.escape(head)}</div>'
                     f'<div style="display:grid;grid-template-columns:repeat({len(cells)},1fr);gap:0.6rem">{"".join(cells)}</div>',
@@ -279,9 +279,9 @@ def tab(D):
             for r in rows:
                 a_l, b_l = lab(r["chain"], r["index"], "a"), lab(r["chain"], r["index"], "b")
                 tbl.append({i18n.tr("Catena"): r["chain"], i18n.tr("Stadio"): r["stage"], "🅰️ A": a_l, "🅱️ B": b_l,
-                            "ΔNF (dB)": _d(r, "d_nf_db", "{:+.2f}"), "ΔTsys (K)": _d(r, "d_tsys_K", "{:+.1f}"),
-                            "ΔG/T (dB)": _d(r, "d_gt_db", "{:+.2f}"), i18n.tr("ΔPotenza al feed (dB)"): _d(r, "d_p_db", "{:+.2f}"),
-                            i18n.tr("ΔCalore (W)"): _d(r, "d_heat_w", "{:+.0f}"), i18n.tr("Sulla tua eco (dB)"): f"{r['d_echo_db']:+.2f}"})
+                            "ΔNF (dB)": _d(r, "d_nf_db", "{:+z.2f}"), "ΔTsys (K)": _d(r, "d_tsys_K", "{:+z.1f}"),
+                            "ΔG/T (dB)": _d(r, "d_gt_db", "{:+z.2f}"), i18n.tr("ΔPotenza al feed (dB)"): _d(r, "d_p_db", "{:+z.2f}"),
+                            i18n.tr("ΔCalore (W)"): _d(r, "d_heat_w", "{:+z.0f}"), i18n.tr("Sulla tua eco (dB)"): f"{r['d_echo_db']:+z.2f}"})
             st.dataframe(pd.DataFrame(tbl), hide_index=True, width="stretch")
     with tabs[3]:
         sug = cd.suggest(D, band, setup, cfg, [r[0] for r in rx_rows], [r[0] for r in tx_rows], [r[1] for r in rx_rows],

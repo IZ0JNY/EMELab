@@ -469,7 +469,7 @@ class Raster(Cross):
             if len(self.grid) < 9:
                 raise RuntimeError(_t("con l'offset attuale (AZ {a}°, EL {b}°) la mappa uscirebbe da ±{c}°: "
                                       "azzera l'offset e avvicinati alla sorgente a mano",
-                                      a=f"{oa:+.2f}", b=f"{oe:+.2f}", c=self.limit))
+                                      a=f"{oa:+z.2f}", b=f"{oe:+z.2f}", c=self.limit))
             for i, (a, e) in enumerate(self.grid):
                 if self._stop.is_set():
                     raise RuntimeError("fermata")
@@ -555,14 +555,14 @@ def verdict(after: dict, res: dict, points: dict, hpbw_deg: float, y_db: float) 
     best = max(p["db"] for p in points.values()) - res["ref_db"]
     if gain >= max(want, best) - tol:
         return {"ok": True, "gain_db": round(gain, 3), "want_db": round(want, 3),
-                "msg": _t("di nuovo centrati: {a} dB rispetto al centro della croce (atteso {b} dB)", a=f"{gain:+.2f}",
-                          b=f"{want:+.2f}")}
+                "msg": _t("di nuovo centrati: {a} dB rispetto al centro della croce (atteso {b} dB)", a=f"{gain:+z.2f}",
+                          b=f"{want:+z.2f}")}
     if gain < -tol:
         return {"ok": False, "gain_db": round(gain, 3), "want_db": round(want, 3),
                 "msg": _t("il rumore è sceso di {a} dB invece di salire: il verso di ao/eo potrebbe essere invertito. "
                           "Riporta la correzione indietro e controlla il verso", a=f"{-gain:.2f}")}
     return {"ok": False, "gain_db": round(gain, 3), "want_db": round(want, 3),
-            "msg": _t("salito di {a} dB ma ne aspettavo {b}: rifai la croce", a=f"{gain:+.2f}", b=f"{want:+.2f}")}
+            "msg": _t("salito di {a} dB ma ne aspettavo {b}: rifai la croce", a=f"{gain:+z.2f}", b=f"{want:+z.2f}")}
 
 
 class Verify:
@@ -594,9 +594,9 @@ class Verify:
                 ok = gain >= want - max(0.03, 3 * (self.after.get("sem") or 0.0) * 1.414)
                 self.verdict = {"ok": ok, "gain_db": round(gain, 3), "want_db": round(want, 3),
                                 "msg": _t("di nuovo centrati: {a} dB rispetto alla partenza (il punto migliore della "
-                                          "mesh era {b} dB)", a=f"{gain:+.2f}", b=f"{want:+.2f}")
-                                if ok else (_t("salito di {a} dB ma la mesh diceva {b} dB: ", a=f"{gain:+.2f}",
-                                               b=f"{want:+.2f}")
+                                          "mesh era {b} dB)", a=f"{gain:+z.2f}", b=f"{want:+z.2f}")
+                                if ok else (_t("salito di {a} dB ma la mesh diceva {b} dB: ", a=f"{gain:+z.2f}",
+                                               b=f"{want:+z.2f}")
                                             + i18n.tr("il verso di ao/eo potrebbe essere invertito" if gain < -0.03
                                                       else "rifai la mesh"))}
             elif isinstance(c, Raster):
@@ -605,9 +605,9 @@ class Verify:
                 ok = gain >= want - max(0.05, 0.1 * want)
                 self.verdict = {"ok": ok, "gain_db": round(gain, 3), "want_db": round(want, 3),
                                 "msg": _t("sulla sorgente: {a} dB rispetto alla partenza (il punto migliore della mappa era "
-                                          "{b} dB). Ora fai la croce per centrare fine", a=f"{gain:+.2f}",
-                                          b=f"{want:+.2f}")
-                                if ok else (_t("salito di {a} dB ma la mappa diceva {b} dB: ", a=f"{gain:+.2f}", b=f"{want:+.2f}")
+                                          "{b} dB). Ora fai la croce per centrare fine", a=f"{gain:+z.2f}",
+                                          b=f"{want:+z.2f}")
+                                if ok else (_t("salito di {a} dB ma la mappa diceva {b} dB: ", a=f"{gain:+z.2f}", b=f"{want:+z.2f}")
                                             + i18n.tr("il verso di ao/eo potrebbe essere invertito" if gain < 0
                                                       else "rifai il raster"))}
             else:

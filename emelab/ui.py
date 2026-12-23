@@ -503,9 +503,9 @@ def _autofill_box(D, dt, setup):
                        help=i18n.tr("Bersaglio") + f": {dd.get('target') or '—'} · "
                             + ("TRACKING ON" if dd.get("tracking") else "TRACKING OFF" if dd.get("tracking") is False else ""))
         cols[1].metric("Errore di puntamento", _fmt(dd.get("err_deg"), "{:.3f}°"),
-                       help=f"AZ {_fmt(dd.get('err_az'), '{:+.3f}')}° · EL {_fmt(dd.get('err_el'), '{:+.3f}')}°")
+                       help=f"AZ {_fmt(dd.get('err_az'), '{:+z.3f}')}° · EL {_fmt(dd.get('err_el'), '{:+z.3f}')}°")
         if dd.get("dish_minus_calc_az") is not None:
-            cols[2].metric("Parabola − posizione EMELab", f"{dd['dish_minus_calc_az']:+.3f}° / {dd['dish_minus_calc_el']:+.3f}°",
+            cols[2].metric("Parabola − posizione EMELab", f"{dd['dish_minus_calc_az']:+z.3f}° / {dd['dish_minus_calc_el']:+z.3f}°",
                            help="AZ / EL: differenza tra la posizione letta dal Controller e quella calcolata da EMELab "
                                 "(con rifrazione radio) per la sorgente misurata")
     if wj:
@@ -583,7 +583,7 @@ def _y_capture_box(kind):
     cols[1].metric(autofill.HOT_SHORT[kind], _fmt((hot_c or {}).get("db"), "{:.2f} dB"),
                    help=(hot_c or {}).get("utc", "").replace("T", " ").replace("Z", " UTC") or None)
     y = autofill.y_delta((cold or {}).get("db"), (hot_c or {}).get("db"))
-    cols[2].metric("Delta Y", _fmt(y, "{:+.2f} dB"))
+    cols[2].metric("Delta Y", _fmt(y, "{:+z.2f} dB"))
     if hot_c and hot_c.get("kind") != kind:
         st.caption("Il secondo clic era su un'altra sorgente: ripetilo.")
     _sdrc_box(kind)
@@ -686,7 +686,7 @@ def _sdrc_box(kind):
                        help=f"σ {_fmt((res['cold'] or {}).get('sd'), '{:.2f}')} dB · n {(res['cold'] or {}).get('n', 0)}")
         cols[1].metric("Sorgente", _fmt((res["hot"] or {}).get("db"), "{:.2f}") + f" {r.get('unit') or 'dB'}",
                        help=f"σ {_fmt((res['hot'] or {}).get('sd'), '{:.2f}')} dB · n {(res['hot'] or {}).get('n', 0)}")
-        cols[2].metric("Y dal CSV", _fmt(res["y_db"], "{:+.2f} dB") +
+        cols[2].metric("Y dal CSV", _fmt(res["y_db"], "{:+z.2f} dB") +
                        (f" ± {res['y_err']:.2f}" if res.get("y_err") is not None else ""))
         if res["y_db"] is not None and abs(res["y_db"]) < 3 * res.get("noise_sd", 0):
             st.warning(i18n.tr("La differenza è dentro il rumore del ricevitore: nel file c'è davvero il passaggio dal cielo "
@@ -803,8 +803,8 @@ def _clean(o):
 def _show_snapshot(c, kind):
     s, m = c["sun"], c["moon"]
     cols = st.columns(4)
-    cols[0].metric("Sole AZ / EL", f"{s['az']:.2f}° / {s['el']:.2f}°")
-    cols[1].metric("Luna AZ / EL", f"{m['az']:.2f}° / {m['el']:.2f}°")
+    cols[0].metric("Sole AZ / EL", f"{s['az']:.2f}° / {s['el']:z.2f}°")
+    cols[1].metric("Luna AZ / EL", f"{m['az']:.2f}° / {m['el']:z.2f}°")
     cols[2].metric("Distanza Luna", f"{m['dist_km']:,.0f} km")
     cols[3].metric("Angolo Sole–Luna", f"{c['sun_moon_deg']:.1f}°")
     cols = st.columns(4)
@@ -813,7 +813,7 @@ def _show_snapshot(c, kind):
     src = s if kind == "sun" else m
     if src["el"] < 0:
         st.warning(("Il Sole" if kind == "sun" else "La Luna") + " " + i18n.tr("è sotto l'orizzonte in questo momento") +
-                   f" (EL {src['el']:.1f}°).")
+                   f" (EL {src['el']:z.1f}°).")
     cols[1].metric("Attenuazione sul percorso", _fmt(src["a_slant_db"], "{:.2f} dB"))
     cols[2].metric("Temperatura di cielo", _fmt(src["t_sky"], "{:.0f} K"))
     cols[3].metric("Tsys (cielo freddo)", _fmt(src["tsys"], "{:.0f} K"))
@@ -826,8 +826,8 @@ def _show_snapshot(c, kind):
                    help=(i18n.tr("nella banda di allargamento") + f" {e['spread_hz']:.0f} Hz: {e['snr_spread_db']:.1f} dB · "
                          + i18n.tr("perdita di tratta") + f" {e['path_loss_db']:.2f} dB · " + i18n.tr("fascio più stretto della Luna")
                          + f" {e['beam_moon_db']:.1f} dB") if e else None)
-    st.caption(i18n.tr("Doppler eco") + f" {c['doppler_hz']:+.0f} Hz · " + i18n.tr("allargamento") + f" {c['spread_hz']:.0f} Hz · "
-               + i18n.tr("fase lunare") + f" {c['moon_phase_deg']:+.0f}° ({100 * c['moon_illum']:.0f} %)")
+    st.caption(i18n.tr("Doppler eco") + f" {c['doppler_hz']:+z.0f} Hz · " + i18n.tr("allargamento") + f" {c['spread_hz']:.0f} Hz · "
+               + i18n.tr("fase lunare") + f" {c['moon_phase_deg']:+z.0f}° ({100 * c['moon_illum']:.0f} %)")
     if kind == "moon":
         _moon_tb_box(c)
 
@@ -847,7 +847,7 @@ def _moon_tb_box(c):
         cols[1].metric("Intervallo nel mese", f"{m['tb_min']:.0f}–{m['tb_max']:.0f} K",
                        help=f"T0 {m['tb_t0']:.0f} K · T1 {m['tb_t1']:.0f} K · ξ {m['tb_lag_deg']:.0f}°: " +
                        i18n.tr("il massimo arriva dopo la Luna piena perché il suolo si scalda in ritardo"))
-    cols[2].metric("Fase lunare (Φ)", f"{c['moon_phase_deg']:+.0f}°",
+    cols[2].metric("Fase lunare (Φ)", f"{c['moon_phase_deg']:+z.0f}°",
                    help="0° Luna piena, ±180° Luna nuova, negativo mentre cresce")
     cols[3].metric("Rumore lunare nel fascio", _fmt(m.get("t_src"), "{:.1f} K"),
                    help="temperatura d'antenna dovuta alla Luna all'ingresso dell'LNA (dopo atmosfera e perdite): "
@@ -979,8 +979,8 @@ def _analysis(D):
                           yaxis_title="Y (dB)", height=340, margin=dict(l=10, r=10, t=40, b=10))
         st.plotly_chart(fig, width="stretch")
         if ff["best_mm"] is not None:
-            st.success(i18n.tr("Fuoco migliore a") + f" {ff['best_mm']:+.1f} mm " + i18n.tr("dalla posizione di partenza") +
-                       f" ({ff['gain_db']:+.2f} dB " + i18n.tr("di Y in più") + ").")
+            st.success(i18n.tr("Fuoco migliore a") + f" {ff['best_mm']:+z.1f} mm " + i18n.tr("dalla posizione di partenza") +
+                       f" ({ff['gain_db']:+z.2f} dB " + i18n.tr("di Y in più") + ").")
     pm = [r for r in rows if r.get("az_off") is not None and r.get("el_off") is not None and r["kind"] in ("sun", "moon")]
     if pm:
         fig = go.Figure(go.Scatter(x=[r["az_off"] for r in pm], y=[r["el_off"] for r in pm], mode="markers",
@@ -1233,7 +1233,7 @@ def _planner_detail(D, stn, setup, smp, row, dxs, step_min: int = 30):
     for s in pts:
         lt_me = tz.local_time(stn["lat"], stn["lon"], s["utc"])
         d = {"UTC": s["utc"].strftime("%H:%M"), "Ora locale (te)": lt_me[0].strftime("%H:%M") + ("*" if lt_me[2] else ""),
-             "Luna da te AZ/EL (°)": f"{s['az']:.0f} / {s['el']:.0f}"}
+             "Luna da te AZ/EL (°)": f"{s['az']:.0f} / {s['el']:z.0f}"}
         if dxs:
             band, me, my_loc, offset, mode = ctx
             mb = planner.moon_both(s["utc"], my_loc, dxs["loc"], stn.get("height_m") or 0.0)
@@ -1413,7 +1413,7 @@ def _dpol_cols(k: dict | None) -> dict:
     if not k or k.get("dpol_deg") is None:
         return {}
     pols = f" ({k.get('pol_me') or k.get('pol_a')}/{k.get('pol_dx') or k.get('pol_b')})"
-    return {"Dpol (°)": f"{k['dpol_deg']:+.0f}" + pols, "Perdita polarizzazione (dB)": round(k["pol_loss_db"], 1)}
+    return {"Dpol (°)": f"{k['dpol_deg']:+z.0f}" + pols, "Perdita polarizzazione (dB)": round(k["pol_loss_db"], 1)}
 
 
 def _planner_now(D, stn, setup, dxs):
@@ -2067,9 +2067,9 @@ def _logbook_tab(D):
             cc[0].metric("Distanza a terra", f"{calc.get('ground_km', 0):.0f} km")
             cc[1].metric("Percorso EME", f"{calc.get('eme_path_km', 0):,.0f} km".replace(",", "."),
                          help=i18n.tr("stazione → Luna → stazione in quel momento") + f"; {calc.get('eme_delay_s', 0):.3f} s")
-            cc[2].metric("Luna EL (tu / DX)", f"{calc['moon_el']:.1f}° / {calc.get('dx_moon_el', float('nan')):.1f}°")
+            cc[2].metric("Luna EL (tu / DX)", f"{calc['moon_el']:z.1f}° / {calc.get('dx_moon_el', float('nan')):.1f}°")
             cc[3].metric("Spread mutuo", f"{calc.get('mutual_spread_hz', 0):.0f} Hz")
-            cc[4].metric("Doppler mutuo", f"{calc.get('mutual_doppler_hz', 0):+.0f} Hz")
+            cc[4].metric("Doppler mutuo", f"{calc.get('mutual_doppler_hz', 0):+z.0f} Hz")
             st.plotly_chart(world_fig([(stn["lat"], stn["lon"], *lb.latlon(loc), "#d62728", f"{my_loc} – {call}")],
                                       [(stn["lat"], stn["lon"], my_loc, "#1f77b4"), (*lb.latlon(loc), call, "#d62728")],
                                       (calc["sublunar_lat"], calc["sublunar_lon"]), 360), width="stretch")
@@ -2561,7 +2561,7 @@ def _charts_tab(D):
         top = cr[:20]
         fig = go.Figure(go.Bar(x=[v for _, v, _ in top][::-1], y=[fmt(k) for k, _, _ in top][::-1], orientation="h",
                                marker_color=["#2e7d32" if v > 0 else "#c62828" for _, v, _ in top][::-1],
-                               text=[f"{v:+.2f} (n={n})" for _, v, n in top][::-1], textposition="auto"))
+                               text=[f"{v:+z.2f} (n={n})" for _, v, n in top][::-1], textposition="auto"))
         fig.update_layout(title=i18n.tr("Cosa va insieme a") + f" «{fmt(tgt)}»", height=120 + 26 * len(top),
                           margin=dict(l=10, r=10, t=40, b=10), xaxis_range=[-1, 1])
         st.plotly_chart(fig, width="stretch")
@@ -3119,7 +3119,7 @@ def _rank_view(D, stn, s, band, q65):
     m = st.columns(4)
     m[0].metric("La tua stazione", f"{me['D_m']:.2f} m · {me['power_w']:.0f} W")
     m[1].metric("Tsys senza Luna", f"{me['tsys_K']:.0f} K")
-    m[2].metric("Correzione appresa dai QSO", f"{off['offset_db']:+.1f} dB" if off["n"] else "–",
+    m[2].metric("Correzione appresa dai QSO", f"{off['offset_db']:+z.1f} dB" if off["n"] else "–",
                 f"n={off['n']}" + (f", ±{off['mad_db']:.1f} dB" if off.get("mad_db") else ""), delta_color="off")
     m[3].metric("Stazioni con dati", len(models))
     if len(off.get("epochs", {})) > 1 or (off.get("epochs") and "configurazione attuale" not in off["epochs"]):
@@ -3283,7 +3283,7 @@ def _signal_view(D, stn, setup, band, q65, dxs, use_fc):
     b = max(rows, key=lambda r: r["margin_db"])
     hb = b["detail"][0]
     st.markdown(f"{i18n.tr('Momento migliore')}: **{b['utc']:%H:%M} UTC** · EL {b['el_a']:.0f}° / {b['el_b']:.0f}° · "
-                f"spread {b['spread_hz']:.0f} Hz · **Q65-{b['mode']}** · Dpol {b['dpol_deg']:+.0f}° ({b['pol_a']}/{b['pol_b']}: " +
+                f"spread {b['spread_hz']:.0f} Hz · **Q65-{b['mode']}** · Dpol {b['dpol_deg']:+z.0f}° ({b['pol_a']}/{b['pol_b']}: " +
                 i18n.tr("perdita di polarizzazione") + f" {b['pol_loss_db']:.1f} dB) · " + i18n.tr("perdita di tratta") +
                 f" {hb['path_loss_db']:.1f} dB · " + i18n.tr("fasci sulla Luna") + f" {hb['bwf_db']:.1f} dB · Tsys {hb['tsys_K']:.0f} K")
     if not b["spread_ok"]:
@@ -4060,8 +4060,8 @@ def _wizard(D):
             st.caption(i18n.tr("Previsioni meteo non disponibili") + (": " + i18n.tr(S["wz_fc_err"]) if S.get("wz_fc_err") else ""))
     with c[1]:
         vis = i18n.tr("visibile dal tuo orizzonte") if now["visible"] else i18n.tr("non visibile adesso")
-        st.markdown(f"**{i18n.tr('Luna')}:** AZ {now['moon_az']:.0f}° EL {now['moon_el']:.0f}° — {vis}; " +
-                    f"{now['dist_km']:,.0f} km ({round(now['perigee_db'], 1) + 0.0:+.1f} dB " + i18n.tr("rispetto al perigeo") + "), " +
+        st.markdown(f"**{i18n.tr('Luna')}:** AZ {now['moon_az']:.0f}° EL {now['moon_el']:z.0f}° — {vis}; " +
+                    f"{now['dist_km']:,.0f} km ({round(now['perigee_db'], 1) + 0.0:+z.1f} dB " + i18n.tr("rispetto al perigeo") + "), " +
                     i18n.tr("illuminata al") + f" {100 * now['illum']:.0f} %")
         st.markdown(f"**{i18n.tr('Spread delle eco proprie')}:** " +
                     " · ".join(f"{_bl(f)} {v:.0f} Hz" for f, v in now["spread"].items()) +
@@ -4116,7 +4116,7 @@ def _wz_plan(D, stn, hz, fc):
         return
     st.markdown("#### " + i18n.tr("Le tue finestre di Luna"))
     st.dataframe([{"Dal (UTC)": wizard.short_it(w["start"]), "Al (UTC)": w["end"].strftime("%d/%m %H:%M"),
-                   "Ore": round(w["hours"], 1), "Culmine": f"{w['best_utc']:%H:%M} EL {w['best_el']:.0f}°",
+                   "Ore": round(w["hours"], 1), "Culmine": f"{w['best_utc']:%H:%M} EL {w['best_el']:z.0f}°",
                    "Distanza (km)": f"{w['dist_km']:,.0f}", "Rispetto al perigeo (dB)": round(w["perigee_db"], 2) + 0.0,
                    "Spread (Hz)": "{:.0f}–{:.0f}".format(*w["spread"].get(f, w["spread"][min(w["spread"], key=lambda k: abs(k - f))])),
                    "Sole–Luna min (°)": round(w["sun_moon_min"]),
@@ -4459,9 +4459,9 @@ def _sunscan_box(D, setup, f, Dm, hp_expected):
     p_lin = 10 ** (y / 10) if unit == "dB" else y
     fit = sunscan.fit_scan(x, p_lin)
     m = st.columns(4)
-    m[0].metric("HPBW misurata", f"{fit['hpbw_deg']:.3f}°", f"{fit['hpbw_deg'] - hp_expected:+.3f}° " + i18n.tr("rispetto al calcolo"),
+    m[0].metric("HPBW misurata", f"{fit['hpbw_deg']:.3f}°", f"{fit['hpbw_deg'] - hp_expected:+z.3f}° " + i18n.tr("rispetto al calcolo"),
                 delta_color="off")
-    m[1].metric("Errore di puntamento", f"{fit['offset_deg']:+.3f}°", f"{abs(fit['offset_deg']) / fit['hpbw_deg']:.2f} HPBW",
+    m[1].metric("Errore di puntamento", f"{fit['offset_deg']:+z.3f}°", f"{abs(fit['offset_deg']) / fit['hpbw_deg']:.2f} HPBW",
                 delta_color="off")
     m[2].metric("Fattore Y del Sole", f"{fit['y_db']:.2f} dB")
     m[3].metric("k = HPBW·D/λ", f"{fit['hpbw_deg'] * Dm / (0.299792458 / f):.1f}°",
@@ -4496,10 +4496,10 @@ def _pointing_model_box(D, hp):
                 "Nuova misura), meglio se a elevazioni diverse.")
         return
     m = st.columns(4)
-    m[0].metric("Zero AZ (encoder)", f"{pm['az_zero']:+.3f}°")
-    m[1].metric("Inclinazione dell'asse", f"{pm['az_tilt']:+.3f}°", help=i18n.tr("termine in tan(EL): il supporto non è in bolla"))
-    m[2].metric("Zero EL", f"{pm['el_zero']:+.3f}°")
-    m[3].metric("Flessione (cos EL)", f"{pm['el_sag']:+.3f}°", help=i18n.tr("il peso del feed fa scendere il fascio più in basso"))
+    m[0].metric("Zero AZ (encoder)", f"{pm['az_zero']:+z.3f}°")
+    m[1].metric("Inclinazione dell'asse", f"{pm['az_tilt']:+z.3f}°", help=i18n.tr("termine in tan(EL): il supporto non è in bolla"))
+    m[2].metric("Zero EL", f"{pm['el_zero']:+z.3f}°")
+    m[3].metric("Flessione (cos EL)", f"{pm['el_sag']:+z.3f}°", help=i18n.tr("il peso del feed fa scendere il fascio più in basso"))
     rms = math.hypot(pm["rms_az"], pm["rms_el"])
     ok = rms <= hp / 10
     (st.success if ok else st.warning)(

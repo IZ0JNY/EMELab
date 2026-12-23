@@ -221,7 +221,7 @@ def _station_row(x):
             "DT min…max (s)": "" if x["dt_min"] is None else f"{x['dt_min']:.1f}…{x['dt_max']:.1f}",
             "DF medio (Hz)": _v(x["df_mean"]),
             "DF min…max (Hz)": "" if x["df_min"] is None else f"{x['df_min']}…{x['df_max']}",
-            "Deriva DF (Hz/min)": _v(x["df_drift"], "{:+.1f}"), "Doppler previsto (Hz)": _v(x["doppler_hz"], "{:+,.0f}"),
+            "Deriva DF (Hz/min)": _v(x["df_drift"], "{:+z.1f}"), "Doppler previsto (Hz)": _v(x["doppler_hz"], "{:+z,.0f}"),
             "Chiamate a me": x["to_me"], "Già collegata": "✅" if x["worked"] else ""}
 
 
