@@ -8,6 +8,9 @@
 - **🎯 Avviso di ricentrare:** dopo una correzione riuscita EMELab doveva sorvegliare il rumore e avvisare quando cala o dopo 10 minuti, ma l'avviso non partiva mai. Ora funziona. La parabola si muove sempre e solo coi tuoi pulsanti.
 - **📅 Orari e date fermi:** il «Giorno migliore» per Venere in EVE, l'ora del Sole e della Luna più alti in LNA e in Assistente e le finestre della Luna in Assistente cambiavano di poco secondo quando aprivi la pagina. Ora sono giusti al giorno e al minuto. In Luna e in Assistente il perigeo spariva un'ora e mezza prima, e gli eventi dopo il cambio dell'ora legale erano scritti un'ora indietro.
 - **🗓️ Pianificatore:** a passaggio già iniziato, «Inizio» e «Ore» partivano dall'ora attuale, e l'ultimo passaggio era tagliato alla fine del periodo. Ora sono quelli veri, e il momento migliore è sempre ancora da venire, anche in Assistente («Con chi posso fare QSO in questa finestra?»).
+- **🧭 Assistente, «Pianificare un QSO»:** apriva sempre un errore. Ora le finestre della Luna e la classifica dei corrispondenti funzionano.
+- **🔲 nanoHam, «Nascondi le NanoHam non collegate»:** premuto, bloccava la pagina. Ora funziona.
+- **📡 GPSDO, porta seriale:** «📥 Leggi» dava un errore. Ora mostra fix, satelliti e ora.
 - **🌌 Volta celeste:** all'alba e al tramonto scriveva «crepuscolo» anche col Sole già sopra l'orizzonte. Ora scrive «giorno».
 
 ### 🇬🇧 What's new
@@ -16,6 +19,9 @@
 - **🎯 Time to centre again:** after a good correction EMELab should watch the noise and tell you when it drops or after 10 minutes, but the notice never came. Now it works. The dish still moves only with your own buttons.
 - **📅 Times and dates that stay put:** the «Best day» for Venus in EVE, the time of the highest Sun and Moon in LNA and in the Assistant and the Moon windows in the Assistant changed a little with the moment you opened the page. Now they are right to the day and to the minute. In the Moon tab and in the Assistant the perigee vanished an hour and a half early, and the events after the change to summer time were written one hour behind.
 - **🗓️ Planner:** with a pass already under way, «Start» and «Hours» counted from the current hour, and the last pass was cut at the end of the period. Now they are the true ones, and the best moment is always still to come, in the Assistant too («Who can I work in this window?»).
+- **🧭 Assistant, «Plan a QSO»:** it always opened an error. Now the Moon windows and the ranking of partners work.
+- **🔲 nanoHam, hiding the boards not connected:** pressing the switch froze the page. Now it works.
+- **📡 GPSDO, serial port:** «📥 Read» gave an error. Now it shows fix, satellites and time.
 - **🌌 Sky dome:** at sunrise and sunset it said «twilight» even with the Sun already up. Now it says «day».
 
 ## EMELab 0.2.9 BETA TEST per Windows / for Windows

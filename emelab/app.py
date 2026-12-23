@@ -391,7 +391,7 @@ def _draw(k, fn):
     elif k == "wizard":
         _tabs_settings()
         with st.expander("💾 Backup e ripristino dei dati · " + ui_backup.status_text()):
-            ui_backup.panel(D, "wz")
+            ui_backup.panel(D, "wzbk")             # not «wz»: its «wz_go» is the search of the Moon windows
         fn(D)
     elif k == "guide":
         ui._guide()

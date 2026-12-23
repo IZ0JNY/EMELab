@@ -53,7 +53,7 @@ def status_text() -> str:
     return f"ultimo backup {_when(lb['when'])}" + (f" ({d} giorni fa)" if d and d > 1 else "")
 
 
-_KEYS = ("bk", "wz")          # the two places the panel is drawn (🗄️ Database, 🧭 Assistente)
+_KEYS = ("bk", "wzbk")        # the two places the panel is drawn (🗄️ Database, 🧭 Assistente)
 
 
 def _set_dir(p: str):

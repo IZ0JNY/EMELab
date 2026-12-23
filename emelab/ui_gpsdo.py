@@ -69,7 +69,7 @@ def _status_box(sets):
         port = c[0].selectbox("Porta", [p for p, _ in ports] or ["—"], key="gp_port",
                               format_func=lambda p: next((f"{p} · {d}" for pp, d in ports if pp == p), p))
         baud = c[1].selectbox("Baud", [9600, 4800, 19200, 38400, 115200], key="gp_baud")
-        if c[2].button("📥 Leggi", key="gp_nmea", disabled=not ports):
+        if c[2].button("📥 Leggi", key="gp_nmea_go", disabled=not ports):
             _st.session_state["gp_nmea"] = gpsdo.read_serial(port, 3.0, int(baud))
         n = _st.session_state.get("gp_nmea")
         if n:

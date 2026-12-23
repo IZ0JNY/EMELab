@@ -317,13 +317,16 @@ def _states(boards: list, now: float) -> list[str]:
 
 
 def _hide_toggle(cfg: dict, key: str):
-    on = st.toggle("Nascondi le NanoHam non collegate", bool(cfg.get("hide_off", True)), key=key,
-                   help="mostra solo le schede con i dati in arrivo (LINK); le altre restano in una riga sola qui "
-                        "sotto. Spegnere una scheda: ⚙️ Configurazione → «Accesa»")
-    if on != bool(cfg.get("hide_off", True)):
-        cfg["hide_off"] = on
+    """The same switch is on two pages (measures and charts), both drawn at every run: it always shows the saved
+    value and only a press changes it. If each kept a value of its own, they would switch each other back for ever."""
+    def pressed():
+        cfg["hide_off"] = bool(S[key])
         save_cfg(cfg)
-        st.rerun()
+
+    S[key] = bool(cfg.get("hide_off", True))
+    st.toggle("Nascondi le NanoHam non collegate", key=key, on_change=pressed,
+              help="mostra solo le schede con i dati in arrivo (LINK); le altre restano in una riga sola qui "
+                   "sotto. Spegnere una scheda: ⚙️ Configurazione → «Accesa»")
 
 
 def _hidden_line(hidden: list):
