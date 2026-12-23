@@ -217,7 +217,8 @@ def box(D, lat: float, lon: float, h: float, sets: dict, cur: str):
     st.caption(i18n.tr("Modello termico della regolite tarato sulle misure Diviner di LRO (Hayne et al. 2017): a "
                        "mezzogiorno lunare 385 K, prima dell'alba 95 K, a un metro 255 K. A microonde la profondità di "
                        "emissione per banda è tarata fino a 37 GHz sulle curve di Di Carlofelice e Tognolatti (2021); sopra è "
-                       "estrapolata.") + " " +
+                       "una previsione, da correggere con la costante dielettrica della regolite misurata a quelle "
+                       "frequenze.") + " " +
                i18n.tr("Il massimo del rumore lunare è dove la croce di centratura col rumore porta la parabola: con un "
                        "lato più caldo non è il centro della Luna. La correzione va aggiunta dopo la croce."))
 

@@ -15,7 +15,8 @@ Microwaves come from below the surface: the brightness of a point is the tempera
 exp(−z / (L·cos θt)) (L = power penetration depth of the band, θt = emission angle refracted into the regolith,
 ε' = 2.7), times the Fresnel emissivity (mean of H and V). L = 4.37 / f(GHz) metres, about 14.6 wavelengths: fitted to
 the brightness curves over the lunar day of Di Carlofelice & Tognolatti (Icarus 357, 114240, 2021) at 7.8, 19.35 and
-37 GHz, extrapolated above. It is deeper at 10 GHz (small swing, long lag), shallower at 47 GHz and above. The disc mean
+37 GHz. Above 37 GHz it is extrapolated: a prediction, to be corrected with the dielectric constant of the regolith
+measured at those frequencies. It is deeper at 10 GHz (small swing, long lag), shallower at 47 GHz and above. The disc mean
 T0 is that of sky.MOON_TB; the swing is not, and comes out about half of the T1 of that table. The heat map follows the
 Sun with that lag («si riscalda, poi ruota»).
 
@@ -50,7 +51,7 @@ LATS = np.arange(0.0, 90.0 + 1e-9, 2.5)
 N_LT = 240                       # local solar time samples over one lunar day (every 1.5°, 3 h)
 
 # power penetration depth L = ABS_LEN_M_GHZ / f, fitted to the curves of Di Carlofelice & Tognolatti (2021) at 7.8, 19.35
-# and 37 GHz (loss tangent ≈ 0.006); 47, 76 and 134 GHz are extrapolated
+# and 37 GHz (loss tangent ≈ 0.006); 47, 76 and 134 GHz are a prediction (extrapolated)
 ABS_LEN_M_GHZ = 4.37
 ABS_LEN_M = {b: ABS_LEN_M_GHZ / b for b in sky.MOON_TB}         # per band (m): 44, 18, 9.3, 5.8, 3.3 cm
 
