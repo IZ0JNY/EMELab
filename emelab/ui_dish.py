@@ -378,7 +378,8 @@ def _jog(D):
                 disabled=not some or not d.connected or bool(m and not trk) or bool(d.applying) or ui_recenter.busy(),
                 on_click=lambda: _say(d.apply_offset),
                 help="lo scrive nello zero degli encoder del Controller e lo riporta a 0; la parabola resta dov'è")
-    a[1].button("Azzera offset", key="dish_off0", width="stretch", disabled=not some or bool(m and not trk) or bool(d.applying),
+    a[1].button("Azzera offset", key="dish_off0", width="stretch",
+                disabled=not some or bool(m and not trk) or bool(d.applying) or ui_recenter.busy(),      # a map at work takes its own steps back at the end
                 on_click=lambda: _say(d.set_offset, 0.0, 0.0))
 
 
@@ -581,8 +582,7 @@ def _windows_now(D, d, days=7.0):
         return []
     now = datetime.now(timezone.utc)
     start = now.replace(minute=0, second=0, microsecond=0) - timedelta(hours=PASS_H)
-    tmp = recenter.temporary()                       # a map or cross at work: its steps do not move the hours
-    off = (round(d.off["az"] - tmp[0], 1), round(d.off["el"] - tmp[1], 1))      # 0.1° is less than a minute
+    off = tuple(round(v, 1) for v in recenter.steady_offset())      # the steps of a map do not move the hours; 0.1° is less than a minute
     w = _windows(k, stn["lat"], stn["lon"], stn.get("height_m") or 0.0, lim["az"], lim["el"], off,
                  _radec() if k == "radec" else None, start, days + PASS_H / 24)
     return [x for x in w if x[1] > now]

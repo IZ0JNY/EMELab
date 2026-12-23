@@ -247,7 +247,8 @@ def test_steps_of_a_map_do_not_move_the_useful_window(monkeypatch):
     """The hours of the useful window changed by minutes at every step of the map (23/12)."""
     job = rc.Raster(0.35, lambda: {}, 2.4, lambda a, b: {})
     monkeypatch.setattr(rc, "_ACTIVE", [job])
-    job.net, job.state = [-2.0, 1.5], "in corso"
-    assert rc.temporary() == (-2.0, 1.5)
+    monkeypatch.setattr(rc.dish.get(), "off", {"az": -1.8, "el": 1.4})
+    job.base, job.state = (0.2, -0.1), "in corso"
+    assert rc.steady_offset() == (0.2, -0.1)                  # also with a step half written (offset yes, count not yet)
     job.state = "fatta"                                       # the correction sent with «Applica» stays: it counts
-    assert rc.temporary() == (0, 0)
+    assert rc.steady_offset() == (-1.8, 1.4)

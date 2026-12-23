@@ -169,11 +169,15 @@ def _done(job):
         _ACTIVE.remove(job)
 
 
-def temporary() -> tuple[float, float]:
-    """The offset (AZ, EL) that a map, a mesh or a cross at work has added for its steps: it goes away at the end.
-    Not the correction of «Applica», which stays."""
-    jobs = [j for j in list(_ACTIVE) if j.state == "in corso"]
-    return sum(j.net[0] for j in jobs), sum(j.net[1] for j in jobs)
+def steady_offset() -> tuple[float, float]:
+    """The offset (AZ, EL) of the dish without the steps of a map, a mesh or a cross at work: they go away at the end.
+    It is the one of when the job started; reading «offset now − steps done» caught a step half written.
+    The correction of «Applica» stays, so it counts."""
+    base = next((j.base for j in list(_ACTIVE) if j.state == "in corso" and j.base), None)
+    if base is None:
+        off = dish.get().off
+        base = off["az"], off["el"]
+    return base
 
 
 def halt_all():
@@ -206,6 +210,7 @@ class Cross:
     result: dict | None = None
     points: dict = field(default_factory=dict)
     net: list = field(default_factory=lambda: [0.0, 0.0])
+    base: tuple | None = None                         # the offset of the dish when the job started
     started: datetime | None = None
     limit: float = rotor.OFFSET_LIMIT_DEG
     move_times: list = field(default_factory=list)
@@ -216,6 +221,8 @@ class Cross:
 
     def start(self):
         self.started = datetime.now(timezone.utc)
+        off = dish.get().off
+        self.base = off["az"], off["el"]
         self.state = "in corso"
         _ACTIVE.append(self)
         threading.Thread(target=self.run, name="MoonCross", daemon=True).start()
