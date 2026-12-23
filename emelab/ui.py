@@ -3177,7 +3177,7 @@ def _rank_view(D, stn, s, band, q65):
                        "Ore in comune": round(r["hours_common"], 1),
                        "Lo ricevi a (dB)": round(r["best"]["snr_a_hears_b"] + (off["offset_db"] if off["n"] >= 5 else 0), 1) if r["best"] else None,
                        "Ti riceve a (dB)": round(r["best"]["snr_b_hears_a"], 1) if r["best"] else None,
-                       "Modo": r["best"]["mode"] if r["best"] else "", "Spread (Hz)": round(r["best"]["spread_hz"]) if r["best"] else None,
+                       "Modo": "Q65-" + r["best"]["mode"] if r["best"] else "", "Spread (Hz)": round(r["best"]["spread_hz"]) if r["best"] else None,
                        "Dpol (°)": round(r["best"]["dpol_deg"]) if r["best"] else None,
                        "Margine (dB)": round(r["best"]["margin_db"], 1) if r["best"] else None,
                        "Sentito (ALL.TXT)": str(r["heard"]) if r.get("heard") else "",

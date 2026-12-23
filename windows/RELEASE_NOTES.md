@@ -12,6 +12,7 @@
 - **🔲 nanoHam, «Nascondi le NanoHam non collegate»:** premuto, bloccava la pagina. Ora funziona.
 - **📊 Analisi:** una misura del Sole con l'ora sbagliata (Sole sotto l'orizzonte) faceva scrivere «nan dB/K» nella media. Ora quella misura non viene contata.
 - **📒 Diario misure, 📡 Log QSO, 📈 Grafici con tanti dati:** troppi decimali nelle tabelle, una voce di legenda per ogni QSO che rimpiccioliva la mappa, colori delle bande diversi dal solito nei grafici, e la direzione del Sole accanto alle misure di cielo freddo e di terra. Corretti.
+- **🖨️ Stampa PDF:** nel diario e nel log alcune scritte e intestazioni erano tagliate. Ora si leggono intere. Sulle etichette QSL il modo è «Q65» e non «MFSK», e gli indirizzi lunghi vanno a capo.
 - **📡 GPSDO, porta seriale:** «📥 Leggi» dava un errore. Ora mostra fix, satelliti e ora.
 - **🌌 Volta celeste:** all'alba e al tramonto scriveva «crepuscolo» anche col Sole già sopra l'orizzonte. Ora scrive «giorno».
 
@@ -25,6 +26,7 @@
 - **🔲 nanoHam, hiding the boards not connected:** pressing the switch froze the page. Now it works.
 - **📊 Analysis:** a Sun measurement with a wrong time (Sun below the horizon) made the average read «nan dB/K». Now that measurement is not counted.
 - **📒 Measurement log, 📡 QSO log, 📈 Charts with a lot of data:** too many decimals in the tables, one legend entry per QSO that made the map small, band colours different from the usual ones in the charts, and the direction of the Sun beside cold-sky and ground readings. Fixed.
+- **🖨️ PDF prints:** in the measurement log and the QSO log some texts and headers were cut. Now they can be read whole. On the QSL labels the mode is «Q65», not «MFSK», and long addresses wrap.
 - **📡 GPSDO, serial port:** «📥 Read» gave an error. Now it shows fix, satellites and time.
 - **🌌 Sky dome:** at sunrise and sunset it said «twilight» even with the Sun already up. Now it says «day».
 

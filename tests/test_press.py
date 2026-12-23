@@ -137,3 +137,27 @@ def test_time_axis_with_numpy_dates_can_be_zoomed():
     assert is_date and round((hi - lo) / 86_400_000) == 153
     i18n._date_ticks(fig)
     assert fig.layout.xaxis.tickformatstops
+
+
+def test_every_text_of_the_printed_tables_is_whole():
+    """The PDF of the diary and of the log had fixed column widths: kinds, headers and «(presunto)» were cut."""
+    from matplotlib.font_manager import FontProperties
+    from matplotlib.textpath import TextPath
+    from emelab import report
+    head = ["Data UTC", "Tipo", "T Luna (K)", "Note"]
+    rows = [["2026-12-23 17:40", "Messa a fuoco (spostamento del feed)", "239", "n" * 34]] * 3
+    widths, fs, pads = report._fit_columns(head, rows, 6.5)
+    room = 0.92 * 8.27 * 72
+    assert abs(sum(widths) - 1) < 1e-9 and 5 < fs <= 6.5
+    for i, w in enumerate(widths):
+        for text, weight in ((head[i], "bold"), (rows[0][i], "normal")):
+            size = TextPath((0, 0), text, size=fs, prop=FontProperties(weight=weight)).get_extents().x1
+            assert size + pads[i] * w * room <= w * room, text
+
+
+def test_mode_on_qsl_labels_is_never_mfsk():
+    from emelab import report
+    q = {"call": "OK1KIR", "band": "10G", "mode": "MFSK", "submode": "Q65"}
+    assert report.mode_on_label(q) == "Q65"
+    assert report.mode_on_label({**q, "mode": "CW", "submode": None}) == "CW"
+    assert report.mode_on_label({"call": "PA0PLY", "band": "24G"}) == ""
