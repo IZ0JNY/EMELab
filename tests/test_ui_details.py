@@ -115,7 +115,7 @@ def test_hour_at_the_horizon_is_not_cut():
         t = datetime(2026, 12, 23, 3, 52, tzinfo=timezone.utc) + timedelta(hours=h)
         tracks, *_ = ui_skydome._background(t, 41.52, 13.29, 100.0)
         fig = ui_skydome._dome([], 24.0, {"t_c": 7.0, "rh": 90.0, "p_hpa": 1013.0}, tracks, None, None, 0.35, [], [], [])
-        hours = [y for tr in fig.data if tr.mode == "text" and tr.textfont.size == 9 for y in tr.y]
+        hours = [y for tr in fig.data if tr.type == "scatter" and tr.mode == "text" and tr.textfont.size == 9 for y in tr.y]
         assert hours and min(hours) > 4, t
 
 
