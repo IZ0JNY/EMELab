@@ -4547,3 +4547,20 @@ ENTRIES = [
     ('**WSJT-X {new}** è disponibile (stai usando la {cur}).', '**WSJT-X {new}** is available (you are using {cur}).'),
     ("⬇️ Scarica l'installer di WSJT-X", '⬇️ Download the WSJT-X installer'),
 ]
+
+# English texts that hold a word which is Italian too («Data», «fine», «live»…): when they pass through the translation a
+# second time they must stay as they are. tests/test_language_consistency.py finds the ones that are missing here.
+KEEP = (
+    '**Spatial polarisation offset (Dpol).** The electric field of a linear antenna, seen from the Moon, is turned by the parallactic angle of the Moon at that place: tan q = cos φ · sin Az / (sin φ · cos El − cos φ · cos Az · sin El). The Moon keeps the orientation of a linear polarisation (it only reverses the sense of a circular one), so between two stations with the same kind of antenna Dpol = q(DX) − q(you), folded to −90°…+90°, and the loss is −10·log(cos² Dpol). Dpol is zero along the great circle through you and the point with the Moon at the zenith, and changes quickly near that point.\n\n**Faraday rotation.** In the ionosphere the plane of polarisation turns by Ω = 2.36·10⁴ · B∥ · N_T / f² radians (B∥ in tesla along the ray, N_T slant electron content in electrons/m², f in Hz). With 1/f²: several turns at 144 MHz, tens of degrees at 432 MHz, a few degrees at 1296 MHz, hundredths of a degree at 10 GHz.\n\n**Sources**\n- J. Taylor K1JT, WSJT-X, lib/astro.f90 («Dpol» in the Astronomical Data window) and the WSJT-X User Guide, Astronomical Data section.\n- J. Meeus, *Astronomical Algorithms*, 2nd ed., ch. 14 (parallactic angle, eq. 14.1).\n- ITU-R P.531-15, *Ionospheric propagation data and prediction methods required for the design of satellite networks and systems*, §4.1 (Faraday rotation).\n- Coastlines: Natural Earth 110 m (public domain).',
+    'Bistatic radar equation with the actual distance of the Moon from both stations, the part of the Moon illuminated by both beams, the atmosphere at both ends and the noise of the receiving station pointed at the Moon. G3WDG Q65 thresholds versus mutual spread. Data of the other stations from the EME Directory; where missing, typical values for the band (shown as assumptions). EMELab corrects the model with the reports of your QSOs.',
+    'Choose the tab: it opens in a new window, on a free monitor if there is one. Drag it wherever you like: at the next start EMELab opens it there again.',
+    'Copernicus DEM GLO-30 (≈30 m) near and GLO-90 (≈90 m) far, ESA / Airbus, AWS Open Data. © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA',
+    'Data up to date',
+    'Move near the source in the 🎯 Tracking tab. 🗺️ makes a ±2° AZ/EL map of the offsets, ✚ a fine cross; each button approves only the moves it makes, and always returns to the starting point. The correction goes out only with «Apply».',
+    'Peltier cell: little power, fine only for small MMICs',
+    'The causes listed by DL3WDG; often more than one at a time. ✅ fine · ⚠️ likely · ❔ check it yourself.',
+    'Uses your QRZ.com account (XML service; the full address needs the XML Logbook Data subscription). Username and password are saved only on this PC.',
+    'WSJT-X settings fine for this band.',
+    'live monitor',
+    '«{name}» works {db} dB beyond P1dB: in hard saturation power grows little and heat a lot; with Q65 light saturation is fine.',
+)

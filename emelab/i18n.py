@@ -25,15 +25,17 @@ def _dst(e, lang):
 
 _lang = "it"
 _tables: dict = {}
+_URL = r"https?://[^\s)\]>\"'«»]+"
+WHOLE_ONLY = {"discrete"}                 # also English words: translated only as a whole text, never inside a sentence
 
 
 def _build(lang: str):
-    from .i18n_catalog import ENTRIES
+    from .i18n_catalog import ENTRIES, KEEP
     m = {}
     exact = {}
     for e in ENTRIES:
         src, dst = e[0], _dst(e, lang)
-        if len(src) <= 3:                 # short words: whole-text match only, never inside sentences
+        if len(src) <= 3 or src in WHOLE_ONLY:      # short words: whole-text match only, never inside sentences
             exact[src] = dst
             continue
         m[src] = dst
@@ -42,17 +44,24 @@ def _build(lang: str):
             if low not in m:
                 m[low] = dst if (len(dst) > 1 and dst[:2].isupper()) or not dst[:1].isalpha() \
                     else dst[0].lower() + dst[1:]
-    keys = sorted(m, key=len, reverse=True)
-    parts = []
-    for k in keys:
+    m.update((t, t) for t in KEEP if t not in m)        # English texts that a second translation would spoil
+    return m, _regex(m), exact
+
+
+def _regex(m):
+    parts = [_URL]                        # links are never touched: a word changed in a link makes it open nothing
+    for k in sorted(m, key=len, reverse=True):
         p = re.escape(k)
         if re.match(r"\w", k):
             p = r"(?<![\w-])" + p          # not inside words or hyphenated names (Open-Meteo, WSJT-X)
         if re.search(r"\w$", k):
             p = p + r"(?![\w-])"
         parts.append(p)
-    rx = re.compile("|".join(parts)) if parts else None
-    return m, rx, exact
+    return re.compile("|".join(parts))
+
+
+def _sub(m, rx, s):
+    return rx.sub(lambda mo: m.get(mo.group(0), mo.group(0)), s)          # a link is not in m: it stays as it is
 
 
 def set_lang(lang: str) -> str:
@@ -94,9 +103,9 @@ def _tr(s, lang):
         return s.replace(core, m[core])
     if len(s) > 20000 or "base64," in s:          # embedded files: translate only the text around them
         parts = re.split(r"(data:[\w/+.-]+;base64,[A-Za-z0-9+/=]+)", s)
-        return "".join(x if i % 2 else (rx.sub(lambda mo: m[mo.group(0)], x) if rx and len(x) < 20000 else x)
+        return "".join(x if i % 2 else (_sub(m, rx, x) if len(x) < 20000 else x)
                        for i, x in enumerate(parts))
-    return rx.sub(lambda mo: m[mo.group(0)], s) if rx else s
+    return _sub(m, rx, s)
 
 
 def default_lang() -> str:

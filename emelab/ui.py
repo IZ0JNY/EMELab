@@ -187,8 +187,8 @@ def _station(D):
                                 on_change=_latlon_cb)
         lon = c[1].number_input("Longitudine (°, est +)", -180.0, 180.0, step=0.0001, format="%.6f", key="em_lon",
                                 on_change=_latlon_cb)
-        st.markdown(i18n.tr("Locator preciso") + f": **{astro.latlon_to_locator(lat, lon, 10).upper()}**" +
-                    f" · {astro.latlon_to_locator(lat, lon, 6).upper()}")
+        st.markdown(i18n.tr("Locator preciso") + f": **{astro.latlon_to_locator(lat, lon, 10)}**" +
+                    f" · {astro.latlon_to_locator(lat, lon, 6)}")
         with st.container(border=True):
             st.markdown("**" + i18n.tr("📍 Posizione da Google Maps") + "**")
             g = st.columns([1, 2])
@@ -2815,7 +2815,7 @@ def _power_tab(D):
     active.follow("pw_band", active.nearest(POWER_BANDS, D), D)
     band = c[0].selectbox("Banda", POWER_BANDS, key="pw_band", format_func=_bl)
     cur = allp.get(f"{band:g}", {})
-    if ss.get("pw_band_prev") != band:                   # new band: show what was saved for it
+    if ss.get("pw_band_prev") != band or "pw_kind" not in ss:        # new band, or tab reopened: show what was saved for it
         ss["pw_band_prev"] = band
         ss["pw_kind"] = {"PA": "SSPA", "TWT": "TWT"}.get(cur.get("kind"), "SSPA" if band < 20 else "TWT" if band < 30 else "SSPA")
         for k in ("PA", "TWT"):

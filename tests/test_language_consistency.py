@@ -89,3 +89,23 @@ def test_italian_still_works(tmp_path, monkeypatch, restore_lang):
     texts = [t for _, t in _visible_texts(at)]
     assert any("Stazione" in t for t in texts)
     assert any("Laboratorio di misure e pianificazione EME" in t for t in texts)
+
+
+def test_english_text_translated_again_stays_the_same():
+    """Some texts pass through the translation twice: «discrete» became «fair», «Data» «Date», «fine» «end» (0.2.9)."""
+    from emelab import i18n
+    from emelab.i18n_catalog import ENTRIES
+    m, _, exact = i18n._tables.get("en") or i18n._build("en")
+    bad = {e[1]: i18n.tr(e[1], "en") for e in ENTRIES
+           if len(e[1]) > 4 and e[1] not in m and e[1] not in exact and i18n.tr(e[1], "en") != e[1]}
+    assert not bad, bad
+    title = "A Cryogenic MMIC-based LNA with a discrete First Stage Transistor"
+    assert i18n.tr(title, "en") == title
+    assert i18n.tr("discrete", "en") == "fair" and i18n.tr("⚠️ discrete", "en") == "⚠️ fair"
+
+
+def test_links_are_never_translated():
+    from emelab import i18n
+    url = "https://www.analog.com/media/en/technical-documentation/data-sheets/hmc564lc4.pdf"
+    assert i18n.tr(url, "en") == url
+    assert i18n.tr(f"- [HMC564LC4]({url}) · guadagno", "en") == f"- [HMC564LC4]({url}) · gain"
