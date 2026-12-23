@@ -91,8 +91,12 @@ def _ui_like(s):
     return not (" " not in t and re.match(r"^[\w./:%-]+$", t) and not t[:1].isupper())
 
 
+# surnames that contain an Italian word: only the whole name is skipped, so «di» alone still counts
+SURNAMES = re.compile(r"\bDi Carlofelice\b")
+
+
 def _visible(s):
-    return re.sub(r"https?://\S+", " ", re.sub(r"<[^>]+>", " ", s))
+    return SURNAMES.sub(" ", re.sub(r"https?://\S+", " ", re.sub(r"<[^>]+>", " ", s)))
 
 
 def test_static_texts_translate_to_english(italian_words):
