@@ -351,3 +351,19 @@ def test_names_are_drawn_over_every_symbol():
     assert len(names) == sum(b["el"] > 0 for b in bl)
     assert all(tr.marker.opacity == 0 for tr in sc[min(names):] if tr.mode == "markers+text")
     assert not [i for i, tr in enumerate(sc) if i > min(names) and tr.mode == "markers" and tr.x[0] is not None]
+
+
+def test_texts_call_every_tab_by_its_name():
+    """A text that sends to a tab («📒 Diario misure») uses, in English too, the name written in the menu."""
+    from emelab.i18n_catalog import ENTRIES
+    src = (SRC / "app.py").read_text(encoding="utf-8")
+    tabs = re.findall(r'\("\w+", "([^"]+)", ', src[src.index("TABS = ["):src.index("DEFAULT_ORDER")])
+    en = dict(ENTRIES)
+    assert len(tabs) > 30
+    wrong = []
+    for text, tr in ENTRIES:
+        for tab in tabs:
+            icon, name = tab.split(" ", 1)
+            if tab in text and icon in tr and en.get(tab, tab).split(" ", 1)[1] not in tr:
+                wrong.append((name, tr))
+    assert not wrong
