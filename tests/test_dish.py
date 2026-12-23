@@ -612,6 +612,19 @@ def test_stop_wins_at_any_moment_of_apply_offset(rig, monkeypatch, when):
         assert f.param(2, "OffSet") == zero and d.off["az"] == 0.3
 
 
+def test_apply_offset_handled_just_after_a_stop_does_nothing(rig):
+    """The two presses close together and the STOP handled first (seen 23/12): the zero is not written, the STOP stays."""
+    d, f = rig(az=115.3, el=62.8, speed=20)
+    d.track("moon", ST)
+    d.set_offset(0.2, 0.0)
+    zero = d.params["az"]["OffSet"]
+    d.stop("STOP")
+    with pytest.raises(dish.DishError, match="ancora ferma"):
+        d.apply_offset()
+    time.sleep(0.2)
+    assert d.params["az"]["OffSet"] == zero and d.message == "STOP" and not d.armed and not d.applying
+
+
 def test_apply_offset_refused_before_writing(rig):
     d, f = rig(az=81.0, el=40.0)
     with pytest.raises(dish.DishError, match="già zero"):

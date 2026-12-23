@@ -832,6 +832,8 @@ class DishControl:
                 raise DishError("Controller non collegato")
             if self.motion and self.motion["kind"] != "track":
                 raise DishError("ferma prima la parabola")
+            if self._owed or time.monotonic() < self._settle:   # the two presses close together, STOP handled first: STOP wins
+                raise DishError("la parabola non è ancora ferma: riprova fra qualche secondo")
             off = {ax: v for ax, v in self.off.items() if abs(v) > 5e-4}
             if not off:
                 raise DishError("l'offset è già zero")
