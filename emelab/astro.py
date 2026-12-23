@@ -287,7 +287,7 @@ def mutual(dt: datetime, a: tuple[float, float], b: tuple[float, float], h_a: fl
 
 
 def culmination(el, start: datetime, step_min: float = 30.0) -> datetime:
-    """The next instant (to a few seconds) at which the elevation el(t) stops rising. The search goes on for 25.5 hours,
+    """The next instant (to the second) at which the elevation el(t) stops rising. The search goes on for 25.5 hours,
     because the Moon culminates 50 minutes later every day: in 24 hours alone, right after a culmination, the end of the
     search would be taken for the highest point."""
     ts = [start + timedelta(minutes=step_min * i) for i in range(-1, int(25.5 * 60 / step_min) + 2)]
@@ -295,7 +295,7 @@ def culmination(el, start: datetime, step_min: float = 30.0) -> datetime:
     for i in range(1, len(ts) - 1):
         if es[i - 1] < es[i] >= es[i + 1]:
             lo, hi = ts[i - 1], ts[i + 1]
-            while (hi - lo).total_seconds() > 10:
+            while (hi - lo).total_seconds() > 1:
                 a, b = lo + (hi - lo) / 3, hi - (hi - lo) / 3
                 if el(a) < el(b):
                     lo = a
