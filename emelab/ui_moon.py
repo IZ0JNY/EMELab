@@ -24,7 +24,8 @@ PHASE_EVENT = {"new": "🌑 Luna nuova", "first": "🌓 Primo quarto", "full": "
 
 
 def _local_tz():
-    return datetime.now().astimezone().tzinfo
+    """None: astimezone(None) uses the time zone of this PC with the summer or winter time of each date."""
+    return None
 
 
 def _t(t: datetime | None, day: bool = False) -> str:
@@ -36,6 +37,12 @@ def _t(t: datetime | None, day: bool = False) -> str:
     if lt.utcoffset() == timedelta(0):
         return f"{lt:{f}} UTC"
     return f"{lt:{f}} ({t.astimezone(timezone.utc):%H:%M} UTC)"
+
+
+def local_day(lt: datetime) -> tuple[datetime, datetime]:
+    """Midnight to midnight (UTC) of the local day: 23 or 25 hours long when the clocks change."""
+    d = datetime(lt.year, lt.month, lt.day)
+    return d.astimezone(timezone.utc), (d + timedelta(days=1)).astimezone(timezone.utc)
 
 
 def _tz_name() -> str:
@@ -80,8 +87,8 @@ def _day(day_start_iso: str, lat: float, lon: float, h: float, hz_key: tuple):
 @functools.lru_cache(maxsize=4)
 def _month(hour_iso: str):
     t = datetime.fromisoformat(hour_iso)
-    dec = moon.declination_series(t - timedelta(days=3), 33.0, 3.0)
-    per = [p for p in planner.perigees(t, 40) if p[0] > t][:2]
+    dec = moon.declination_series(t - timedelta(days=3, hours=t.hour % 3), 33.0, 3.0)    # same samples at every hour
+    per = planner.perigees(t, 40)[:3]                   # one may pass within this hour: the list below leaves it out
     return dec, moon.declination_extremes(dec), per, moon.next_phases(t, 32.0)
 
 
@@ -253,15 +260,13 @@ def _live(D, stn):
 
     # ---------------------------------------------------------------- today and the next days
     lt = t.astimezone(tz)
-    day0 = lt.replace(hour=0, minute=0, second=0, microsecond=0).astimezone(timezone.utc)
+    day0, day1 = local_day(lt)
     hz_key = tuple((float(r["az_da"]), float(r["az_a"]), float(r["el_min"])) for r in (hz or []))
     ev = _day(day0.isoformat(), round(lat, 5), round(lon, 5), round(h, 1), hz_key)
     dec, ext, per, phases = _month(t.replace(minute=0, second=0).isoformat())
     c = st.columns([3, 2])
     with c[0]:
         st.markdown("#### " + i18n.tr("🕒 Oggi") + f" ({lt:%d/%m}, " + i18n.tr("ora locale") + f" {_tz_name()})")
-        day1 = day0 + timedelta(days=1)
-
         def pick(ts):
             """Today's event, or the next one (with its date) when the Moon does not do it today."""
             x = next((x for x in ts if day0 <= (x[0] if isinstance(x, tuple) else x) < day1), None)
@@ -290,7 +295,7 @@ def _live(D, stn):
         evs += [(tt, i18n.tr(PHASE_EVENT[k])) for tt, k in phases]
         evs += [(tt, ("⤴️ " + i18n.tr("Declinazione massima") if k == "max" else "⤵️ " + i18n.tr("Declinazione minima"))
                  + f" {d:+z.1f}°") for tt, d, k in ext if tt > t]
-        evs.sort(key=lambda x: x[0])
+        evs = sorted((x for x in evs if x[0] > t), key=lambda x: x[0])
         st.markdown("\n".join(f"- **{_t(tt, day=True)}** — {txt}" for tt, txt in evs[:8]))
     with c[1]:
         st.markdown("#### " + i18n.tr("🔭 Cielo di oggi"))

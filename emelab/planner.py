@@ -71,10 +71,12 @@ def _step(samples):
 
 def perigees(start: datetime, days: int = 400) -> list[tuple[datetime, float, str]]:
     """Moon perigees and apogees (geocentric distance minima/maxima) in the period: the echo is up to 2.3 dB
-    stronger at perigee."""
+    stronger at perigee. The samples are at fixed hours and begin before the start, so that an event close to the start is
+    found and its time does not depend on the moment of the calculation."""
     import numpy as np
     start = astro.utc(start)
-    ts = [start + timedelta(hours=3 * i) for i in range(int(days * 8))]
+    g0 = start.replace(minute=0, second=0, microsecond=0) - timedelta(hours=start.hour % 3 + 3)
+    ts = [g0 + timedelta(hours=3 * i) for i in range(int(days * 8) + 2)]
     d = np.array([astro.moon_geocentric_km(t) for t in ts])
     out = []
     for i in range(1, len(d) - 1):
@@ -84,7 +86,7 @@ def perigees(start: datetime, days: int = 400) -> list[tuple[datetime, float, st
             den = a - 2 * b + c
             x = 0.5 * (a - c) / den if den else 0.0
             out.append((ts[i] + timedelta(hours=3 * x), float(b - 0.25 * (a - c) * x), kind))
-    return out
+    return [p for p in out if p[0] >= start]
 
 
 MONTHS_IT = ["gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic"]

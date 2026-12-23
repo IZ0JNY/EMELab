@@ -35,7 +35,8 @@ ISO_DEG = (15, 30, 45, 60, 75)
 
 
 def _local_tz():
-    return datetime.now().astimezone().tzinfo
+    """None: astimezone(None) uses the time zone of this PC with the summer or winter time of each date."""
+    return None
 
 
 def _hhmm(t):

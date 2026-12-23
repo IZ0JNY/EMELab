@@ -194,7 +194,7 @@ def next_phases(start: datetime, days: float = 32.0) -> list[tuple[datetime, str
             d1, d2 = (e - tg + 180) % 360 - 180, (e2 - tg + 180) % 360 - 180
             if d1 < 0 <= d2:
                 f = lambda x, tg=tg: (elongation(x) - tg + 180) % 360 - 180
-                out.append((_refine_cross(f, t, t2, d1, 60.0), name))
+                out.append((_refine_cross(f, t, t2, d1, 1.0), name))
         t, e = t2, e2
     return out
 

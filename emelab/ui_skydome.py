@@ -30,7 +30,8 @@ def _compass():
 
 
 def _local_tz():
-    return datetime.now().astimezone().tzinfo
+    """None: astimezone(None) uses the time zone of this PC with the summer or winter time of each date."""
+    return None
 
 
 def _setup(D, f):
@@ -61,6 +62,12 @@ BG, FG = "#050b1a", "#dfe6ff"
 DAY_SCALE = [[0.0, "#5fb2ee"], [0.25, "#6dbaf0"], [0.5, "#84c6f3"], [0.7, "#a6d6f6"], [0.85, "#e6c3a4"], [1.0, "#f4b26e"]]
 DAY_BG = "#5fb2ee"
 DAY_FG = "#0b2545"                   # dark labels on the light daytime sky
+
+
+def phase_name(sun_el: float) -> str:
+    """Day with the Sun up, night below −18° (end of the astronomical twilight), in agreement with the whole degrees written beside it."""
+    el = round(sun_el)
+    return "☀️ " + i18n.tr("giorno") if el >= 0 else "🌙 " + i18n.tr("notte") if el <= -18 else "🌆 " + i18n.tr("crepuscolo")
 
 
 def daylight(sun_el: float) -> float:
@@ -291,9 +298,8 @@ def _dome(bl, f, wx, tracks, hz, tgt, hp, mw, stars, ecl, point=None, degrees=Fa
                               (i18n.tr("Buchi neri"), "#000000", "circle", dict(color="#ffb347", width=2.5))):
         fig.add_trace(go.Scatter(x=[None], y=[None], mode="markers", name=lab,
                                  marker=dict(color=col, size=10, symbol=sym, line=ln or dict(width=0))))
-    phase = ("☀️ " + i18n.tr("giorno")) if day > 0.95 else ("🌙 " + i18n.tr("notte")) if day < 0.05 else \
-        ("🌆 " + i18n.tr("crepuscolo"))
     if sun:
+        phase = phase_name(sun["el"])
         fig.add_annotation(x=0.005, y=0.99, xref="paper", yref="paper", xanchor="left", yanchor="top", showarrow=False,
                            text=f"{phase} · {i18n.tr('Sole a')} {sun['el']:+z.0f}°", font=dict(color=FG, size=12),
                            bgcolor="rgba(0,0,0,0.25)" if day < 0.5 else "rgba(255,255,255,0.45)")

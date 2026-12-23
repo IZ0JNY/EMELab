@@ -191,3 +191,9 @@ def test_horizon_chart_draws_the_whole_pass():
     # now in the middle of the second pass: that pass, from its rise
     assert [p[2] for p in _pick_pass(pts, t0 + timedelta(minutes=50))] == [0, 30, 5]
     assert _pick_pass(pts, t0 + timedelta(minutes=60)) == []
+
+
+def test_day_and_twilight_agree_with_the_sun_elevation_beside():
+    from emelab import ui_skydome
+    for el, word in ((20, "giorno"), (1.2, "giorno"), (-0.3, "giorno"), (-0.7, "crepuscolo"), (-17.2, "crepuscolo"), (-18, "notte")):
+        assert word in ui_skydome.phase_name(el), el

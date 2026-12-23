@@ -6,13 +6,15 @@
 - **🟡 EVE:** nella tabella dei bersagli Tau A, Cas A e Cyg A erano descritti rispetto a Venere («3–4 volte», «poco più»), ma Venere cambia molto con la distanza e i numeri accanto dicevano altro. Ora la descrizione è sempre vera.
 - **🎯 Tracking, centra col rumore:** mentre EMELab verificava una correzione il grafico si abbassava e i numeri degli assi si accavallavano, e a volte il grafico spariva per un istante. Ora si legge e resta fermo.
 - **🎯 Avviso di ricentrare:** dopo una correzione riuscita EMELab doveva sorvegliare il rumore e avvisare quando cala o dopo 10 minuti, ma l'avviso non partiva mai. Ora funziona. La parabola si muove sempre e solo coi tuoi pulsanti.
-- **📅 Orari e date fermi:** il «Giorno migliore» per Venere in EVE, l'ora del Sole e della Luna più alti in LNA e in Assistente e le finestre della Luna in Assistente cambiavano di poco secondo quando aprivi la pagina. Ora sono giusti al giorno e al minuto.
+- **📅 Orari e date fermi:** il «Giorno migliore» per Venere in EVE, l'ora del Sole e della Luna più alti in LNA e in Assistente e le finestre della Luna in Assistente cambiavano di poco secondo quando aprivi la pagina. Ora sono giusti al giorno e al minuto. In Luna e in Assistente il perigeo spariva un'ora e mezza prima, e gli eventi dopo il cambio dell'ora legale erano scritti un'ora indietro.
+- **🌌 Volta celeste:** all'alba e al tramonto scriveva «crepuscolo» anche col Sole già sopra l'orizzonte. Ora scrive «giorno».
 
 ### 🇬🇧 What's new
 - **🟡 EVE:** in the target table Tau A, Cas A and Cyg A were described against Venus («3–4 times», «a little more»), but Venus changes a lot with its distance and the numbers beside them said otherwise. Now the description always holds.
 - **🎯 Tracking, centre on the noise:** while EMELab checked a correction the chart became lower and the axis numbers ran into each other, and at times the chart vanished for a moment. Now it can be read and stays put.
 - **🎯 Time to centre again:** after a good correction EMELab should watch the noise and tell you when it drops or after 10 minutes, but the notice never came. Now it works. The dish still moves only with your own buttons.
-- **📅 Times and dates that stay put:** the «Best day» for Venus in EVE, the time of the highest Sun and Moon in LNA and in the Assistant and the Moon windows in the Assistant changed a little with the moment you opened the page. Now they are right to the day and to the minute.
+- **📅 Times and dates that stay put:** the «Best day» for Venus in EVE, the time of the highest Sun and Moon in LNA and in the Assistant and the Moon windows in the Assistant changed a little with the moment you opened the page. Now they are right to the day and to the minute. In the Moon tab and in the Assistant the perigee vanished an hour and a half early, and the events after the change to summer time were written one hour behind.
+- **🌌 Sky dome:** at sunrise and sunset it said «twilight» even with the Sun already up. Now it says «day».
 
 ## EMELab 0.2.9 BETA TEST per Windows / for Windows
 
