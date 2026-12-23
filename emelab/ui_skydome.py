@@ -113,9 +113,10 @@ def _label_sides(pts, stars=(), cross=()) -> dict:
         sides = (("top center", az - w / 2, el + up), ("bottom center", az - w / 2, el - dn),
                  ("middle right", az + sd, el - 2.5), ("middle left", az - sd - w, el - 2.5),
                  ("top left", az - w, el + up), ("top right", az, el + up))
-        free = [(s, x, y) for s, x, y in sides if 0 <= y <= 88 and
+        free = [(s, x, y) for s, x, y in sides if 0 <= y <= 88 and 0 <= x <= 360 - w and
                 not any(x < b[0] + b[2] and b[0] < x + w and y < b[1] + b[3] and b[1] < y + 5 for j, b in enumerate(boxes)
-                        if not (name in cross and j < len(pts) and pts[j][0] in cross))] or [sides[1 if el > 84 else -1]]
+                        if not (name in cross and j < len(pts) and pts[j][0] in cross))] or \
+            [sides[3 if az > 360 - w else 2 if az < w else 1 if el > 84 else -1]]
         side, x0, y0 = next((f for f in free if not any(f[1] - 0.4 < a < f[1] + w + 0.4 and f[2] < e < f[2] + 5
                                                         for a, e in stars)), free[0])
         boxes.append((x0, y0, w, 5.0))
@@ -279,6 +280,19 @@ def _dome(bl, f, wx, tracks, hz, tgt, hp, mw, stars, ecl, point=None, degrees=Fa
     return i18n.translate_plotly(fig)
 
 
+def _zoom_side(x: float, y: float, size: float, others, span: float) -> str:
+    """Where the name goes in the view around the pointing: above, below near the top edge or when another name is there.
+    x, y: in units of the span; the half height is about 110 px. others: [(dx, dy, size, side)] already placed."""
+    def middle(yy, sz, s):
+        return yy * 110 + (sz / 2 + 8) * (1 if s.startswith("top") else -1)
+    taken = [(ox / span * 110, middle(oy / span, os, s)) for ox, oy, os, s in others]
+    for s in ("top center", "bottom center"):
+        m = middle(y, size, s)
+        if abs(m) < 102 and not any(abs(x * 110 - tx) < 80 and abs(m - tm) < 15 for tx, tm in taken):
+            return s
+    return "bottom center" if y > 0 else "top center"
+
+
 def _zoom(res, bl, span):
     """Around the beam axis: offsets in cross-elevation and elevation, circles at 1, 3 and 10 beamwidths."""
     tgt, hp = res["target"], res["hpbw"]
@@ -290,7 +304,7 @@ def _zoom(res, bl, span):
             fig.add_trace(go.Scatter(x=r * np.cos(th), y=r * np.sin(th), mode="lines", name=lab,
                                      line=dict(color="#90caf9", dash="dot" if k > 0.5 else "solid", width=1),
                                      hoverinfo="skip"))
-    xs, ys, txt, cols, sizes = [], [], [], [], []
+    xs, ys, txt, cols, sizes, side = [], [], [], [], [], []
     for b in bl:
         dx = ((b["az"] - tgt["az"] + 180) % 360 - 180) * math.cos(math.radians(tgt["el"]))
         dy = b["el"] - tgt["el"]
@@ -300,7 +314,8 @@ def _zoom(res, bl, span):
             txt.append(_icon(b) + " " + i18n.tr(b["name"]))
             cols.append("#000000" if b.get("bh") else MARK[b["kind"]][0])
             sizes.append(max(8, min(60, b["diam_deg"] / span * 400)) if b["kind"] in ("sun", "moon") else 9)
-    fig.add_trace(go.Scatter(x=xs, y=ys, mode="markers+text", text=txt, textposition="top center",
+            side.append(_zoom_side(dx / span, dy / span, sizes[-1], list(zip(xs, ys, sizes, side)), span))
+    fig.add_trace(go.Scatter(x=xs, y=ys, mode="markers+text", text=txt, textposition=side or "top center",
                              textfont=dict(color=FG),
                              marker=dict(color=cols, size=sizes, line=dict(color="#ffb347", width=1)), showlegend=False,
                              hovertemplate="%{text}: %{x:+.2f}°, %{y:+.2f}°<extra></extra>"))

@@ -119,6 +119,24 @@ def test_hour_at_the_horizon_is_not_cut():
         assert hours and min(hours) > 4, t
 
 
+def test_no_name_is_cut_by_the_edges_of_the_sky():
+    """23/12/2026: «Cas A» at 358° of azimuth was cut at the right edge. One body all around, at every height."""
+    for name in ("Cas A", "V404 Cyg", "Cyg X-1"):
+        for az in range(0, 361, 2):
+            for el in range(1, 90, 4):
+                w, side = 1.6 * (len(name) + 1), ui_skydome._label_sides([(name, az, el)])[name]
+                x = az - w / 2 if side.endswith("center") else az if side.endswith("right") else az - w
+                assert -1 <= x and x + w <= 361, (name, az, el, side)
+                assert not (el > 84 and side.startswith("top")), (name, az, el, side)
+
+
+def test_names_around_the_pointing_are_not_cut_nor_covered():
+    f = ui_skydome._zoom_side
+    assert f(0.0, 0.0, 40, [], 5.0) == "top center"
+    assert f(0.0, 0.97, 9, [], 5.0) == "bottom center" and f(0.0, -0.97, 9, [], 5.0) == "top center"
+    assert f(0.05, 0.02, 9, [(0.0, 0.0, 9, "top center")], 5.0) == "bottom center"
+
+
 def test_a_better_dish_surface_never_costs_db():
     """A setup without its surface error is taken as 0.30 mm everywhere: halving it gains, it does not lose (22/12/2026)."""
     from emelab import analysis
