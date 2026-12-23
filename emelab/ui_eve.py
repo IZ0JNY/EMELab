@@ -590,11 +590,10 @@ def _targets_table(rows, key, lat, lon, h):
             tt, el = rs.transit(rs.SOURCES[k], day0, lat, lon, h)
             hi = f"{tt.astimezone().strftime('%H:%M')} · {el:z.0f}°"
         else:
-            def el_at(mins):
-                return target_now(k, day0 + timedelta(minutes=mins), lat, lon, h)["el"], mins
-            top = max(el_at(10 * i) for i in range(145))
-            top = max(el_at(m) for m in range(max(0, top[1] - 9), top[1] + 10))      # to the minute, as in the Moon tab
-            hi = f"{(day0 + timedelta(minutes=top[1])).astimezone().strftime('%H:%M')} · {top[0]:.0f}°"
+            def el_at(when):
+                return target_now(k, when, lat, lon, h)["el"]
+            top = astro.culmination(el_at, day0)                       # to the minute, as in the Moon tab
+            hi = f"{top.astimezone().strftime('%H:%M')} · {el_at(top):.0f}°"
         now_txt = f"AZ {p['az']:.0f}° EL {p['el']:z.0f}°" if p["el"] > 0 else i18n.tr("sotto l'orizzonte")
         assumed = k != "venus"
         bold = "font-weight:600;" if k == S.get("eve_target") else ""

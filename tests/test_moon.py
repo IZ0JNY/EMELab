@@ -97,3 +97,13 @@ def test_local_times_follow_the_summer_time_of_each_date(rome_clock):
     assert summer.astimezone(ui_dpol._local_tz()).hour == summer.astimezone(ui_horizon._local_tz()).hour == 14
     a, b = ui_moon.local_day(datetime(2027, 3, 28, 15, 0))
     assert (a.hour, b.hour, (b - a).total_seconds() / 3600) == (23, 22, 23)
+
+
+@pytest.mark.parametrize("body", ["sun", "moon"])
+def test_highest_right_after_the_culmination_is_the_next_one(body):
+    """Minutes after the culmination, the end of the 24 hours was taken for the highest point (Sun «at 10:59», AZ 178°)."""
+    t = astro.highest(body, datetime(2026, 12, 24, tzinfo=timezone.utc), *ROME).t
+    after = [astro.highest(body, t + timedelta(minutes=m), *ROME) for m in (1, 5, 20, 45, 300)]
+    assert (max(s.t for s in after) - min(s.t for s in after)).total_seconds() < 60
+    assert 23.8 < (after[0].t - t).total_seconds() / 3600 < 25.2
+    assert abs((getattr(after[0], body).az - 180 + 90) % 180 - 90) < 1.5       # not exactly south: the declination changes

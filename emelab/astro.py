@@ -286,16 +286,27 @@ def mutual(dt: datetime, a: tuple[float, float], b: tuple[float, float], h_a: fl
     return {"doppler_hz_per_ghz": float(dop), "spread_hz_per_ghz": float(spread), "libration_deg_per_min": float(rate)}
 
 
-def highest(body: str, start: datetime, lat: float, lon: float, h_m: float = 0.0, step_min: float = 30.0) -> Sky:
-    """The sky at the instant the Sun or the Moon (body «sun» or «moon») is highest in the 24 h from start: found among
-    steps, then refined to a few seconds, so that the time shown does not depend on the moment of the question."""
-    tr = track(start, 24, step_min, lat, lon, h_m)
-    top = max(tr, key=lambda s: getattr(s, body).el)
-    lo, hi = max(tr[0].t, top.t - timedelta(minutes=step_min)), min(tr[-1].t, top.t + timedelta(minutes=step_min))
-    while (hi - lo).total_seconds() > 10:
-        a, b = lo + (hi - lo) / 3, hi - (hi - lo) / 3
-        if getattr(sky(a, lat, lon, h_m), body).el < getattr(sky(b, lat, lon, h_m), body).el:
-            lo = a
-        else:
-            hi = b
-    return sky(lo + (hi - lo) / 2, lat, lon, h_m)
+def culmination(el, start: datetime, step_min: float = 30.0) -> datetime:
+    """The next instant (to a few seconds) at which the elevation el(t) stops rising. The search goes on for 25.5 hours,
+    because the Moon culminates 50 minutes later every day: in 24 hours alone, right after a culmination, the end of the
+    search would be taken for the highest point."""
+    ts = [start + timedelta(minutes=step_min * i) for i in range(-1, int(25.5 * 60 / step_min) + 2)]
+    es = [el(t) for t in ts]
+    for i in range(1, len(ts) - 1):
+        if es[i - 1] < es[i] >= es[i + 1]:
+            lo, hi = ts[i - 1], ts[i + 1]
+            while (hi - lo).total_seconds() > 10:
+                a, b = lo + (hi - lo) / 3, hi - (hi - lo) / 3
+                if el(a) < el(b):
+                    lo = a
+                else:
+                    hi = b
+            t = lo + (hi - lo) / 2
+            if t >= start:
+                return t
+    return max(zip(es, ts))[1]
+
+
+def highest(body: str, start: datetime, lat: float, lon: float, h_m: float = 0.0) -> Sky:
+    """The sky at the next culmination of the Sun or of the Moon (body «sun» or «moon»)."""
+    return sky(culmination(lambda t: getattr(sky(t, lat, lon, h_m), body).el, start), lat, lon, h_m)
