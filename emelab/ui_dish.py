@@ -537,7 +537,7 @@ def _error_chart(D):
         for y in (hp / 10, -hp / 10):
             fig.add_hline(y=y, line_dash="dot", line_color=GREEN)
         if h:
-            fig.add_annotation(x=_local(h[0][0]), y=hp / 10, text="HPBW/10", showarrow=False, yshift=9, xanchor="left", font_size=11)
+            fig.add_annotation(x=0, xref="paper", y=hp / 10, text="HPBW/10", showarrow=False, yshift=9, xanchor="left", font_size=11)
     if not h:
         fig.add_annotation(text=T("il grafico parte con il tracking"), x=.5, y=.5, xref="paper", yref="paper", showarrow=False, font_color=GREY)
         fig.update_xaxes(visible=False)

@@ -99,6 +99,14 @@ def _fake_server(got, need=1):
     srv.bind(("127.0.0.1", 0))
     srv.listen(1)
 
+    rng, frames = np.random.default_rng(3), []            # ready before anyone connects: a slow PC must not look like a pause
+    for _ in range(40):
+        iq = _noise(rng, 16384, -30.0)
+        a = np.empty(2 * iq.size, "<i2")
+        a[0::2] = np.clip(iq.real * 32768, -32767, 32767)
+        a[1::2] = np.clip(iq.imag * 32768, -32767, 32767)
+        frames.append(_frame(2, struct.pack("<H", 2) + a.tobytes()))
+
     def run():
         conn, _ = srv.accept()
         req = b""
@@ -108,7 +116,7 @@ def _fake_server(got, need=1):
         acc = base64.b64encode(hashlib.sha1(key + b"258EAFA5-E914-47DA-95CA-C5AB0DC85B11").digest())
         conn.sendall(b"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
                      b"Sec-WebSocket-Accept: " + acc + b"\r\n\r\n")
-        conn.settimeout(2)
+        conn.settimeout(10)
         try:
             asked = 0
             while True:
@@ -123,13 +131,8 @@ def _fake_server(got, need=1):
                                                "value": "2000000"}).encode()))
             conn.sendall(_frame(1, json.dumps({"event_type": "property_changed", "property": "lna_state",
                                                "value": "3"}).encode()))
-            rng = np.random.default_rng(3)
-            for _ in range(40):
-                iq = _noise(rng, 16384, -30.0)
-                a = np.empty(2 * iq.size, "<i2")
-                a[0::2] = np.clip(iq.real * 32768, -32767, 32767)
-                a[1::2] = np.clip(iq.imag * 32768, -32767, 32767)
-                conn.sendall(_frame(2, struct.pack("<H", 2) + a.tobytes()))
+            for f in frames:
+                conn.sendall(f)
             time.sleep(1.0)
         except Exception:
             pass
@@ -158,7 +161,7 @@ def test_websocket_reader_against_fake_sdrconnect():
 
 def test_iq_stream_asked_again_when_no_samples(monkeypatch):
     """SDRconnect ignores the first request (▶ pressed later): EMELab asks again and the samples arrive."""
-    monkeypatch.setattr(sc, "IQ_RETRY_S", 0.3)
+    monkeypatch.setattr(sc, "IQ_RETRY_S", 1.5)
     got = []
     port = _fake_server(got, need=2)
     r = sc.Radiometer("127.0.0.1", port, sc.Params(integ_s=0.1), demo=False)
