@@ -362,7 +362,9 @@ class DishControl:
 
     def _note_error(self, e):
         self.error = str(e) or e.__class__.__name__
-        self.connected = False
+        if self.bus is None or not isinstance(e, bus.BusError) or time.monotonic() - self._t_read > LOST_S:
+            self.connected = False                            # one answer lost on the cable is not a lost Controller: a
+                                                              # press in that instant must not be refused
         self.error_since = self.error_since or self._clock()
 
     def _run(self, halt):

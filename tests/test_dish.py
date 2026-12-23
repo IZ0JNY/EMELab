@@ -785,3 +785,36 @@ def test_a_controller_silent_for_good_ends_the_noise_centring(rig, monkeypatch):
     f.faults.add("silent")
     assert until(lambda: job.state != "in corso", 12)
     assert job.state == "fermata" and not d.armed and not d.motion and d.off["az"] == pytest.approx(0, abs=2e-3)
+
+
+@pytest.mark.parametrize("what", ["step", "clear", "goto", "arm"])
+def test_an_answer_lost_on_the_cable_does_not_refuse_a_press(rig, monkeypatch, what):
+    """Seen 23/12: a +0.01° step pressed just when one answer was missing did nothing («Controller not connected»)."""
+    d, f = rig(speed=60)
+    if what == "arm":
+        d.stop()
+        assert until(lambda: not d.last["moving"] and time.monotonic() > d._settle)
+    if what in ("step", "clear"):
+        d.track("moon", ST)
+    if what == "clear":
+        d.add_offset(az=0.02)
+    with d._lk:                                               # one reading fails, the press comes before the next one
+        d._note_error(bus.BusError("nessuna risposta"))
+        assert d.connected and d.error
+        {"step": lambda: d.jog("az", 0.01), "clear": lambda: d.set_offset(0.0, 0.0),
+         "goto": lambda: d.goto(az=d.last["dish_az"] + 0.5), "arm": d.arm}[what]()
+    if what == "step":
+        assert d.off["az"] == pytest.approx(0.01)
+    if what == "clear":
+        assert d.off["az"] == 0
+    assert d.armed and until(lambda: d.error is None)
+
+
+def test_a_controller_silent_for_long_still_refuses(rig):
+    d, f = rig()
+    with d._lk:
+        d._t_read -= dish.LOST_S + 0.1
+        d._note_error(bus.BusError("nessuna risposta"))
+        assert not d.connected
+        with pytest.raises(dish.DishError):
+            d.arm()
