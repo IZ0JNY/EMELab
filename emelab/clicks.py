@@ -29,7 +29,9 @@ and takes the fields only from the last one, which by now has none. The waiting 
 
 A page drawn and never shown: a part asks to run again just as the run of the page ends, with its boxes still on their way
 out. Streamlit starts a new run and ignores all that the old one had still to deliver: the press was taken and run, the
-window stayed as before until the next change of page. Now the part waits for the page to be delivered (_page_first).
+window stayed as before until the next change of page. Now the part waits for the page to be delivered (_page_first). The
+page may also end between that look and the request itself, then only its last boxes were missing (the table at the bottom
+of EVE): Streamlit is about to start the new run, and there it is held back too (_no_run_over_a_page).
 
 A page with its boxes in the wrong places: a part that refreshes by itself may start right after a page drawn whole, with
 the last messages of that page still to be sent (a busy PC). Streamlit throws away the boxes of that part and still sends
@@ -279,9 +281,31 @@ def _page_first(session, again) -> bool:
     return True
 
 
+def _no_run_over_a_page() -> bool:
+    """While _emelab_hold is set, a run that would take the place of one not all delivered yet does not start, and
+    _emelab_held says so"""
+    try:
+        from streamlit.runtime.app_session import AppSession
+        create = AppSession._create_scriptrunner
+    except (ImportError, AttributeError):
+        return False
+    if getattr(create, "_emelab", False):
+        return True
+
+    def _create_scriptrunner(self, *a, **kw):
+        if self.__dict__.get("_emelab_hold") and self._scriptrunner is not None:
+            self._emelab_held = True
+            return None
+        return create(self, *a, **kw)
+    _create_scriptrunner._emelab = True
+    AppSession._create_scriptrunner = _create_scriptrunner
+    return True
+
+
 def install() -> bool:
     """Once per server; False if this Streamlit is made in another way (then nothing is touched)."""
     _finished_page_sent_whole()
+    _no_run_over_a_page()
     _waiting_choices_kept()
     _known_fields_only()
     _late_values()
@@ -304,19 +328,34 @@ def install() -> bool:
             return ask(self, client_state, *a, **kw)
         until = time.monotonic() + _LATE_S
 
+        def held(state, *a, **kw):
+            self._emelab_hold, self._emelab_held = time.monotonic() < until, False
+            try:
+                ask(self, state, *a, **kw)
+            finally:
+                self._emelab_hold = False
+            return self._emelab_held
+
         def again():
             waiting = self.__dict__.get("_emelab_waiting")
             if not waiting or (time.monotonic() < until and _page_first(self, again)):
                 return
-            del self._emelab_waiting
-            for old in waiting:
-                ask(self, old)
-        if getattr(self, "_emelab_waiting", None):                    # in the order they came
+            try:
+                while waiting:
+                    state = waiting.pop(0)
+                    if held(state):
+                        waiting.insert(0, state)
+                        break
+            finally:
+                if waiting:
+                    self._event_loop.call_later(_CHECK_S, again)
+        if self.__dict__.get("_emelab_waiting"):                      # in the order they came
             self._emelab_waiting.append(client_state)
         elif _page_first(self, again):
             self._emelab_waiting = [client_state]
-        else:
-            return ask(self, client_state, *a, **kw)
+        elif held(client_state, *a, **kw):
+            self._emelab_waiting = [client_state]
+            self._event_loop.call_later(_CHECK_S, again)
     request_rerun._emelab = True
     AppSession.request_rerun = request_rerun
     return True

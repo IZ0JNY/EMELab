@@ -90,6 +90,48 @@ def test_a_part_waits_until_the_page_just_drawn_has_been_delivered(monkeypatch):
     asyncio.run(day())
 
 
+def test_a_part_does_not_take_the_place_of_a_page_that_ends_while_it_asks(monkeypatch):
+    """The page ended between the look and the request: the table at the bottom of EVE never reached the window."""
+    import asyncio
+    from types import SimpleNamespace as N
+    from streamlit.runtime.app_session import AppSession
+    from streamlit.runtime.scriptrunner_utils.script_requests import ScriptRequestType
+    started = []
+
+    def ask(self, cs):
+        if self._scriptrunner is None or not self._scriptrunner.request_rerun(cs):
+            self._create_scriptrunner(cs)
+    monkeypatch.setattr(AppSession, "request_rerun", ask)
+    monkeypatch.setattr(AppSession, "_create_scriptrunner", lambda self, cs: started.append(cs.fragment_id))
+    assert clicks.install()
+
+    async def day():
+        s = object.__new__(AppSession)
+        s._event_loop = asyncio.get_running_loop()
+        requests = N(_state=ScriptRequestType.CONTINUE)
+
+        def ends_now(cs):
+            requests._state = ScriptRequestType.STOP
+            return False
+        s._scriptrunner = N(_requests=requests, request_rerun=ends_now)
+        first, press = _state(True), _state(False)
+        press.fragment_id = "g"
+        s.request_rerun(first)
+        s.request_rerun(press)
+        await asyncio.sleep(.03)
+        assert started == []                                      # the last boxes of the page are still on their way
+        s._scriptrunner = None
+        await asyncio.sleep(.03)
+        assert started == ["f", "g"]
+        requests._state = ScriptRequestType.CONTINUE
+        s._scriptrunner = N(_requests=requests, request_rerun=ends_now)
+        monkeypatch.setattr(clicks, "_LATE_S", .02)
+        s.request_rerun(first)
+        await asyncio.sleep(.08)
+        assert started == ["f", "g", "f"]                         # never for ever
+    asyncio.run(day())
+
+
 def _clock_page():
     import streamlit as st
 
