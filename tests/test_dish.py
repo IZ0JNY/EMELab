@@ -810,6 +810,59 @@ def test_an_answer_lost_on_the_cable_does_not_refuse_a_press(rig, monkeypatch, w
     assert d.armed and until(lambda: d.error is None)
 
 
+@pytest.mark.parametrize("what", ["step", "goto", "track", "apply"])
+def test_the_answer_to_a_command_lost_on_the_cable_does_not_stop_the_dish(rig, what):
+    """24/12: one confirmation lost during a step of the noise map stopped map and tracking and locked the motors."""
+    d, f = rig(az=115.0, el=63.0, speed=60)
+    d.bus._sock.settimeout(0.15)
+    if what in ("step", "apply"):
+        d.track("moon", ST)
+        d.set_offset(0.1, 0.05)
+        assert until(lambda: not d.last["moving"])
+    stops, zero = d._stops, f.param(2, "OffSet")
+    with d._lk:                                               # the next answers are those of this very command
+        f.lose = 2
+        if what == "step":
+            d.jog("az", 0.25)
+        elif what == "goto":
+            d.goto(az=118.0)
+        elif what == "track":
+            d.track("moon", ST)
+    if what == "apply":
+        d.apply_offset()
+        assert until(lambda: not d.applying, 15)
+        assert d.applied == "offset applicato", d.message
+        assert f.param(2, "OffSet") == pytest.approx(zero - 0.1, abs=1e-3) and d.off == {"az": 0.0, "el": 0.0}
+    assert f.lose == 0 and d._stops == stops and d.armed and d.motion, (d.message, list(d.events)[-4:])
+    if what == "step":
+        assert d.off["az"] == pytest.approx(0.35)
+
+
+def test_a_command_never_confirmed_stops_the_dish(rig):
+    d, f = rig(speed=60)
+    d.bus._sock.settimeout(0.1)
+    f.lose = 99
+    with pytest.raises(dish.DishError):
+        d.goto(az=125.0)
+    assert not d.armed and not d.motion and f.stops
+
+
+def test_a_stop_while_a_command_is_sent_again_wins(rig):
+    """The second sending goes through the protections too: after a STOP nothing is sent."""
+    d, f = rig(speed=1)
+    d.bus._sock.settimeout(0.5)
+    f.lose = 99
+    t = threading.Thread(target=lambda: pytest.raises(dish.DishError, d.goto, az=125.0))
+    t.start()
+    assert until(lambda: len(f.positions) == 1)
+    d.stop()
+    t.join(5)
+    n = len(f.positions)
+    assert n == 1 and f.goal == {2: None, 3: None} and not d.armed and not d.motion
+    time.sleep(0.3)
+    assert len(f.positions) == n
+
+
 def test_a_controller_silent_for_long_still_refuses(rig):
     d, f = rig()
     with d._lk:

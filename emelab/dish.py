@@ -34,6 +34,7 @@ from emelab import settings as openems_local
 
 PERIOD_S = 0.5
 LOST_S = 2.5                     # no good reading for this long while moving → stop
+TRIES = 3                        # a command whose answer is lost on the cable is sent again
 STALL_S, STALL_STEP = 15.0, 0.02  # the error must shrink by this much in this time until the target is reached
 STALL_ON_S = 6.0                 # the same while the controller says that the motor is on
 REACHED_DEG = 0.05
@@ -214,12 +215,12 @@ class DishControl:
             self._open_port(b)
             self.bus = b
             self.has_custom = self.has_track = False
-            self._probe()
+            self._again(self._probe)
             self._rest, self._settle, self._hold_stop, self._owed = {}, 0.0, False, False
             if _flag("moving").exists():                      # EMELab died while the dish was moving: only a stop
-                b.write_coil(bus.COIL_STOP, True)
+                self._again(lambda: b.write_coil(bus.COIL_STOP, True))
                 _flag("moving").unlink(missing_ok=True)
-            self._read()
+            self._again(self._read)
         except (bus.BusError, OSError, ImportError) as e:
             b.close()
             self.bus = None
@@ -502,13 +503,29 @@ class DishControl:
                 self._rest.pop(ax, None)
         _flag("moving").touch()
 
+    @staticmethod
+    def _again(fn, for_s: float = 0.0):
+        """A request whose answer is lost on the cable is made again, at least TRIES times and for_s seconds: they all give
+        the same result when made twice (absolute values). A refusal of the controller is an answer."""
+        n, end = 0, time.monotonic() + for_s
+        while True:
+            try:
+                return fn()
+            except bus.Refused:
+                raise
+            except bus.BusError:
+                n += 1
+                if n >= TRIES and time.monotonic() >= end:
+                    raise
+                time.sleep(0.02)
+
     def _write(self, cmd: dict):
         """Positions to the axes; inside the lock, so nothing can be sent after a STOP. The only place that moves the dish."""
         for ax, unit in AXES:
             if cmd.get(ax) is not None:
                 lim = self.limits(ax)
                 if not self.armed or not lim or not lim[0] <= cmd[ax] <= lim[1]:
-                    raise bus.BusError("comando bloccato dalle protezioni")
+                    raise bus.Refused("comando bloccato dalle protezioni")
                 self.bus.write_value(unit, "Position", cmd[ax])
 
     def track(self, key: str, station: dict, radec=None):
@@ -538,7 +555,7 @@ class DishControl:
 
     def _send_first(self, cmd):
         try:
-            self._write(cmd)
+            self._again(lambda: self._write(cmd))             # each time through the protections: after a STOP nothing goes
         except bus.BusError as e:
             self.stop("comando non arrivato: " + str(e))
             raise DishError("comando non arrivato: " + str(e)) from e
@@ -829,10 +846,10 @@ class DishControl:
             bad = {}
             try:
                 for k, v in values.items():
-                    self.bus.write_value(unit, k, v)
+                    self._again(lambda k=k, v=v: self.bus.write_value(unit, k, v))
                 self._written += 1
                 time.sleep(0.05)
-                self._read()
+                self._again(self._read, 2 * LOST_S)           # what was written must be known: else the offset would count twice
             except bus.BusError as e:
                 raise DishError(f"scrittura interrotta: {e}. Copia dei valori di prima: {copy}") from e
             for k, v in values.items():
@@ -895,7 +912,7 @@ class DishControl:
                     if r["bad"]:
                         raise DishError(f"il Controller non ha accettato l'offset {ax.upper()}")
                     if abs((now - was + v + 180) % 360 - 180) > 0.05:
-                        self.bus.write_value(dict(AXES)[ax], "OffSet", zero)
+                        self._again(lambda: self.bus.write_value(dict(AXES)[ax], "OffSet", zero))
                         self._written += 1
                         raise DishError(f"rimesso lo zero di prima, la lettura non torna: {ax.upper()}")
                     self.set_offset(**{ax: 0.0})

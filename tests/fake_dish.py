@@ -19,6 +19,7 @@ class FakeController:
         self.lag = 0.0                      # azimuth behind what was asked, as a real motor on a moving target
         self.faults = set()                 # silent, stuck, reverse, ignore_stop
         self.positions, self.stops, self.writes = [], 0, []
+        self.lose = 0                       # so many answers to a written value are lost on the cable (the value arrives)
         for u, lo, hi, off, typ in ((2, 80.0, 210.0, -13.28, 1), (3, -1.0, 185.0, 18.45, 104)):
             base = {"OffSet": off, "FastSpeed": 1.0, "Precision": 0.005, "PositionMin": lo, "PositionMax": hi,
                     "PositionStow": 90.0 if u == 2 else 50.0, "DecimalLen": 3, "PWMlowSpeed": 6000, "PWMHighSpeed": 16383,
@@ -113,6 +114,9 @@ class FakeController:
                 if "silent" in self.faults:
                     continue
                 a = self.answer(u, pdu)
+                if pdu[0] == 16 and self.lose:
+                    self.lose -= 1
+                    continue
                 c.sendall(struct.pack(">HHHB", tid, 0, len(a) + 1, u) + a)
         except OSError:
             pass
