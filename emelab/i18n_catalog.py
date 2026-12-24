@@ -4104,6 +4104,7 @@ ENTRIES = [
     ('Dove misurare il cielo freddo', 'Where to measure the cold sky'),
     ('Nessun punto libero trovato a questa elevazione: prova più tardi o più in alto.', 'No free point found at this elevation: try later or higher up.'),
     ("Come in 🌌 Volta celeste: Sole, Luna, pianeti, radiosorgenti e Via Lattea; i colori sono il rumore dell'atmosfera, più forte in basso. Il cerchio ❄️ è il punto di cielo freddo consigliato, alla stessa elevazione della Luna come serve per il Y. La parabola la sposti tu.", "As in 🌌 Sky dome: Sun, Moon, planets, radio sources and Milky Way; the colours are the atmosphere noise, stronger low down. The ❄️ circle is the suggested cold-sky point, at the Moon's elevation as a Y needs. You move the dish yourself."),
+    ("Come in 🌌 Volta celeste: Sole, Luna, pianeti, radiosorgenti e Via Lattea; i colori sono il rumore dell'atmosfera, più forte in basso. Il cerchio ❄️ è il punto di cielo freddo consigliato, a 40° perché adesso la Luna è sotto i 20°. La parabola la sposti tu.", "As in 🌌 Sky dome: Sun, Moon, planets, radio sources and Milky Way; the colours are the atmosphere noise, stronger low down. The ❄️ circle is the suggested cold-sky point, at 40° because the Moon is now below 20°. You move the dish yourself."),
     ('ostacoli a', 'obstacles at'),
     ('dal piano galattico', 'from the galactic plane'),
     ('dai corpi celesti', 'from the celestial bodies'),

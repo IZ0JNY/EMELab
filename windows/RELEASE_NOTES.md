@@ -20,6 +20,7 @@
 - **🖱️ Pressioni e scelte perse:** se una parte della pagina si aggiornava da sola proprio in quell'istante, un clic poteva non fare nulla, oppure il comando partiva ma la pagina restava com'era. Visto in Assistente con «Pianificare un QSO», poteva capitare in tutte le schede. Ora arriva sempre.
 - **🧩 Riquadri nel posto sbagliato:** col PC molto carico, cambiando vista poteva capitare che un grafico sparisse e i riquadri che si aggiornano da soli finissero sopra altri, fino al clic successivo. Visto in Sun/Moon Noise, poteva capitare in tutte le schede. Ora la pagina arriva sempre intera.
 - **📂 Sezioni che si chiudevano da sole:** quando un avviso in alto spariva (per esempio «Previsioni non disponibili»), le sezioni aperte sotto si richiudevano e le schede interne tornavano alla prima. Ora restano come le hai lasciate.
+- **🧮 Calcolatore QE / SQE:** col Sole e la Luna bassi proponeva un cielo freddo più caldo della terra (331 K) e non dava nessun risultato. Ora sotto i 10° parte dal valore a 30°. In ❄️ Cold Sky la scritta sotto la mappa dice perché il punto è a 40° quando la Luna è bassa.
 - **🖨️ Stampa PDF:** nel diario e nel log alcune scritte e intestazioni erano tagliate. Ora si leggono intere. Sulle etichette QSL il modo è «Q65» e non «MFSK», e gli indirizzi lunghi vanno a capo.
 - **📡 GPSDO, porta seriale:** «📥 Leggi» dava un errore. Ora mostra fix, satelliti e ora.
 - **🌌 Volta celeste:** all'alba e al tramonto scriveva «crepuscolo» anche col Sole già sopra l'orizzonte. Ora scrive «giorno».
@@ -42,6 +43,7 @@
 - **🖱️ Lost clicks and choices:** if a part of the page refreshed by itself in that very instant, a click could do nothing, or the command ran but the page stayed as it was. Seen in the Assistant with «Plan a QSO», it could happen in every tab. Now it always gets through.
 - **🧩 Boxes in the wrong place:** with a very busy PC, changing view could make a chart vanish and the boxes that refresh by themselves land over other ones, until the next click. Seen in Sun/Moon Noise, it could happen in every tab. Now the page always arrives whole.
 - **📂 Sections that closed by themselves:** when a warning above went away (for example «Forecast not available»), the open sections below closed and the inner tabs went back to the first one. Now they stay as you left them.
+- **🧮 QE / SQE calculator:** with the Sun and the Moon low it suggested a cold sky warmer than the ground (331 K) and gave no result. Now below 10° it starts from the value at 30°. In ❄️ Cold Sky the text below the map says why the point is at 40° when the Moon is low.
 - **🖨️ PDF prints:** in the measurement log and the QSO log some texts and headers were cut. Now they can be read whole. On the QSL labels the mode is «Q65», not «MFSK», and long addresses wrap.
 - **📡 GPSDO, serial port:** «📥 Read» gave an error. Now it shows fix, satellites and time.
 - **🌌 Sky dome:** at sunrise and sunset it said «twilight» even with the Sun already up. Now it says «day».

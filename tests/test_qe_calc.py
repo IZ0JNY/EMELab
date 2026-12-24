@@ -22,6 +22,12 @@ def test_no_solution_and_range():
     assert lo < 112 < hi
 
 
+def test_the_suggested_cold_sky_is_always_colder_than_the_ground():
+    for f in (10.368, 24.048, 47.088):
+        assert all(q.tq_suggested(f, el) < q.TE_DEFAULT for el in (None, -20, 0, 5.7, 8, 10, 30, 90))
+    assert q.receiver(0.7, q.tq_suggested(24.048, 5.7), q.TE_DEFAULT)      # so the calculator has an answer
+
+
 def test_vapour_and_sun_size():
     assert q.tq_suggested(10.368, 30) == 30.0
     assert q.tq_suggested(24.048, 30) == pytest.approx(90.0)

@@ -311,8 +311,12 @@ def cold_sky(D):
         fig.update_layout(uirevision=f"sv_cs{z}")
         st.plotly_chart(i18n.translate_plotly(fig), width="stretch", key="sv_cs_dome", theme=None,
                         config=viewctl.CONFIG_NO_WHEEL)
-        st.caption(i18n.tr("Come in 🌌 Volta celeste: Sole, Luna, pianeti, radiosorgenti e Via Lattea; i colori sono il "
+        st.caption((i18n.tr("Come in 🌌 Volta celeste: Sole, Luna, pianeti, radiosorgenti e Via Lattea; i colori sono il "
                            "rumore dell'atmosfera, più forte in basso. Il cerchio ❄️ è il punto di cielo freddo consigliato, "
-                           "alla stessa elevazione della Luna come serve per il Y. La parabola la sposti tu.") +
+                           "alla stessa elevazione della Luna come serve per il Y. La parabola la sposti tu.")
+                   if sg["moon"]["el"] >= 20 else
+                   i18n.tr("Come in 🌌 Volta celeste: Sole, Luna, pianeti, radiosorgenti e Via Lattea; i colori sono il "
+                           "rumore dell'atmosfera, più forte in basso. Il cerchio ❄️ è il punto di cielo freddo consigliato, "
+                           "a 40° perché adesso la Luna è sotto i 20°. La parabola la sposti tu.")) +
                    (f" <span style='color:{ASSUMED_COLOR}'>" + i18n.tr("parabola 2,4 m η 65 % (nessuna configurazione per questa banda)") +
                     "</span>" if su_assumed else ""), unsafe_allow_html=True)

@@ -773,7 +773,7 @@ def qe_box(D):
     el = None
     for k in ("sun", "moon"):
         y, e = _expected(D, k, with_el=True)
-        if e is not None and e > 5:
+        if e is not None and e >= 10:            # lower, or below the horizon: TQ at 30°
             el = e
             break
     tq0 = qe_calc.tq_suggested(f, el)
