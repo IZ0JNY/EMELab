@@ -1161,10 +1161,11 @@ _LATEST: dict = {}
 
 
 def latest_version(text: str | None = None, max_age_s: float = 12 * 3600) -> str | None:
-    """Current SDRconnect version from sdrplay.com («The current version is 1.0.11»), checked at most twice a day."""
+    """Current SDRconnect version from sdrplay.com («The current version is 1.0.11»), checked at most twice a day
+    (after a minute when the site did not answer)."""
     import re
     if text is None:
-        if _LATEST and time.time() - _LATEST["t"] < max_age_s:
+        if _LATEST and 0 <= time.time() - _LATEST["t"] < (max_age_s if _LATEST["v"] else 60):
             return _LATEST["v"]
         try:
             from .weather import _get

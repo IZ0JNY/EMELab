@@ -89,3 +89,28 @@ def test_the_assistant_gets_the_forecast_after_a_first_failure_and_drops_it_when
     D.commit()
     text()
     assert calls[-1] == (lat2, lon2) and at.session_state["wz_fc_at"] == (lat2, lon2)
+
+
+def test_the_sun_picture_and_the_sdrconnect_version_are_asked_again_after_a_minute(monkeypatch):
+    from emelab import sdrconnect, ui_noise_views, weather
+    now, calls, down = [1e9], [], [True]
+
+    def answer(good):
+        def get(*a, **k):
+            calls.append(1)
+            if down[0]:
+                raise OSError("no net")
+            return good
+        return get
+    monkeypatch.setattr("time.time", lambda: now[0])
+    monkeypatch.setattr(ui_noise_views, "_picture", answer(b"sun"))
+    monkeypatch.setattr(ui_noise_views, "_FAILED", {})
+    monkeypatch.setattr(weather, "_get", answer(b"The current version is 1.0.11"))
+    monkeypatch.setattr(sdrconnect, "_LATEST", {})
+    for ask, good in ((lambda: ui_noise_views._fetch("u"), b"sun"), (sdrconnect.latest_version, "1.0.11")):
+        calls.clear()
+        down[0] = True
+        assert ask() is None and ask() is None and len(calls) == 1
+        down[0] = False
+        now[0] += 61
+        assert ask() == good

@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import io
 import math
+import time
 from datetime import datetime, timezone
 
 import plotly.graph_objects as go
@@ -36,13 +37,26 @@ SDO_URL = "https://sdo.gsfc.nasa.gov/assets/img/latest/latest_1024_{}.jpg"
 
 
 @_st.cache_data(ttl=900, show_spinner=False)
-def _fetch(url: str) -> bytes | None:
+def _picture(url: str) -> bytes:
     import urllib.request
-    try:
-        with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "EMELab"}), timeout=8) as r:
-            return r.read()
-    except Exception:                                        # noqa: BLE001  (no internet: the box says so)
+    with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "EMELab"}), timeout=8) as r:
+        return r.read()
+
+
+_FAILED: dict[str, float] = {}
+
+
+def _fetch(url: str) -> bytes | None:
+    """The picture, kept for 15 minutes; None without internet, tried again after a minute (not at every click)."""
+    if 0 <= time.time() - _FAILED.get(url, 0.0) < 60:
         return None
+    try:
+        raw = _picture(url)
+    except Exception:                                        # noqa: BLE001  (no internet: the box says so)
+        _FAILED[url] = time.time()
+        return None
+    _FAILED.pop(url, None)
+    return raw
 
 
 # solar radius in the 1024 px «latest» pictures, as a fraction of the width (AIA and HMI are framed differently)
