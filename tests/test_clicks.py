@@ -30,6 +30,66 @@ def test_press_only_in_its_own_request(monkeypatch):
     assert got == [["table"], ["button", "number", "table"], None]
 
 
+def test_a_choice_still_waiting_is_not_lost_to_an_automatic_request():
+    """«Pianificare un QSO» pressed in the instant a part of the page refreshed by itself: nothing was chosen."""
+    from streamlit.runtime.scriptrunner_utils.script_requests import RerunData, ScriptRequests
+    assert clicks.install() and clicks._waiting_choices_kept()
+
+    def asked(*requests):
+        r = ScriptRequests()
+        for auto, fields in requests:
+            c = _state(auto)
+            del c.widget_states.widgets[:]
+            for k, v in fields.items():
+                c.widget_states.widgets.add(id=k, string_value=v)
+            if auto:
+                clicks.only_the_clock(c.widget_states)
+            r.request_rerun(RerunData(widget_states=c.widget_states, fragment_id="f" if auto else None, is_auto_rerun=auto))
+        d = r.on_scriptrunner_ready().rerun_data
+        return {w.id: w.string_value for w in d.widget_states.widgets}, d.fragment_id_queue
+    assert asked((False, {"goal": "plan"}), (True, {"goal": "plan"})) == ({"goal": "plan"}, [])
+    assert asked((False, {"goal": "plan"}), (True, {}), (True, {})) == ({"goal": "plan"}, [])
+    assert asked((True, {"goal": "old"}), (False, {"goal": "plan"})) == ({"goal": "plan"}, [])
+    assert asked((False, {"goal": "plan", "gone": "x"}), (False, {"goal": "chain"})) == ({"goal": "chain"}, [])
+
+
+def test_a_part_waits_until_the_page_just_drawn_has_been_delivered(monkeypatch):
+    """The refresh of a part arrived as the page ended: Streamlit ignored the rest of the page and the window stayed old."""
+    import asyncio
+    from types import SimpleNamespace as N
+    from streamlit.runtime.app_session import AppSession
+    from streamlit.runtime.scriptrunner_utils.script_requests import ScriptRequestType
+    got = []
+    monkeypatch.setattr(AppSession, "request_rerun", lambda self, cs: got.append((cs.fragment_id, self._scriptrunner)))
+    assert clicks.install()
+
+    async def day():
+        s = object.__new__(AppSession)
+        s._event_loop, s._scriptrunner = asyncio.get_running_loop(), N(_requests=N(_state=ScriptRequestType.STOP))
+        first, press, page = _state(True), _state(False), _state(False)
+        press.fragment_id, page.fragment_id = "g", ""
+        s.request_rerun(first)
+        s.request_rerun(press)
+        await asyncio.sleep(.03)
+        assert got == []                                          # the end of the page is still on its way
+        s._scriptrunner = None
+        await asyncio.sleep(.03)
+        assert got == [("f", None), ("g", None)]                  # in the order they came
+        s.request_rerun(first)
+        assert len(got) == 3                                      # nothing to wait for: at once
+        s._scriptrunner = N(_requests=N(_state=ScriptRequestType.STOP))
+        s.request_rerun(first)
+        s.request_rerun(page)                                     # the whole page never waits
+        assert [g[0] for g in got[3:]] == ["f", ""]
+        await asyncio.sleep(.03)
+        assert len(got) == 5
+        monkeypatch.setattr(clicks, "_LATE_S", .02)
+        s.request_rerun(first)
+        await asyncio.sleep(.08)
+        assert len(got) == 6                                      # never for ever
+    asyncio.run(day())
+
+
 def _clock_page():
     import streamlit as st
 

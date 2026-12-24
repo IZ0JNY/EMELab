@@ -24,6 +24,13 @@ before the new value arrived still carries the old one, and it looked like a tim
 automatic request never carries a choice, so its fields are taken out like its presses (only_the_clock); in the request
 of a press on something else, a field that still has the value it had before the page moved it is left out (_late_values).
 
+A choice that vanishes: when a choice is still waiting to be run and an automatic request arrives, Streamlit joins the two
+and takes the fields only from the last one, which by now has none. The waiting ones are put back (_waiting_choices_kept).
+
+A page drawn and never shown: a part asks to run again just as the run of the page ends, with its boxes still on their way
+out. Streamlit starts a new run and ignores all that the old one had still to deliver: the press was taken and run, the
+window stayed as before until the next change of page. Now the part waits for the page to be delivered (_page_first).
+
 A page with its boxes in the wrong places: a part that refreshes by itself may start right after a page drawn whole, with
 the last messages of that page still to be sent (a busy PC). Streamlit throws away the boxes of that part and still sends
 «page finished»: the browser removes them as old ones, everything below moves up and the refreshed parts are written over
@@ -36,6 +43,8 @@ import sys
 import time
 
 _LATE_S = 5.0                    # longer than any page takes to reach the browser
+
+_CHECK_S = 0.002
 
 _VALUES = {"string_value", "int_value", "double_value", "bool_value", "string_array_value", "int_array_value",
            "double_array_value"}
@@ -230,9 +239,50 @@ def _finished_page_sent_whole() -> bool:
     return True
 
 
+def _waiting_choices_kept() -> bool:
+    """An automatic request joined to one still waiting leaves it the fields that a person has just changed"""
+    try:
+        from dataclasses import replace
+
+        from streamlit.runtime.scriptrunner_utils.script_requests import ScriptRequests, ScriptRequestType
+        ask = ScriptRequests._request_rerun_locked
+        ScriptRequests()._rerun_data.widget_states, ScriptRequests()._state      # AttributeError if they are not there
+    except (ImportError, AttributeError):
+        return False
+    if getattr(ask, "_emelab", False):
+        return True
+
+    def _request_rerun_locked(self, new_data):
+        waiting = self._rerun_data.widget_states if self._state == ScriptRequestType.RERUN else None
+        if new_data.is_auto_rerun and waiting is not None and new_data.widget_states is not None:
+            here = {w.id for w in new_data.widget_states.widgets}
+            states = type(new_data.widget_states)()
+            states.CopyFrom(new_data.widget_states)
+            states.widgets.extend(w for w in waiting.widgets if w.id not in here and w.WhichOneof("value") in _VALUES)
+            new_data = replace(new_data, widget_states=states)
+        return ask(self, new_data)
+    _request_rerun_locked._emelab = True
+    ScriptRequests._request_rerun_locked = _request_rerun_locked
+    return True
+
+
+def _page_first(session, again) -> bool:
+    """True if the last run has ended but not all of it has been delivered: again() is called when it has"""
+    try:
+        from streamlit.runtime.scriptrunner_utils.script_requests import ScriptRequestType
+        runner, loop = session._scriptrunner, session._event_loop
+        if runner is None or runner._requests._state != ScriptRequestType.STOP or not loop.is_running():
+            return False
+    except (ImportError, AttributeError):
+        return False
+    loop.call_later(_CHECK_S, again)
+    return True
+
+
 def install() -> bool:
     """Once per server; False if this Streamlit is made in another way (then nothing is touched)."""
     _finished_page_sent_whole()
+    _waiting_choices_kept()
     _known_fields_only()
     _late_values()
     _values_always_sent()
@@ -247,7 +297,26 @@ def install() -> bool:
     def request_rerun(self, client_state, *a, **kw):
         if client_state is not None and getattr(client_state, "is_auto_rerun", False):
             only_the_clock(client_state.widget_states)
-        return ask(self, client_state, *a, **kw)
+        if not getattr(client_state, "fragment_id", ""):              # the whole page: it draws everything again anyway
+            waiting = self.__dict__.pop("_emelab_waiting", None)
+            for old in waiting or ():
+                ask(self, old)
+            return ask(self, client_state, *a, **kw)
+        until = time.monotonic() + _LATE_S
+
+        def again():
+            waiting = self.__dict__.get("_emelab_waiting")
+            if not waiting or (time.monotonic() < until and _page_first(self, again)):
+                return
+            del self._emelab_waiting
+            for old in waiting:
+                ask(self, old)
+        if getattr(self, "_emelab_waiting", None):                    # in the order they came
+            self._emelab_waiting.append(client_state)
+        elif _page_first(self, again):
+            self._emelab_waiting = [client_state]
+        else:
+            return ask(self, client_state, *a, **kw)
     request_rerun._emelab = True
     AppSession.request_rerun = request_rerun
     return True
