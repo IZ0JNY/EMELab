@@ -190,7 +190,7 @@ def box(D, nf1: float, g1: float, nf2: float, l_pre: float, t_ant: float, tphys:
         rows, t_sun, t_moon = res
         st.dataframe(rows, hide_index=True, width="stretch")
         st.caption(i18n.tr("Valori con il Sole e la Luna al punto più alto delle prossime 24 ore") +
-                   f" (☀️ {t_sun:%d/%m %H:%M}, 🌙 {t_moon:%d/%m %H:%M} UTC). " + i18n.tr(
+                   f" (☀️ {t_sun:%d/%m %H:%M}, 🌙 {t_moon:%d/%m %H:%M} UTC), " + i18n.tr("atmosfera standard 15 °C, 60 %") + ". " + i18n.tr(
                        "La NF della configurazione è presa come quella dell'LNA (stadi dopo trascurabili con guadagno ≥ 25 dB). "
                        "Il rumore solare e lunare cresce perché a parità di sorgente il rumore del sistema è più basso."))
     with st.expander("📚 Esperienze e riferimenti"):

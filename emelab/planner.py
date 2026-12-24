@@ -72,7 +72,7 @@ def daily(samples: list[dict], sun_min_deg: float = 10.0, now: datetime | None =
         best = max(good, key=lambda s: (s["snr_1hz"] if s["snr_1hz"] is not None else -s["a_slant_db"]))
         rows.append({"day": ss[0]["utc"].date(), "start": ss[0]["utc"], "end": ss[-1]["utc"], "from": ahead[0]["utc"],
                      "hours": (ss[-1]["utc"] - ss[0]["utc"]).total_seconds() / 3600,
-                     "best_utc": best["utc"], "best_el": max(s["el"] for s in ss), "dist_km": best["dist_km"],
+                     "best_utc": best["utc"], "best_el": max(s["el_radio"] for s in ss), "dist_km": best["dist_km"],
                      "snr_1hz": best["snr_1hz"], "snr_spread": best["snr_spread"], "spread_hz": best["spread_hz"],
                      "sun_moon_deg": min(s["sun_moon_deg"] for s in ss), "a_slant_db": best["a_slant_db"]})
     return rows

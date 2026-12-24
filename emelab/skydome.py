@@ -236,11 +236,11 @@ def close_approaches(start: datetime, days: float, lat: float, lon: float, h_m: 
         tgt = next(b for b in bl if b["name"] == target)
         res = noise_when_pointing(target, t, lat, lon, h_m, f_ghz, D_m, eta_ap, edge_taper_db, sun_sfu, bl=bl)
         for r in res["rows"]:
-            hit = tgt["el"] > 0 and (r["dt_k"] >= min_dt_k or r["sep_deg"] <= near_deg)
+            hit = tgt["el_radio"] > 0 and (r["dt_k"] >= min_dt_k or r["sep_deg"] <= near_deg)
             cur = best.get(r["name"])
             if hit:
                 if cur is None or r["dt_k"] > cur["dt_k"] or (r["dt_k"] == cur["dt_k"] and r["sep_deg"] < cur["sep_deg"]):
-                    best[r["name"]] = {**r, "t": t, "target_el": tgt["el"], "start": cur["start"] if cur else t}
+                    best[r["name"]] = {**r, "t": t, "target_el": tgt["el_radio"], "start": cur["start"] if cur else t}
             elif cur is not None:
                 out.append({**cur, "end": t})
                 best.pop(r["name"])

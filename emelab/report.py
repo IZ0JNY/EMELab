@@ -11,6 +11,7 @@ from datetime import datetime
 
 import numpy as np
 
+from . import astro
 from .stations import band_label
 
 A4 = (8.27, 11.69)
@@ -105,8 +106,8 @@ def log_pdf(qsos: list[dict], station: str = "") -> bytes:
         c = q.get("calc") or {}
         rows.append([q["utc"].strftime("%Y-%m-%d %H:%M"), q["call"], band_label(q.get("band")), _mode(q),
                      q.get("rst_sent") or "", q.get("rst_rcvd") or "", q.get("locator") or "", _fmt(c.get("ground_km"), 0),
-                     _fmt(c.get("eme_path_km"), 0), _fmt(c.get("moon_az")), _fmt(c.get("moon_el")),
-                     _fmt(c.get("dx_moon_az")), _fmt(c.get("dx_moon_el")), _fmt(c.get("mutual_spread_hz"), 0)])
+                     _fmt(c.get("eme_path_km"), 0), _fmt(c.get("moon_az")), _fmt(astro.shown_el(c.get("moon_el"))),
+                     _fmt(c.get("dx_moon_az")), _fmt(astro.shown_el(c.get("dx_moon_el"))), _fmt(c.get("mutual_spread_hz"), 0)])
     with PdfPages(buf) as pdf:
         _table_pages(pdf, "Log dei QSO EME", station, head, rows)
         _map_page(pdf, qsos, station)

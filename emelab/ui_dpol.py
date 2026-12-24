@@ -249,7 +249,7 @@ def _map(w: dict, mode: str, my_pol: str, me: tuple, my_loc_txt: str, dxs: list[
                 marker=dict(size=6, color="rgba(0,0,0,0)", line=dict(color="rgba(220,226,235,0.6)", width=1)),
                 name=i18n.tr("Stazioni senza Luna"),
                 text=[f"<b>{html.escape(s['call'])}</b> {s['locator']}<br>" + i18n.tr("Luna sotto l'orizzonte") +
-                      f" (El {v['el_dx']:.0f}°)" for s, v in hid], hovertemplate="%{text}<extra></extra>"))
+                      f" (El {astro.shown_el(v['el_dx']):z.0f}°)" for s, v in hid], hovertemplate="%{text}<extra></extra>"))
         if vis:
             fig.add_trace(go.Scatter(
                 x=[s["loc"][1] for s, _ in vis], y=[s["loc"][0] for s, _ in vis], mode="markers",
@@ -258,7 +258,7 @@ def _map(w: dict, mode: str, my_pol: str, me: tuple, my_loc_txt: str, dxs: list[
                 name=i18n.tr("Stazioni EME con la Luna"),
                 text=[f"<b>{html.escape(s['call'])}</b> {s['locator']}<br>{dlab} {v['dpol']:+z.0f}° · " +
                       i18n.tr("perdita") + f" {v['loss_db']:.1f} dB<br>" + i18n.tr("Luna") +
-                      f" El {v['el_dx']:.0f}°" + ("" if v["el_me"] > 0 else " · " + i18n.tr("da te non c'è"))
+                      f" El {astro.shown_el(v['el_dx']):z.0f}°" + ("" if v["el_me"] > 0 else " · " + i18n.tr("da te non c'è"))
                       for s, v in vis], hovertemplate="%{text}<extra></extra>"))
     # the Moon at the zenith
     sla, slo = w["sub"]
@@ -299,6 +299,10 @@ def _map(w: dict, mode: str, my_pol: str, me: tuple, my_loc_txt: str, dxs: list[
     return fig
 
 
+def _shown(el) -> np.ndarray:
+    return np.array([astro.shown_el(float(e)) for e in el])
+
+
 def _time_plot(ser: dict, picks: list[dict], t_now: datetime, t_sel: datetime) -> go.Figure:
     fig = go.Figure()
     xs = [t.astimezone(_local_tz()).replace(tzinfo=None) for t in ser["t"]]
@@ -313,7 +317,7 @@ def _time_plot(ser: dict, picks: list[dict], t_now: datetime, t_sel: datetime) -
         y[1:][jump] = np.nan
         loss = dpol.loss_db(np.nan_to_num(y))
         fig.add_trace(go.Scatter(x=xs, y=y, mode="lines", name=s["call"], line=dict(width=2.4, color=palette[i % len(palette)]),
-                                 customdata=np.stack([loss, ser["el_dx"][:, i], ser["el_me"]], axis=1),
+                                 customdata=np.stack([loss, _shown(ser["el_dx"][:, i]), _shown(ser["el_me"])], axis=1),
                                  hovertemplate=f"<b>{html.escape(s['call'])}</b> %{{x|%H:%M}}<br>Dpol %{{y:+.0f}}° · " +
                                                i18n.tr("perdita") + " %{customdata[0]:.1f} dB<br>" + i18n.tr("Luna") +
                                                " El DX %{customdata[1]:.0f}° · " + i18n.tr("da te") +
@@ -455,7 +459,7 @@ def _body(D, live_built: bool):
         f"<div style='font-size:1.25rem;font-weight:600;color:{col or '#14213d'}'>{html.escape(val)}"
         f" <span style='font-size:.8rem;font-weight:400;color:#5c6b7e'>{html.escape(sub)}</span></div></div>"
         for ic, lab, val, sub, tip, col in chips) + "</div>", unsafe_allow_html=True)
-    if w["me_el"] <= 0:
+    if w["me_el_radio"] <= 0:
         st.warning(i18n.tr("A quest'ora la Luna da te è sotto l'orizzonte: la mappa mostra comunque Dpol rispetto alla tua posizione."))
 
     title = ("Dpol " + i18n.tr("rispetto a") + f" {loc_txt} · {stations.band_label(band or f_mhz / 1000.0)} · "
@@ -500,7 +504,7 @@ def _body(D, live_built: bool):
             rows.append({i18n.tr("Nominativo"): s["call"], "Locator": s["locator"],
                          "Dpol (°)": round(v["dpol"]) if v["common"] else None,
                          i18n.tr("Perdita (dB)"): round(v["loss_db"], 1) if v["common"] else None,
-                         i18n.tr("El DX"): round(v["el_dx"]), i18n.tr("Luna in comune (min)"): int(common_min[i])})
+                         i18n.tr("El DX"): round(astro.shown_el(v["el_dx"])), i18n.tr("Luna in comune (min)"): int(common_min[i])})
         c2[1].markdown("**" + i18n.tr("Alle") + f" {_hhmm(t_sel)}**")
         if rows:
             c2[1].dataframe(rows, hide_index=True, height=330, width="stretch")

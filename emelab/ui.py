@@ -813,9 +813,9 @@ def _show_snapshot(c, kind):
     cols[0].metric("Attenuazione allo zenit", f"{c['a_zen_db']:.2f} dB", help=f"O₂ {c['a_zen_o2']:.2f} + H₂O {c['a_zen_h2o']:.2f} dB, "
                    f"vapore {c['rho']:.1f} g/m³")
     src = s if kind == "sun" else m
-    if src["el"] < 0:
+    if src["el_radio"] < 0:
         st.warning(("Il Sole" if kind == "sun" else "La Luna") + " " + i18n.tr("è sotto l'orizzonte in questo momento") +
-                   f" (EL {src['el']:z.1f}°).")
+                   f" (EL {src['el_radio']:z.1f}°).")
     cols[1].metric("Attenuazione sul percorso", _fmt(src["a_slant_db"], "{:.2f} dB"))
     cols[2].metric("Temperatura di cielo", _fmt(src["t_sky"], "{:.0f} K"))
     cols[3].metric("Tsys (cielo freddo)", _fmt(src["tsys"], "{:.0f} K"))
@@ -888,7 +888,7 @@ def _log(D):
                         "G/T misurato": _r(ev.get("gt_measured")), "ΔG/T": _r(ev.get("gt_delta")), "SNR": r["snr_db"],
                         "SNR atteso": _r(ev.get("snr_expected")),
                         "T Luna (K)": _r(_moon_tb_of(r), 0) if r["kind"] in ("moon", "echo", "qso") else None,
-                        "EL": _r(src.get("el")), "AZ": _r(src.get("az")),
+                        "EL": _r(src.get("el_radio", astro.shown_el(src.get("el")))), "AZ": _r(src.get("az")),
                         "AZ letto": r["az_read"], "EL letto": r["el_read"],
                         "Errore punt. (°)": _r((x.get("driverdish") or {}).get("err_deg"), 3),
                         "MHz": (x.get("wsjtx") or {}).get("freq_mhz"),
@@ -1155,7 +1155,7 @@ def _planner(D, stn, setup, pcall, ploc, use_fc):
             st.caption("Meteo: ✅ buone, ⚠️ discrete, ❌ sconsigliate — probabilità di pioggia, raffiche di vento (puntamento) "
                        "e attenuazione atmosferica ai due capi all'ora migliore, dalle previsioni Open-Meteo.")
         fig = go.Figure(go.Scatter(x=[s["utc"] for s in smp], y=[s["snr_1hz"] for s in smp], mode="markers",
-                                   marker=dict(size=4, color=[s["el"] for s in smp], colorscale="Viridis", showscale=True,
+                                   marker=dict(size=4, color=[s["el_radio"] for s in smp], colorscale="Viridis", showscale=True,
                                                colorbar=dict(title="EL"))))
         fig.update_layout(title="SNR atteso delle eco (1 Hz) nelle finestre", yaxis_title="dB", height=360,
                           margin=dict(l=10, r=10, t=40, b=10))
@@ -2089,7 +2089,7 @@ def _logbook_tab(D):
             cc[0].metric("Distanza a terra", f"{calc.get('ground_km', 0):.0f} km")
             cc[1].metric("Percorso EME", f"{calc.get('eme_path_km', 0):,.0f} km".replace(",", "."),
                          help=i18n.tr("stazione → Luna → stazione in quel momento") + f"; {calc.get('eme_delay_s', 0):.3f} s")
-            cc[2].metric("Luna EL (tu / DX)", f"{calc['moon_el']:z.1f}° / {calc.get('dx_moon_el', float('nan')):.1f}°")
+            cc[2].metric("Luna EL (tu / DX)", f"{astro.shown_el(calc['moon_el']):z.1f}° / {astro.shown_el(calc.get('dx_moon_el', float('nan'))):z.1f}°")
             cc[3].metric("Spread mutuo", f"{calc.get('mutual_spread_hz', 0):.0f} Hz")
             cc[4].metric("Doppler mutuo", f"{calc.get('mutual_doppler_hz', 0):+z.0f} Hz")
             st.plotly_chart(world_fig([(stn["lat"], stn["lon"], *lb.latlon(loc), "#d62728", f"{my_loc} – {call}")],
@@ -2153,8 +2153,8 @@ def _logbook_tab(D):
                         "QTH": ppl[q["call"]]["qth"], "Nome": ppl[q["call"]]["fname"], "Cognome": ppl[q["call"]]["lname"],
                         "Distanza (km)": _blank(_r(q["calc"].get("ground_km"), 0)),
                         "Percorso EME (km)": _blank(_r(q["calc"].get("eme_path_km"), 0)),
-                        "AZ Luna": _blank(_r(q["calc"].get("moon_az"), 1)), "EL Luna": _blank(_r(q["calc"].get("moon_el"), 1)),
-                        "AZ DX": _blank(_r(q["calc"].get("dx_moon_az"), 1)), "EL DX": _blank(_r(q["calc"].get("dx_moon_el"), 1)),
+                        "AZ Luna": _blank(_r(q["calc"].get("moon_az"), 1)), "EL Luna": _blank(_r(astro.shown_el(q["calc"].get("moon_el")), 1)),
+                        "AZ DX": _blank(_r(q["calc"].get("dx_moon_az"), 1)), "EL DX": _blank(_r(astro.shown_el(q["calc"].get("dx_moon_el")), 1)),
                         "Spread (Hz)": _blank(_r(q["calc"].get("mutual_spread_hz"), 0)), "Note": q.get("comment") or ""}
                        for q in qs])
     raw_cols = list(df.columns)
@@ -2432,7 +2432,7 @@ def _qso_stats_charts(qs, lb):
     cc[1].plotly_chart(layout(fig2, "QSO per mese", max(m_tot)), width="stretch")
     cc = st.columns(2)
     for col, k, title in ((cc[0], "moon_el", "Elevazione della Luna ai QSO (°)"), (cc[1], "mutual_spread_hz", "Spread mutuo ai QSO (Hz)")):
-        val = {b: [q["calc"].get(k) for q in of(b) if q.get("calc") and q["calc"].get(k) is not None] for b in bands}
+        val = {b: [astro.shown_el(q["calc"][k]) if k == "moon_el" else q["calc"][k] for q in of(b) if q.get("calc") and q["calc"].get(k) is not None] for b in bands}
         allv = [x for v in val.values() for x in v]
         if not allv:
             continue
@@ -2464,7 +2464,7 @@ def _prints_tab(D):
             ev = analysis.evaluate_measurement(r, sets[r["setup_id"]]) if r.get("setup_id") in sets else {}
             r["_y_exp"], r["_y_delta"] = ev.get("y_expected"), ev.get("y_delta")
             src = (r.get("calc") or {}).get(_measure_source(r["kind"])) or {}
-            r["_el"] = src.get("el")
+            r["_el"] = src.get("el_radio", astro.shown_el(src.get("el")))
             r["_tb"] = _moon_tb_of(r) if r["kind"] in ("moon", "echo", "qso") else None
         adv = []
         for s in sets.values():
@@ -4340,7 +4340,7 @@ def _wsjtx_logged_table(svc):
     st.dataframe([{"UTC": q["utc"].strftime("%Y-%m-%d %H:%M"), "Nominativo": q["call"], "Banda": _bl(q.get("band")),
                    "Modo": lb.mode_label(q)[0],
                    "Inviato": q.get("rst_sent") or "", "Ricevuto": q.get("rst_rcvd") or "", "Locator": q.get("locator") or "",
-                   "Luna EL (°)": round((q.get("calc") or {}).get("moon_el", float("nan")), 1),
+                   "Luna EL (°)": round(astro.shown_el((q.get("calc") or {}).get("moon_el", float("nan"))), 1),
                    "Fonte": q.get("source"), "Stato": state(q)} for q in svc.logged],
                  hide_index=True, width="stretch")
 

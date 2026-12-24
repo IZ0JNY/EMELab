@@ -17,6 +17,7 @@ from datetime import datetime
 
 import numpy as np
 
+from . import astro
 from .stations import band_label, sig
 
 LABELS = {
@@ -111,7 +112,7 @@ def rows_from_qsos(qsos: list[dict]) -> list[dict]:
         for k, v in (q.get("calc") or {}).items():
             x = _num(v)
             if x is not None:
-                r[k] = x
+                r[k] = astro.shown_el(x) if k in ("moon_el", "dx_moon_el") else x
         out.append(r)
     return out
 

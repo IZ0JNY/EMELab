@@ -511,13 +511,14 @@ def y_of(cold: dict | None, hot: dict | None) -> dict | None:
 def _expected(D, kind, with_el: bool = False):
     """Y expected now for the setup in use (None when it cannot be computed or the source is below the horizon)."""
     from emelab import analysis
+    from emelab.ui_moon import _weather_now              # as in the Moon tab: the forecast of now, or the standard air
     stn, setup = D.station(), active.setup(D)
     y = el = None
     if kind in ("sun", "moon") and setup and stn.get("lat") and setup.get("D_m"):
         try:
-            c = analysis.snapshot(stn, setup, datetime.now(timezone.utc), None,
+            c = analysis.snapshot(stn, setup, datetime.now(timezone.utc), _weather_now(),
                                   openems_local.load_settings().get("emelab_flux"))
-            el = c[kind]["el"]
+            el = c[kind]["el_radio"]
             y = c[kind]["y_db"] if c[kind]["y_db"] == c[kind]["y_db"] and el > 0 else None
         except Exception:
             pass

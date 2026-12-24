@@ -78,7 +78,7 @@ def band_row(key: str, s: dict | None, v: venus.VenusNow, sfu: float, bw_hz: flo
     s.setdefault("band_ghz", f)
     D_m, eta = float(s["D_m"]), float(s["eta_ap"])
     hp = analysis.hpbw_of(s)
-    el = max(v.el, 5.0)
+    el = max(v.el_radio, 5.0)
     a = atmos.slant_attenuation(atmos.zenith_attenuation(f, 15.0, 60.0)["total"], el)
     tsys = analysis.tsys_cold(s, atmos.sky_temperature(a, 15.0))["sys"]
     tb = venus.tb(f)
@@ -121,8 +121,8 @@ def windows(day0: datetime, conj, key: str, s: dict | None, lat, lon, h, sfu: fl
             if t < day0:
                 continue
             v = venus.now(t, lat, lon, h)
-            v.el = 90 - abs(lat - v.dec)             # at transit
-            ys.append(((t - timedelta(hours=12), v.dist_au, v.diam_arcsec, v.elong_deg, v.el), band_row(key, s, v, sfu, bw_hz)))
+            v.el_radio = astro.shown_el(90 - abs(lat - v.dec))             # at transit
+            ys.append(((t - timedelta(hours=12), v.dist_au, v.diam_arcsec, v.elong_deg, v.el_radio), band_row(key, s, v, sfu, bw_hz)))
         if not ys:
             continue
         top = max(b["y_mdb"] for _, b in ys)
@@ -169,7 +169,7 @@ def tab(D):
     with left:
         t = viewctl.time_bar("eve", steps=STEPS)
         v = venus.now(t, lat, lon, h)
-        v.el_transit = 90 - abs(lat - v.dec)
+        v.el_transit = astro.shown_el(90 - abs(lat - v.dec))
         up = st.radio("Orientamento", ["zenith", "north"], horizontal=True, key="eve_up",
                       format_func=lambda k: i18n.tr({"zenith": "Zenit in alto (come la vedi)",
                                                      "north": "Nord celeste in alto"}[k]),
@@ -308,19 +308,19 @@ def _now_box(v: venus.VenusNow):
     m[1].metric("Diametro", f"{v.diam_arcsec:.1f}″")
     m[2].metric("Dal Sole", f"{v.elong_deg:.1f}°", help=i18n.tr("Angolo Sole–Venere visto dalla stazione"))
     m[3].metric("Azimut", f"{v.az:.0f}°")
-    m[4].metric("Elevazione", f"{v.el:z.0f}°")
+    m[4].metric("Elevazione", f"{v.el_radio:z.0f}°")
     m[5].metric("Luce (andata)", f"{v.light_time_s / 60:.1f} min",
                 help=i18n.tr("Il rumore che senti adesso è partito da Venere questi minuti fa"))
-    if v.el < 0:
+    if v.el_radio <= 0:
         st.caption("🌑 " + i18n.tr("Venere è sotto l'orizzonte in questo momento: la tabella usa l'elevazione al "
                                    "passaggio in meridiano di oggi") + f" ({v.el_transit:.0f}°).")
 
 
 def _band_table(setups, v, sfu, bw):
-    if v.el < 0:
+    if v.el_radio <= 0:
         import copy
         v = copy.copy(v)
-        v.el = v.el_transit
+        v.el_radio = v.el_transit
     keys = list(setups) or ["10G", "24G", "47G"]
     rows = [band_row(k, setups.get(k), v, sfu, bw) for k in keys]
     head = ["Banda", "Parabola", "T sistema", "T Venere", "ΔT antenna", "Y atteso", "rispetto alla Luna",
@@ -344,7 +344,7 @@ def _band_table(setups, v, sfu, bw):
     st.markdown(f"<table style='width:100%;border-collapse:collapse;font-size:0.92rem'><tr>{th}</tr>{tr}</table>",
                 unsafe_allow_html=True)
     st.markdown(f"<span style='color:{ASSUMED_COLOR};font-size:0.82rem'>● " + html.escape(i18n.tr("presunto")) +
-                " · " + html.escape(i18n.tr("Sole a 15.4 GHz")) + f" {sfu:.0f} SFU, " +
+                " · " + html.escape(i18n.tr("atmosfera standard 15 °C, 60 %")) + " · " + html.escape(i18n.tr("Sole a 15.4 GHz")) + f" {sfu:.0f} SFU, " +
                 html.escape(i18n.tr("lobi laterali dall'inviluppo ITU-R 29 − 25 log θ")) + " · " +
                 html.escape(i18n.tr("5σ con commutazione ON/OFF e banda di misura")) +
                 f" {bw / 1e6:g} MHz: " + html.escape(i18n.tr("il limite vero è la stabilità del guadagno")) +
@@ -497,7 +497,7 @@ def target_expected(tk: str, key: str, s: dict | None, t: datetime, lat, lon, h,
     pos = target_now(tk, t, lat, lon, h)
     el = pos["el"]
     if el < 10:
-        el = 90 - abs(lat - _dec_of(tk, t))
+        el = astro.shown_el(90 - abs(lat - _dec_of(tk, t)))
     tsys, a = _tsys(ss, f, el)
     D_m, eta = float(ss["D_m"]), float(ss["eta_ap"])
     if tk == "venus":
@@ -608,7 +608,7 @@ def _targets_table(rows, key, lat, lon, h):
                 unsafe_allow_html=True)
     st.markdown(f"<span style='color:{ASSUMED_COLOR};font-size:0.8rem'>● " + html.escape(i18n.tr(
         "presunto: flussi di Baars et al. 1977 con il calo secolare di Cas A e Tau A; Luna a temperatura media; sotto i 10° di elevazione ΔT e Y sono quelli del punto più alto di oggi")) +
-        "</span>", unsafe_allow_html=True)
+        " · " + html.escape(i18n.tr("atmosfera standard 15 °C, 60 %")) + "</span>", unsafe_allow_html=True)
 
 
 @_frag(2)

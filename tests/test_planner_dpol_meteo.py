@@ -1,6 +1,8 @@
 """0.1.30: the Planner windows with Dpol and the weather (rain and clouds) at both ends."""
 from datetime import datetime, timedelta, timezone
 
+import pytest
+
 
 def test_weather_quality_rain_both_sides():
     from emelab import planner
@@ -76,3 +78,29 @@ def test_moon_elevation_is_the_same_in_every_tab():
            next(b for b in skydome.bodies(t, lat, lon, 0.0, 24.048) if b["name"] == "Luna")["el_radio"],
            dpol.world(t, (lat, lon), 10.0)["me_el_radio"]]
     assert 5 < want < 15 and all(abs(g - want) < 0.03 for g in got), (want, got)
+
+
+def test_low_target_has_one_elevation_and_the_log_shows_it_too():
+    """EVE wrote Venus' elevation without refraction at the top and with it in the table; so did the QSO log and its statistics."""
+    import copy
+
+    from emelab import astro, logbook, ui_eve, venus
+    t = datetime(2026, 12, 24, 17, 10, tzinfo=timezone.utc)
+    b = astro.sky(t, 41.8, 12.6, 0.0).moon
+    assert astro.shown_el(b.el) == pytest.approx(b.el_radio, abs=0.01) and astro.shown_el(None) is None
+    assert logbook.statistics([{"utc": t, "band": "24G", "calc": {"moon_el": b.el}}])["moon_el"]["median"] == pytest.approx(b.el_radio, abs=0.01)
+    v = venus.now(t, 41.8, 12.6, 0.0)
+    lo, hi = copy.copy(v), copy.copy(v)
+    lo.el_radio, hi.el_radio = 8.0, 50.0
+    assert ui_eve.band_row("24G", None, lo, 100.0, 1e6)["atm_db"] > ui_eve.band_row("24G", None, hi, 100.0, 1e6)["atm_db"]
+
+
+def test_expected_noise_uses_the_weather_of_now(monkeypatch):
+    """Sun/Moon Noise gave the expected Y with a standard air while Moon and New measurement used the weather of now."""
+    from emelab import analysis, ui_moon, ui_noise
+    seen = []
+    monkeypatch.setattr(ui_moon, "_weather_now", lambda: {"t_c": 3.0, "rh": 90.0, "p_hpa": 1000.0})
+    monkeypatch.setattr(ui_noise.active, "setup", lambda D: {"band_ghz": 24.048, "D_m": 2.4})
+    monkeypatch.setattr(analysis, "snapshot", lambda s, u, t, wx, f: seen.append(wx) or {"moon": {"el_radio": 20.0, "y_db": 2.5}})
+    D = type("D", (), {"station": lambda self: {"lat": 41.8, "lon": 12.6}})()
+    assert ui_noise._expected(D, "moon", with_el=True) == (2.5, 20.0) and seen[0]["rh"] == 90.0

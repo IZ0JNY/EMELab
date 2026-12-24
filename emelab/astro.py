@@ -75,6 +75,11 @@ def radio_refraction_deg(el_deg: float, h_km: float = 0.0) -> float:
                   + 0.008583 * h_km ** 2)
 
 
+def shown_el(el_deg: float | None) -> float | None:
+    """Elevation as the pages show it (with radio refraction) from a geometric one, e.g. that of a QSO in the log."""
+    return el_deg if el_deg is None or not el_deg > -1 else el_deg + radio_refraction_deg(el_deg)
+
+
 @dataclass
 class Body:
     az: float            # degrees from north, clockwise

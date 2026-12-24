@@ -593,8 +593,8 @@ def _body(D, stn):
     m[2].metric("Rumore dagli altri corpi", f"{tot:.2f} K", f"{10 * math.log10((tsys + tot) / tsys):+z.2f} dB " +
                 i18n.tr("su Tsys"), delta_color="inverse" if tot > 1 else "off")
     m[3].metric("Cielo (atmosfera) a quella EL", f"{t_atm:.0f} K", delta_color="off")
-    if tg["el"] < 0:
-        st.warning(i18n.tr("Il puntamento è sotto l'orizzonte") + f" (EL {tg['el']:z.1f}°).")
+    if tg["el_radio"] < 0:
+        st.warning(i18n.tr("Il puntamento è sotto l'orizzonte") + f" (EL {tg['el_radio']:z.1f}°).")
     if not trk_dd:
         worst = vis_rows[0] if vis_rows else None
         if worst and worst["dt_k"] >= 1:

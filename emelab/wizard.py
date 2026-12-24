@@ -106,7 +106,7 @@ def _close(cur, bands, at):
     geo = astro.moon_geocentric_km(tb)
     spreads = {f: (min(s.spread_hz_per_ghz for _, s in sm) * f, max(s.spread_hz_per_ghz for _, s in sm) * f) for f in bands}
     return {"start": sm[0][0], "end": sm[-1][0], "hours": (sm[-1][0] - sm[0][0]).total_seconds() / 3600,
-            "best_utc": tb, "best_el": sb.moon.el, "best_az": sb.moon.az, "dist_km": sb.moon.dist_km,
+            "best_utc": tb, "best_el": sb.moon.el_radio, "best_az": sb.moon.az, "dist_km": sb.moon.dist_km,
             "perigee_db": -40 * math.log10(geo / PERIGEE_KM), "spread": spreads,
             "sun_moon_min": min(s.sun_moon_deg for _, s in sm), "phase_deg": sb.moon_phase_deg}
 

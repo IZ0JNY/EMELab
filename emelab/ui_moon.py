@@ -182,7 +182,7 @@ def _live(D, stn):
     st.caption(i18n.tr("Vista da") + f" {stn.get('callsign') or ''} {stn.get('locator') or ''} · " +
                i18n.tr("si aggiorna da sola ogni 30 secondi"))
     if n["el_radio"] < 0:
-        st.warning(i18n.tr("La Luna è sotto l'orizzonte") + f" (EL {n['el']:z.1f}°).")
+        st.warning(i18n.tr("La Luna è sotto l'orizzonte") + f" (EL {n['el_radio']:z.1f}°).")
 
     ph = n["phase"]
     c = st.columns(4)
