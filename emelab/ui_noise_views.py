@@ -232,7 +232,7 @@ def suggest(t: datetime, lat: float, lon: float, h: float, f: float, D_m: float,
     bl = skydome.bodies(t, lat, lon, h, f)
     mo = next(b for b in bl if b["kind"] == "moon")
     hp = sky.hpbw_deg(f, D_m, taper)
-    el = mo["el"] if mo["el"] >= 20 else 40.0
+    el = mo["el_radio"] if mo["el"] >= 20 else 40.0            # as the pages and the dish show it
     ref_az = mo["az"] if mo["el"] >= 20 else 180.0
     gal = gal if gal is not None else skydome.radec_to_azel(skydome.galactic_plane(361), t, lat, lon)
     best = None

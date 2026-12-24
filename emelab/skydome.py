@@ -188,6 +188,14 @@ def gmax_dbi(f_ghz: float, D_m: float, eta_ap: float) -> float:
     return 10 * math.log10(eta_ap * (math.pi * D_m / lam) ** 2)
 
 
+def _geometric_el(el_radio: float, h_m: float = 0.0) -> float:
+    """The direction (without the refraction) that a dish at this elevation looks at."""
+    el = el_radio
+    for _ in range(6):
+        el = el_radio - astro.radio_refraction_deg(el, h_m / 1000)
+    return el if el > -1 else el_radio
+
+
 def noise_when_pointing(target: str, dt: datetime, lat: float, lon: float, h_m: float, f_ghz: float, D_m: float,
                         eta_ap: float, edge_taper_db: float = 12.0, sun_sfu: float | None = None,
                         moon_tb: float | None = None, bl: list[dict] | None = None,
@@ -201,9 +209,10 @@ def noise_when_pointing(target: str, dt: datetime, lat: float, lon: float, h_m: 
     g = gmax_dbi(f_ghz, D_m, eta_ap)
     if az_el is not None:
         az, el = float(az_el[0]) % 360.0, float(az_el[1])
-        a, e = math.radians(az), math.radians(el)
+        geo = _geometric_el(el, h_m)                    # the dish points where the waves come from: refraction taken off
+        a, e = math.radians(az), math.radians(geo)
         u = astro._enu(lat, lon).T @ np.array([math.sin(a) * math.cos(e), math.cos(a) * math.cos(e), math.sin(e)])
-        tgt = {"name": "Parabola", "kind": "dish", "az": az, "el": el, "el_radio": el, "u": _unit(u), "diam_deg": 0.0}
+        tgt = {"name": "Parabola", "kind": "dish", "az": az, "el": geo, "el_radio": el, "u": _unit(u), "diam_deg": 0.0}
     else:
         tgt = next(b for b in bl if b["name"] == target)
     rows = []

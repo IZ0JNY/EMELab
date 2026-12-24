@@ -13,7 +13,7 @@ from datetime import datetime, timedelta, timezone
 import plotly.graph_objects as go
 import streamlit as _st
 
-from emelab import i18n, logbook as lb, moon, planner, wxpath
+from emelab import astro, i18n, logbook as lb, moon, planner, wxpath
 from emelab import settings as openems_local
 from emelab.stations import band_label
 
@@ -122,8 +122,8 @@ def _sky_plot(track, now_d, hz):
         fig.add_trace(go.Scatterpolar(r=[90 - now_d["el_radio"]], theta=[now_d["az"]], mode="markers+text",
                                       marker=dict(size=18, color="#f5f0d0", line=dict(color="#555", width=1)),
                                       text=["🌙"], textposition="top center", name=i18n.tr("Luna adesso")))
-    if now_d["sun_el"] > -2:
-        fig.add_trace(go.Scatterpolar(r=[90 - now_d["sun_el"]], theta=[now_d["sun_az"]], mode="markers",
+    if now_d["sun_el"] > -2:                                   # with the refraction, like the Moon
+        fig.add_trace(go.Scatterpolar(r=[90 - astro.shown_el(now_d["sun_el"])], theta=[now_d["sun_az"]], mode="markers",
                                       marker=dict(size=16, color="#ffb300"), name=i18n.tr("Sole adesso")))
     fig.update_layout(polar=dict(angularaxis=dict(direction="clockwise", rotation=90, tickvals=[0, 90, 180, 270],
                                                   ticktext=["N", "E", "S", "W" if i18n.get_lang() == "en" else "O"]),

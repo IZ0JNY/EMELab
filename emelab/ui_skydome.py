@@ -229,7 +229,7 @@ def _dome(bl, f, wx, tracks, hz, tgt, hp, mw, stars, ecl, point=None, degrees=Fa
             fig.add_trace(go.Scatter(x=xs, y=ys, mode="lines", line=dict(color=col.format(alpha), width=1.6),
                                      name=f"{ICON[name]} " + i18n.tr(label), hoverinfo="skip", legendgroup=name + label))
         marks = [(t, a, e) for t, a, e in tr if e > 4 and t.minute < 10 and t.hour % 3 == 0          # lower, the horizon cuts it
-                 and not any(b["el"] > 0 and abs(b["az"] - a) < 12 and -4 < e - b["el"] < 12 for b in bl)]   # not under a name
+                 and not any(b["el_radio"] > 0 and abs(b["az"] - a) < 12 and -4 < e - b["el_radio"] < 12 for b in bl)]   # not under a name
         marks = [m for i, m in enumerate(marks)       # 24 h: the first and the last hour are the same, one over the other
                  if not any(n[0].hour == m[0].hour and abs(n[1] - m[1]) < 6 for n in marks[i + 1:])]
         fig.add_trace(go.Scatter(x=[a for _, a, _ in marks], y=[e for _, _, e in marks], mode="text", showlegend=False,
@@ -242,7 +242,7 @@ def _dome(bl, f, wx, tracks, hz, tgt, hp, mw, stars, ecl, point=None, degrees=Fa
         fig.add_trace(go.Scatter(x=a, y=[min(wizard.el_min(hz, x), 90) for x in a], fill="tozeroy", mode="lines",
                                  line=dict(color="#6d4c41", width=1.5), fillcolor=f"rgba({rgb},{0.85 * night + 0.22 * day:.2f})",
                                  name=i18n.tr("Orizzonte libero"), hoverinfo="skip"))
-    vis = [b for b in bl if b["el"] > 0]
+    vis = [b for b in bl if b["el_radio"] > 0]        # drawn at the elevation the pages show
     rank = {"sun": 0, "moon": 1, "planet": 2}
     near = [("🎯 " + "x" * len(point[2]), point[0], point[1])] if point and point[1] > -1 else []      # the dish first
     cross = [n[0] for n in near]
@@ -250,26 +250,26 @@ def _dome(bl, f, wx, tracks, hz, tgt, hp, mw, stars, ecl, point=None, degrees=Fa
         near.append((mark[2], mark[0], mark[1]))
         if point and abs(point[0] - mark[0]) < 8 and abs(point[1] - mark[1]) < 8:
             cross.append(mark[2])
-    side = _label_sides(near + [(b["name"], b["az"], b["el"]) for b in
+    side = _label_sides(near + [(b["name"], b["az"], b["el_radio"]) for b in
                                 sorted(vis, key=lambda b: (rank.get(b["kind"], 3), -(b.get("flux_jy") or 0)))],
                         [(s[1], s[2]) for s in st_up], cross)
     for b in vis:
         hov = f"{_icon(b)} {i18n.tr(b['name'])}<br>AZ {b['az']:.1f}° · EL {b['el_radio']:z.1f}°"
         if b["kind"] == "sun":
-            _glow(fig, [b["az"]], [b["el"]], "#ffb300", [70, 44, 26], [0.10, 0.25, 1.0], i18n.tr("Sole"),
+            _glow(fig, [b["az"]], [b["el_radio"]], "#ffb300", [70, 44, 26], [0.10, 0.25, 1.0], i18n.tr("Sole"),
                   ["☀️ " + i18n.tr("Sole")], hov, side=side[b["name"]])
         elif b["kind"] == "moon":
-            _glow(fig, [b["az"]], [b["el"]], "#f2efe2", [56, 34, 22], [0.08, 0.22, 1.0], i18n.tr("Luna"),
+            _glow(fig, [b["az"]], [b["el_radio"]], "#f2efe2", [56, 34, 22], [0.08, 0.22, 1.0], i18n.tr("Luna"),
                   ["🌙 " + i18n.tr("Luna")], hov, line=dict(color="#bdbdbd", width=1), side=side[b["name"]])
         elif b["kind"] == "planet":
-            _glow(fig, [b["az"]], [b["el"]], PLANET_COL.get(b["name"], "#26a69a"), [22, 9], [0.25, 1.0], None,
+            _glow(fig, [b["az"]], [b["el_radio"]], PLANET_COL.get(b["name"], "#26a69a"), [22, 9], [0.25, 1.0], None,
                   [i18n.tr(b["name"])], hov, side=side[b["name"]])
         elif b.get("bh"):
-            _glow(fig, [b["az"]], [b["el"]], "#ff8c1a", [30, 20], [0.12, 0.28], None, None, None)
-            _glow(fig, [b["az"]], [b["el"]], "#000000", [12], [1.0], None, [b["name"]],
+            _glow(fig, [b["az"]], [b["el_radio"]], "#ff8c1a", [30, 20], [0.12, 0.28], None, None, None)
+            _glow(fig, [b["az"]], [b["el_radio"]], "#000000", [12], [1.0], None, [b["name"]],
                   hov + "<br>" + i18n.tr(b.get("bh_note", "")), line=dict(color="#ffb347", width=2.5), side=side[b["name"]])
         else:
-            _glow(fig, [b["az"]], [b["el"]], "#c77dff", [22, 10], [0.25, 1.0], None, [b["name"]],
+            _glow(fig, [b["az"]], [b["el_radio"]], "#c77dff", [22, 10], [0.25, 1.0], None, [b["name"]],
                   hov + f"<br>{b['flux_jy']:.0f} Jy", symbol="diamond", side=side[b["name"]])
     for tr in [t for t in fig.data if t.type == "scatter" and t.mode == "markers+text"]:   # names over every symbol
         fig.add_trace(go.Scatter(x=tr.x, y=tr.y, mode="markers+text", text=tr.text, textposition=tr.textposition,
@@ -300,7 +300,7 @@ def _dome(bl, f, wx, tracks, hz, tgt, hp, mw, stars, ecl, point=None, degrees=Fa
     if sun:
         phase = phase_name(sun["el"])
         fig.add_annotation(x=0.005, y=0.99, xref="paper", yref="paper", xanchor="left", yanchor="top", showarrow=False,
-                           text=f"{phase} · {i18n.tr('Sole a')} {sun['el']:+z.0f}°", font=dict(color=FG, size=12),
+                           text=f"{phase} · {i18n.tr('Sole a')} {sun['el_radio']:+z.0f}°", font=dict(color=FG, size=12),
                            bgcolor="rgba(0,0,0,0.25)" if day < 0.5 else "rgba(255,255,255,0.45)")
     fig.update_layout(height=560, margin=dict(l=10, r=10, t=10, b=10), plot_bgcolor=bg, paper_bgcolor=bg, uirevision="sd",
                       font=dict(color=FG), hoverlabel=dict(bgcolor="#111a33", font=dict(color=FG)),
@@ -403,7 +403,7 @@ def _background(t, lat, lon, h):
     refresh every 3 s only moves the dish and the bodies near it."""
     from emelab import astro
     trk = astro.track(t - timedelta(hours=TRACK_BACK_H), TRACK_BACK_H + TRACK_FWD_H, 10.0, lat, lon, h)
-    tracks = {"Luna": [(s.t, s.moon.az, s.moon.el) for s in trk], "Sole": [(s.t, s.sun.az, s.sun.el) for s in trk]}
+    tracks = {"Luna": [(s.t, s.moon.az, s.moon.el_radio) for s in trk], "Sole": [(s.t, s.sun.az, s.sun.el_radio) for s in trk]}
     mw_rd = skydome.milky_way()
     mw = [(a, e, w) for (a, e), (_, _, w) in zip(skydome.radec_to_azel([(r, d) for r, d, _ in mw_rd], t, lat, lon), mw_rd)]
     stars = [(n, a, e, m) for (n, _, _, m), (a, e) in
@@ -579,7 +579,7 @@ def _body(D, stn):
                        f" ({sum(r['dt_k'] for r in vis_rows):.2f} K " + i18n.tr("in tutto") + ").")
     tracks, mw, stars, ecl = _background(t.replace(second=0), lat, lon, h)
     hz = openems_local.load_settings().get("horizon") or None
-    point = (tg["az"], tg["el"], "🎯 " + i18n.tr("Parabola")) if az_el is not None else None
+    point = (tg["az"], tg["el_radio"], "🎯 " + i18n.tr("Parabola")) if az_el is not None else None
     st.plotly_chart(_dome(bl, f, wx, tracks, hz, tg, res["hpbw"], mw, stars, ecl, point,
                           degrees=az_el is not None), width="stretch", key="sd_dome", theme=None)
 

@@ -946,6 +946,12 @@ def _r(v, n=2):
     return round(v, n) if n else int(round(v))           # no decimals asked: 715, not 715.0
 
 
+def _calc_el(r: dict, src: str) -> float:
+    """Elevation of the source of a measurement as the log shows it (with radio refraction)."""
+    b = r["calc"][src]
+    return b.get("el_radio", astro.shown_el(b["el"]))
+
+
 def _measure_source(kind) -> str | None:
     """The body a measurement is aimed at: its AZ/EL and distance go with it. None (cold sky, ground, focusing, other)
     when the kind does not say it: the table showed the direction of the Sun, even below the horizon."""
@@ -984,7 +990,7 @@ def _analysis(D):
     sun = [(r, e) for r, e in ev if "gt_delta" in e]
     if sun:
         c = st.columns(2)
-        fig = go.Figure(go.Scatter(x=[r["calc"]["sun"]["el"] for r, _ in sun], y=[e["gt_delta"] for _, e in sun],
+        fig = go.Figure(go.Scatter(x=[_calc_el(r, "sun") for r, _ in sun], y=[e["gt_delta"] for _, e in sun],
                                    mode="markers", marker=dict(size=9, color=[r.get("rh") for r, _ in sun],
                                    colorscale="Viridis", showscale=True, colorbar=dict(title="UR %"))))
         fig.add_hline(y=0, line_dash="dot")
@@ -1013,7 +1019,7 @@ def _analysis(D):
     pm = [r for r in rows if r.get("az_off") is not None and r.get("el_off") is not None and r["kind"] in ("sun", "moon")]
     if pm:
         fig = go.Figure(go.Scatter(x=[r["az_off"] for r in pm], y=[r["el_off"] for r in pm], mode="markers",
-                                   text=[r["utc"] for r in pm], marker=dict(size=9, color=[r["calc"][r["kind"]]["el"] for r in pm],
+                                   text=[r["utc"] for r in pm], marker=dict(size=9, color=[_calc_el(r, r["kind"]) for r in pm],
                                    colorscale="Plasma", showscale=True, colorbar=dict(title="EL"))))
         hp = analysis.hpbw_of(setup)
         fig.add_shape(type="circle", x0=-hp / 2, x1=hp / 2, y0=-hp / 2, y1=hp / 2, line=dict(dash="dot"))
@@ -3339,7 +3345,7 @@ def _signal_view(D, stn, setup, band, q65, dxs, use_fc):
     st.plotly_chart(fig, width="stretch")
     b = max(rows, key=lambda r: r["margin_db"])
     hb = b["detail"][0]
-    st.markdown(f"{i18n.tr('Momento migliore')}: **{b['utc']:%H:%M} UTC** · EL {b['el_a']:.0f}° / {b['el_b']:.0f}° · "
+    st.markdown(f"{i18n.tr('Momento migliore')}: **{b['utc']:%H:%M} UTC** · EL {astro.shown_el(b['el_a']):.0f}° / {astro.shown_el(b['el_b']):.0f}° · "
                 f"spread {b['spread_hz']:.0f} Hz · **Q65-{b['mode']}** · Dpol {b['dpol_deg']:+z.0f}° ({b['pol_a']}/{b['pol_b']}: " +
                 i18n.tr("perdita di polarizzazione") + f" {b['pol_loss_db']:.1f} dB) · " + i18n.tr("perdita di tratta") +
                 f" {hb['path_loss_db']:.1f} dB · " + i18n.tr("fasci sulla Luna") + f" {hb['bwf_db']:.1f} dB · Tsys {hb['tsys_K']:.0f} K")

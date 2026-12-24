@@ -48,7 +48,6 @@ LABELS = {
     "cloud_pct": "Nuvole (%)",
     "moon_a_slant_db": "Attenuazione verso la Luna (dB)",
     "moon_diam_deg": "Diametro Luna (°)",
-    "moon_el_radio": "Elevazione radio Luna (°)",
     "moon_ra": "Ascensione retta Luna (°)",
     "moon_t_sky": "Temperatura di cielo verso la Luna (K)",
     "moon_t_src": "Rumore Luna nel fascio (K)",
@@ -57,7 +56,6 @@ LABELS = {
     "moon_y_db": "Y Luna atteso (dB)",
     "sun_a_slant_db": "Attenuazione verso il Sole (dB)",
     "sun_diam_deg": "Diametro Sole (°)",
-    "sun_el_radio": "Elevazione radio Sole (°)",
     "sun_ra": "Ascensione retta Sole (°)",
     "sun_t_sky": "Temperatura di cielo verso il Sole (K)",
     "sun_t_src": "Rumore Sole nel fascio (K)",
@@ -69,8 +67,9 @@ LABELS = {
     "sun_dec": "Declinazione Sole (°)",
     "sun_dist_km": "Distanza Sole (km)",
 }
-# model constants and the band written twice: nothing to plot
-_SKIP = {"f_ghz", "moon_tb_t0", "moon_tb_t1", "moon_tb_lag_deg", "moon_tb_model_band", "moon_tb_min", "moon_tb_max"}
+# model constants, the band and the elevations written twice: nothing to plot
+_SKIP = {"f_ghz", "moon_el_radio", "sun_el_radio", "moon_tb_t0", "moon_tb_t1", "moon_tb_lag_deg", "moon_tb_model_band",
+         "moon_tb_min", "moon_tb_max"}
 FITS = {"none": "Nessuna", "linear": "Lineare", "poly2": "Polinomiale di 2° grado", "poly3": "Polinomiale di 3° grado",
         "loess": "LOESS (tendenza locale)", "bins": "Mediane per classi"}
 
@@ -131,7 +130,7 @@ def rows_from_measurements(ms: list[dict]) -> list[dict]:
             for k, v in (calc.get(part) or {}).items():
                 x = _num(v)
                 if x is not None:
-                    r[f"{part}_{k}"] = x
+                    r[f"{part}_{k}"] = astro.shown_el(x) if k == "el" else x
         for k, v in calc.items():
             x = _num(v) if not isinstance(v, dict) else None
             if x is not None:

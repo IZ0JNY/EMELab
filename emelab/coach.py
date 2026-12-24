@@ -52,7 +52,7 @@ def suggestions(D: edb.DB, now: datetime | None = None) -> list[dict]:
             add(80, f"{tag}: registra almeno 3 misure di rumore solare (oggi ne hai {len(sun)}): servono per la prima "
                     "stima dell'efficienza e del G/T reali.")
         else:
-            els = sorted((r.get("calc") or {}).get("sun", {}).get("el") or 0 for r in sun)
+            els = sorted(astro.shown_el((r.get("calc") or {}).get("sun", {}).get("el") or 0) for r in sun)      # as the pages show it
             if els and els[-1] - els[0] < 15:
                 add(60, f"{tag}: le misure di Sole sono tutte tra {els[0]:.0f}° e {els[-1]:.0f}° di elevazione: misura "
                         "anche più in alto e più in basso per separare atmosfera, rumore di terra e stazione.")
