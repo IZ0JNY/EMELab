@@ -15,6 +15,11 @@ ST = {"lat": 41.525, "lon": 13.274, "height_m": 100}
 UP = datetime(2026, 12, 22, 20, 0, tzinfo=timezone.utc)      # Moon at AZ 115 EL 63
 
 
+def arrived(d):
+    """Both axes: with the azimuth alone the elevation could still be on its way, and a test took it for a movement."""
+    return abs(d.last["err_az"]) < .01 and abs(d.last["err_el"]) < .01
+
+
 def until(f, t=6.0):
     t0 = time.monotonic()
     while time.monotonic() - t0 < t:
@@ -556,7 +561,7 @@ def test_apply_offset_that_is_not_written_changes_nothing(rig, fault, tracking):
     d.set_offset(0.3, -0.2)
     if tracking:
         d.track("moon", ST)
-        assert until(lambda: abs(d.last["err_az"]) < .01)
+        assert until(lambda: arrived(d))
     zero, here = f.param(2, "OffSet"), _place(f)
     f.faults.add(fault)
     d.apply_offset()
@@ -570,7 +575,7 @@ def test_apply_offset_when_only_one_axis_is_written(rig):
     d, f = rig(az=115.3, el=62.8, speed=20)
     d.set_offset(0.3, -0.2)
     d.track("moon", ST)
-    assert until(lambda: abs(d.last["err_az"]) < .01)
+    assert until(lambda: arrived(d))
     f.faults.add("refuse_el")
     d.apply_offset()
     assert until(lambda: not d.applying, 10)
@@ -581,7 +586,7 @@ def test_stop_ends_apply_offset(rig):
     d, f = rig(az=115.3, el=62.8, speed=20)
     d.set_offset(0.3, 0.0)
     d.track("moon", ST)
-    assert until(lambda: abs(d.last["err_az"]) < .01)
+    assert until(lambda: arrived(d))
     zero, n = f.param(2, "OffSet"), len(f.positions)
     d.apply_offset()
     time.sleep(0.1)
@@ -598,7 +603,7 @@ def test_stop_wins_at_any_moment_of_apply_offset(rig, monkeypatch, when):
     d, f = rig(az=115.3, el=62.8, speed=20)
     d.set_offset(0.3, 0.0)
     d.track("moon", ST)
-    assert until(lambda: abs(d.last["err_az"]) < .01)
+    assert until(lambda: arrived(d))
     zero, pressed = f.param(2, "OffSet"), []
 
     def his_stop():
@@ -632,7 +637,7 @@ def test_a_stop_in_the_middle_of_a_tracking_step_is_one_stop(rig, monkeypatch, w
     d, f = rig(az=115.3, el=62.8, speed=20)
     d.set_offset(0.3, 0.0)
     d.track("moon", ST)
-    assert until(lambda: abs(d.last["err_az"]) < .01)
+    assert until(lambda: arrived(d))
     real, hit, stops = getattr(d, where), [], []
 
     def slow(*a, **k):
@@ -676,7 +681,7 @@ def test_large_apply_asks_the_limits_again(rig):
     d, f = rig(az=115.3, el=62.8, speed=20)
     d.set_offset(1.5, 0.0)
     d.track("moon", ST)
-    assert until(lambda: abs(d.last["err_az"]) < .01)
+    assert until(lambda: arrived(d))
     d.apply_offset()
     assert until(lambda: not d.applying, 10)
     assert d.off["az"] == 0.0 and not d.armed and not d.motion and "conferma" in d.message and "limiti" in d.message
@@ -711,7 +716,7 @@ def test_stop_wins_against_every_command_of_the_same_instant(rig, monkeypatch, c
     d, f = rig(az=115.3, el=62.8, speed=20)
     d.set_offset(0.3, 0.0)
     d.track("moon", ST)
-    assert until(lambda: abs(d.last["err_az"]) < .01)
+    assert until(lambda: arrived(d))
     zero, order, ran = f.param(2, "OffSet"), d._order_stop, []
 
     def press():
@@ -783,7 +788,8 @@ def test_a_controller_silent_for_good_ends_the_noise_centring(rig, monkeypatch):
     job.start()
     assert until(lambda: len(job.cells) >= 1, 20)
     f.faults.add("silent")
-    assert until(lambda: job.state != "in corso", 12)
+    assert until(lambda: not d.armed, 8)                     # the motors are locked at once…
+    assert until(lambda: job.state != "in corso", 30)        # …the job may wait for the STOP orders repeated on the dead cable
     assert job.state == "fermata" and not d.armed and not d.motion and d.off["az"] == pytest.approx(0, abs=2e-3)
 
 
