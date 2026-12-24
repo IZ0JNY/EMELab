@@ -237,6 +237,11 @@ def probability(margin_db: float, sigma_db: float = SIGMA_LOGISTIC_DB) -> float:
     return 1 / (1 + math.exp(-margin_db / sigma_db))
 
 
+def percent(p: float) -> str:
+    """A QSO probability as every tab writes it: never 100 %, it is an estimate."""
+    return f"{min(100 * p, 99):.0f} %"
+
+
 def best_link(passes: list[list[datetime]], link) -> dict | None:
     """The moment with the highest margin among the times of one or more Moon passes (link(t) → link_at). Along a pass the
     margin changes slowly: one time in four and the last one, then the times around the best of them."""

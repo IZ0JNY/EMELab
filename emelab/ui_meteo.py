@@ -195,7 +195,7 @@ def _summary(rows, wins, who, band, mode, my_loc, dx_loc):
     _metric(m[0], "Ora migliore (UTC)", b["utc"].strftime("%d/%m %H:%M"),
                 i18n.tr("da te") + f" {_hm(b['utc'], *my_loc)} · {who} {_hm(b['utc'], *dx_loc)}")
     _metric(m[1], i18n.tr("Margine") + f" Q65-{mode}", f"{b['margin_db']:+z.1f} dB",
-                f"{100 * dx.probability(b['margin_db']):.0f} % " + i18n.tr("probabilità"))
+                dx.percent(dx.probability(b['margin_db'])) + " " + i18n.tr("probabilità"))
     _metric(m[2], "Lo ricevi (RX)", f"{b['rx_db']:+z.1f} dB", i18n.tr("sereno") + f" {b['rx_clear_db']:+z.1f} dB")
     _metric(m[3], "Ti riceve (TX)", f"{b['tx_db']:+z.1f} dB", i18n.tr("sereno") + f" {b['tx_clear_db']:+z.1f} dB")
     _metric(m[4], "Tua eco", f"{b['echo_db']:+z.1f} dB", i18n.tr("sereno") + f" {b['echo_clear_db']:+z.1f} dB")

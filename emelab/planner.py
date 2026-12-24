@@ -14,6 +14,7 @@ def windows(station: dict, setup: dict, start: datetime, days: int = 14, step_mi
     """Samples every step_min minutes while the Moon is above min_el and above your free horizon (sectors of azimuth
     with their lowest usable elevation, see wizard.el_min), and above the partner's horizon. The passes under way at the
     start and at the end of the period are whole, so that each one begins and ends when the Moon does."""
+    from . import wxpath
     from .wizard import el_min
     start = astro.utc(start)
     wx_by_hour = {w["utc"].replace(minute=0, second=0, microsecond=0): w for w in (wx_series or [])}
@@ -28,7 +29,7 @@ def windows(station: dict, setup: dict, start: datetime, days: int = 14, step_mi
             pel = ps.moon.el
             if pel < partner_min_el:
                 return None
-        wx = wx_by_hour.get(t.replace(minute=0, second=0, microsecond=0))
+        wx = wxpath.wx_at(wx_by_hour, t)
         c = analysis.snapshot(station, setup, t, wx)
         return {"utc": t, "el": s.moon.el, "az": s.moon.az, "dist_km": s.moon.dist_km, "partner_el": pel,
                 "sun_moon_deg": s.sun_moon_deg, "spread_hz": c["spread_hz"], "doppler_hz": c["doppler_hz"],
@@ -157,10 +158,9 @@ def weather_quality(f_ghz: float, row: dict, series_me: list[dict] | None, serie
     attenuation towards the Moon at each end with gases, clouds and rain (ITU-R P.676/P.840/P.838/P.618, the same
     model as the 🌧️ Meteo e pioggia tab, 0.1.30) → ✅ good / ⚠️ fair / ❌ poor."""
     from . import wxpath
-    t = row["best_utc"].replace(minute=0, second=0, microsecond=0)
 
     def at(series):
-        return next((w for w in series or [] if w["utc"] == t), None)
+        return wxpath.wx_at({w["utc"]: w for w in series or []}, row["best_utc"])
     me_w, dxw = at(series_me), at(series_dx)
     out = {"label": "—"}
     bad = fair = 0

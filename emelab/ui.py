@@ -1261,7 +1261,7 @@ def _planner_detail(D, stn, setup, smp, row, dxs, step_min: int = 30):
                            offset_db=offset)
             d.update({"Ora locale DX": lt[0].strftime("%H:%M") + ("*" if lt[2] else ""),
                       "Luna dal DX AZ/EL (°)": f"{mb['az_dx']:.0f} / {mb['el_dx']:.0f}",
-                      "Probabilità QSO": f"{100 * dx.probability(k['margin_db']):.0f} %" if k else "–",
+                      "Probabilità QSO": dx.percent(dx.probability(k['margin_db'])) if k else "–",
                       "Lo ricevi a (dB)": round(k["snr_a_hears_b"], 1) if k else None,
                       "Ti riceve a (dB)": round(k["snr_b_hears_a"], 1) if k else None,
                       "Margine (dB)": round(k["margin_db"], 1) if k else None, **_dpol_cols(k)})
@@ -1413,7 +1413,7 @@ def _planner_qso(D, stn, setup, rows, dxs):
 
 def _qso_cols(r, dxs) -> dict:
     """Planner table columns with the other station: QSO probability, its best moment, the time there and the Moon."""
-    from emelab import tz
+    from emelab import dx, tz
     if not dxs or "qso" not in r:
         return {}
     q = r["qso"]
@@ -1421,7 +1421,7 @@ def _qso_cols(r, dxs) -> dict:
         return {"Probabilità QSO": "–", "Momento migliore QSO (UTC)": "", "Ora locale DX": "",
                 "Luna da te AZ/EL (°)": "", "Luna dal DX AZ/EL (°)": ""}
     lt, zn, ass = tz.local_time(dxs["loc"][0], dxs["loc"][1], q["utc"])
-    return {"Probabilità QSO": f"{100 * q['probability']:.0f} %", "Momento migliore QSO (UTC)": q["utc"].strftime("%Y-%m-%d %H:%M"),
+    return {"Probabilità QSO": dx.percent(q['probability']), "Momento migliore QSO (UTC)": q["utc"].strftime("%Y-%m-%d %H:%M"),
             "Ora locale DX": lt.strftime("%H:%M") + ("*" if ass else ""),
             "Luna da te AZ/EL (°)": f"{q['az_me']:.0f} / {q['el_me']:.0f}",
             "Luna dal DX AZ/EL (°)": f"{q['az_dx']:.0f} / {q['el_dx']:.0f}",
@@ -1454,7 +1454,7 @@ def _planner_now(D, stn, setup, dxs):
                 zn + (" · " + i18n.tr("presunto") if ass else ""), delta_color="off", delta_arrow="off")
     m[1].metric("Luna da te adesso (AZ/EL)", f"{mb['az_me']:.0f}° / {mb['el_me']:.0f}°")
     m[2].metric("Luna dal DX adesso (AZ/EL)", f"{mb['az_dx']:.0f}° / {mb['el_dx']:.0f}°")
-    m[3].metric("Probabilità di QSO adesso", f"{100 * dx.probability(k['margin_db']):.0f} %" if k else "–",
+    m[3].metric("Probabilità di QSO adesso", dx.percent(dx.probability(k['margin_db'])) if k else "–",
                 None if k else i18n.tr("Luna dietro i tuoi ostacoli" if hidden else "Luna non visibile da entrambi"),
                 delta_color="off", delta_arrow="off")
 
@@ -3175,7 +3175,7 @@ def _rank_view(D, stn, s, band, q65):
     rk = _st.session_state.get("sg_rank") if _st.session_state.get("sg_rank_key") == (band, q65) else None
     if rk:
         st.dataframe([{"Nominativo": r["call"], "Locator": r["locator"], "Antenna": r.get("antenna"), "Potenza (W)": r.get("power_w"),
-                       "Probabilità": f"{100 * r['probability']:.0f} %",
+                       "Probabilità": dx.percent(r['probability']),
                        "Momento migliore (UTC)": r["best"]["utc"].strftime("%Y-%m-%d %H:%M") if r["best"] else "–",
                        "Ore in comune": round(r["hours_common"], 1),
                        "Lo ricevi a (dB)": round(r["best"]["snr_a_hears_b"], 1) if r["best"] else None,
@@ -3196,13 +3196,14 @@ def _rank_view(D, stn, s, band, q65):
 
 
 def _wx_day(lat, lon, d0):
-    """Open-Meteo hourly forecast for one UTC day at a place, {hour datetime: values}; kept for the session."""
+    """Open-Meteo hourly forecast for one UTC day at a place (and the next, for the last hour), {hour datetime: values}; kept for the session."""
     key = ("pl_wx", round(lat, 2), round(lon, 2), str(d0))
     S = _st.session_state
     if key not in S:
         t0 = datetime.combine(d0, time(0, 0), tzinfo=timezone.utc)
         try:
-            S[key] = {w["utc"]: w for w in weather.open_meteo_series(lat, lon, t0, 1)}
+            last = (d0 - datetime.now(timezone.utc).date()).days >= 15      # the forecast ends that day
+            S[key] = {w["utc"]: w for w in weather.open_meteo_series(lat, lon, t0, 1 if last else 2)}
         except Exception as e:                     # remembered: no new wait at every click while offline
             S[key] = e
     if isinstance(S[key], Exception):
@@ -3226,7 +3227,7 @@ def _wx_cell(w) -> str:
 def _signal_view(D, stn, setup, band, q65, dxs, use_fc):
     """The signal of one day with the station chosen at the top: SNR both ways, threshold, where the Moon is from
     both stations, local times and the weather at both ends (Open-Meteo, from the locators)."""
-    from emelab import dx, tz, wizard
+    from emelab import dx, tz, wizard, wxpath
     if not dxs:
         st.info("Scegli la stazione corrispondente in alto (nominativo o locator) per vedere il segnale.")
         return
@@ -3273,11 +3274,11 @@ def _signal_view(D, stn, setup, band, q65, dxs, use_fc):
     t0 = datetime.combine(d0, time(0, 0), tzinfo=timezone.utc)
     for i in range(0, 24 * 4):
         t = t0 + timedelta(minutes=15 * i)
-        hr = t.replace(minute=0)
+        w_me, w_dx = wxpath.wx_at(wx_me, t), wxpath.wx_at(wx_dx, t)
         mb = planner.moon_both(t, my_loc, dxs["loc"], h_me)
         if hz and not wizard.visible(hz, mb["az_me"], mb["el_me"]):
             continue                                   # Moon behind your obstacles
-        r = dx.link_at(t, me, my_loc, other, dxs["loc"], band, wx_a=wx_me.get(hr), wx_b=wx_dx.get(hr), h_a=h_me, mode=q65,
+        r = dx.link_at(t, me, my_loc, other, dxs["loc"], band, wx_a=w_me, wx_b=w_dx, h_a=h_me, mode=q65,
                        offset_db=offset)
         if not r:
             continue
@@ -3288,12 +3289,12 @@ def _signal_view(D, stn, setup, band, q65, dxs, use_fc):
                    "Ora locale DX": lt_dx[0].strftime("%H:%M") + ("*" if lt_dx[2] else ""),
                    "Luna da te AZ/EL (°)": f"{mb['az_me']:.0f} / {mb['el_me']:.0f}",
                    "Luna dal DX AZ/EL (°)": f"{mb['az_dx']:.0f} / {mb['el_dx']:.0f}",
-                   "Probabilità QSO": f"{100 * dx.probability(r['margin_db']):.0f} %",
+                   "Probabilità QSO": dx.percent(dx.probability(r['margin_db'])),
                    "Lo ricevi a (dB)": round(r["snr_a_hears_b"], 1), "Ti riceve a (dB)": round(r["snr_b_hears_a"], 1),
                    "Margine (dB)": round(r["margin_db"], 1), "Spread (Hz)": round(r["spread_hz"]),
                    "Dpol (°)": round(r["dpol_deg"])}
             if wx_me or wx_dx:
-                row.update({"Meteo da te": _wx_cell(wx_me.get(hr)), "Meteo DX": _wx_cell(wx_dx.get(hr))})
+                row.update({"Meteo da te": _wx_cell(w_me), "Meteo DX": _wx_cell(w_dx)})
             table.append(row)
     if not rows:
         st.info("La Luna non è visibile da entrambi in quel giorno.")
@@ -4163,7 +4164,8 @@ def _wz_plan(D, stn, hz, fc):
     best = max(range(len(ws)), key=lambda i: ws[i]["score"])
     st.caption(i18n.tr("La finestra migliore è") + f" {ws[best]['start']:%d/%m} " + i18n.tr("dalle") + f" {ws[best]['start']:%H:%M} " +
                i18n.tr("alle") + f" {ws[best]['end']:%H:%M} UTC. " +
-               i18n.tr("Il punteggio tiene conto di altezza della Luna, distanza, spread, distanza dal Sole e meteo."))
+               i18n.tr("Il punteggio tiene conto di altezza della Luna, distanza, spread, distanza dal Sole e meteo "
+                       "(pioggia e raffiche: il massimo di tutta la finestra)."))
     wi = st.selectbox("Quale finestra vuoi usare?", range(len(ws)), index=best, key="wz_wi",
                       format_func=lambda i: f"{wizard.short_it(ws[i]['start'])} → {ws[i]['end']:%H:%M} UTC · {ws[i]['score']}")
     w = ws[wi]
@@ -4189,7 +4191,7 @@ def _wz_plan(D, stn, hz, fc):
     worked = {q["call"] for q in D.qsos(band=band)}
     st.markdown("#### " + i18n.tr("Chi puoi collegare"))
     st.dataframe([{"Nominativo": r["call"], "Già collegato": "✓" if r["call"] in worked else "",
-                   "Probabilità tecnica": f"{min(100 * r['probability'], 99):.0f} %",
+                   "Probabilità tecnica": dx.percent(r['probability']),
                    "Momento migliore (UTC)": f"{r['best']['utc']:%d/%m %H:%M}", "Ore in comune": round(r["hours_common"], 1),
                    "Lo ricevi a (dB)": round(r["best"]["snr_a_hears_b"], 1),
                    "Ti riceve a (dB)": round(r["best"]["snr_b_hears_a"], 1), "Modo": "Q65-" + r["best"]["mode"] + ("" if r["best"]["spread_ok"] else " ⚠️"),
@@ -4199,7 +4201,8 @@ def _wz_plan(D, stn, hz, fc):
                    "Margine (dB)": round(r["best"]["margin_db"], 1),
                    "Stazione": f"{r.get('antenna') or ''} {r.get('power_w') or ''} W"} for r in rk[:40]], hide_index=True, width="stretch")
     st.caption("Probabilità tecnica: margine del segnale atteso sulla soglia Q65 (con la correzione appresa dai tuoi QSO e "
-               "±2 dB di incertezza). Non sa se l'altra stazione è attiva: per questo conviene uno sked.")
+               "±2 dB di incertezza). Non sa se l'altra stazione è attiva: per questo conviene uno sked. Qui conta la Luna "
+               "da 5° in su da entrambe le parti; nel 🗓️ Pianificatore l'elevazione minima la scegli tu.")
     new = [r for r in rk if r["call"] not in worked and r["probability"] >= 0.5]
     if new:
         st.success(i18n.tr("Stazioni nuove per te con buone probabilità") + ": " + ", ".join(r["call"] for r in new[:12]))
