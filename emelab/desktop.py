@@ -23,6 +23,8 @@ import urllib.request
 import webbrowser
 from pathlib import Path
 
+from emelab import settings
+
 ROOT = Path(__file__).resolve().parent.parent           # folder with emelab_main.py
 IS_WIN = os.name == "nt"
 NO_WINDOW = 0x08000000 if IS_WIN else 0
@@ -158,12 +160,13 @@ class Windows:
         self.webview, self.main, self.url, self.folder = webview, main, url, folder
         folder.mkdir(parents=True, exist_ok=True)
         for f in [*folder.glob("open-*.json"), *folder.glob("tab-*.json"), *folder.glob("*.tmp")]:
-            f.unlink(missing_ok=True)                        # left by a previous run
+            settings.remove(f)                               # left by a previous run
         self.saved = _read_json(folder / "state.json") or {}
         self.last = dict(self.saved.get("last") or {})       # tab → where its window was when it was closed
         self.place = self.saved.get("main")
         self.open: dict[str, dict] = {}                      # number → window, tab, title, place
         self.ending = False
+        self._saving = threading.Lock()                      # a window closed by hand and the check every second
         main.events.closed += self._main_closed
 
     def restore_main(self):
@@ -174,11 +177,12 @@ class Windows:
         """In its own thread, from when the server answers until the main window is closed."""
         for w in self.saved.get("open") or []:
             self._quiet(self.add, w["tab"], w.get("place"))
-        n = 0
+        n, done = 0, set()
         while not self.ending:
             for f in self.folder.glob("open-*.json"):
-                tab = (_read_json(f) or {}).get("tab")
-                f.unlink(missing_ok=True)
+                tab = None if f.name in done else (_read_json(f) or {}).get("tab")
+                if not settings.remove(f):
+                    done.add(f.name)                         # still there: not opened twice
                 if tab:
                     self._quiet(self.add, tab, self.last.get(tab))
             n += 1
@@ -198,7 +202,7 @@ class Windows:
             dx, dy = (x1 - x0) // 10, (y1 - y0) // 10
             place = {"rect": [x0 + dx, y0 + dy, x1 - dx, y1 - dy], "max": True}
         k = str(next(i for i in range(2, 1000) if str(i) not in self.open))
-        (self.folder / f"tab-{k}.json").unlink(missing_ok=True)
+        settings.remove(self.folder / f"tab-{k}.json")
         w = self.webview.create_window(f"EMELab {k}", url=f"{self.url}/?w={k}&tab={tab}", width=1440, height=920,
                                        min_size=(900, 600), background_color="#07090F")
         if w is None:
@@ -220,17 +224,17 @@ class Windows:
                 o["title"] = t["title"]
                 o["window"].set_title(f"{t['title']} — EMELab")
             o["place"] = win_place(o["window"]) or o["place"]
-        if not self.ending:
-            self.save()
+        self.save()
 
     def save(self):
-        new = {"main": self.place, "last": self.last,
-               "open": [{"tab": o["tab"], "place": o["place"]} for o in list(self.open.values())]}
-        if new != self.saved:
-            tmp = self.folder / "state.tmp"
-            tmp.write_text(json.dumps(new), encoding="utf-8")
-            os.replace(tmp, self.folder / "state.json")
-            self.saved = new
+        with self._saving:
+            new = {"main": self.place, "last": dict(self.last),
+                   "open": [{"tab": o["tab"], "place": o["place"]} for o in list(self.open.values())]}
+            if new != self.saved and not self.ending:        # read after the list: the main one closes all the others
+                tmp = self.folder / "state.tmp"
+                tmp.write_text(json.dumps(new), encoding="utf-8")
+                settings.put(tmp, self.folder / "state.json")
+                self.saved = new
 
     def _all(self):
         return [self.main, *(o["window"] for o in list(self.open.values()))]

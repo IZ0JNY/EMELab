@@ -35,6 +35,32 @@ def _read() -> dict:
     return {}
 
 
+def put(tmp: Path, path: Path) -> None:
+    """The file just written takes its place. Windows refuses while someone is reading the old one (EMELab's other
+    process, an antivirus): tried again for half a second."""
+    for i in range(50):
+        try:
+            os.replace(tmp, path)
+            return
+        except PermissionError:
+            if i == 49:
+                raise
+            time.sleep(0.01)
+
+
+def remove(path: Path) -> bool:
+    """Deletes a file, trying again for 0.2 s while Windows says it is busy. Never an error: False if it is still there."""
+    for i in range(20):
+        try:
+            path.unlink(missing_ok=True)
+            return True
+        except PermissionError:
+            time.sleep(0.01)
+        except OSError:
+            break
+    return False
+
+
 def load_settings() -> dict:
     with _lock:
         return _read()
@@ -47,12 +73,5 @@ def save_settings(**kw) -> dict:
         p = config_dir() / "settings.json"
         t = p.with_name("settings.json.tmp")
         t.write_text(json.dumps(s, indent=1), encoding="utf-8")
-        for i in range(50):
-            try:
-                os.replace(t, p)
-                break
-            except PermissionError:
-                if i == 49:
-                    raise
-                time.sleep(0.01)
+        put(t, p)
     return s

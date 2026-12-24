@@ -219,7 +219,7 @@ class DishControl:
             self._rest, self._settle, self._hold_stop, self._owed = {}, 0.0, False, False
             if _flag("moving").exists():                      # EMELab died while the dish was moving: only a stop
                 self._again(lambda: b.write_coil(bus.COIL_STOP, True))
-                _flag("moving").unlink(missing_ok=True)
+                openems_local.remove(_flag("moving"))
             self._again(self._read)
         except (bus.BusError, OSError, ImportError) as e:
             b.close()
@@ -674,7 +674,7 @@ class DishControl:
         self._rest, self._hold_stop = {}, True
         self._settle = time.monotonic() + SETTLE_S
         if ok:
-            _flag("moving").unlink(missing_ok=True)
+            openems_local.remove(_flag("moving"))
         return ok
 
     def _watch_pc(self, now: float):
@@ -683,9 +683,9 @@ class DishControl:
         skew = self._clock().timestamp() - now
         old, self._skew = self._skew, skew
         if _flag("close").exists():
-            _flag("close").unlink(missing_ok=True)
             if self.motion:
                 self.stop("EMELab si chiude")
+            openems_local.remove(_flag("close"))
         if not self.motion:
             return
         if gap > LOST_S + 1:
@@ -764,7 +764,7 @@ class DishControl:
                 if self.motion is m:
                     self.motion, self.message = None, "arrivata"
                     self._rest, self._hold_stop, self._settle = {}, False, now + SETTLE_S
-                    _flag("moving").unlink(missing_ok=True)
+                    openems_local.remove(_flag("moving"))
                     self._publish()
 
     def _trim(self, m) -> dict:
