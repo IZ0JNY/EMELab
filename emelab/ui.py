@@ -1257,13 +1257,14 @@ def _planner_detail(D, stn, setup, smp, row, dxs, step_min: int = 30):
             band, me, my_loc, offset, mode = ctx
             mb = planner.moon_both(s["utc"], my_loc, dxs["loc"], stn.get("height_m") or 0.0)
             lt = tz.local_time(dxs["loc"][0], dxs["loc"][1], s["utc"])
-            k = dx.link_at(s["utc"], me, my_loc, model, dxs["loc"], band, h_a=stn.get("height_m") or 0.0, mode=mode)
+            k = dx.link_at(s["utc"], me, my_loc, model, dxs["loc"], band, h_a=stn.get("height_m") or 0.0, mode=mode,
+                           offset_db=offset)
             d.update({"Ora locale DX": lt[0].strftime("%H:%M") + ("*" if lt[2] else ""),
                       "Luna dal DX AZ/EL (°)": f"{mb['az_dx']:.0f} / {mb['el_dx']:.0f}",
-                      "Probabilità QSO": f"{100 * dx.probability(k['margin_db'], offset):.0f} %" if k else "–",
-                      "Lo ricevi a (dB)": round(k["snr_a_hears_b"] + offset, 1) if k else None,
+                      "Probabilità QSO": f"{100 * dx.probability(k['margin_db']):.0f} %" if k else "–",
+                      "Lo ricevi a (dB)": round(k["snr_a_hears_b"], 1) if k else None,
                       "Ti riceve a (dB)": round(k["snr_b_hears_a"], 1) if k else None,
-                      "Margine (dB)": round(k["margin_db"] + offset, 1) if k else None, **_dpol_cols(k)})
+                      "Margine (dB)": round(k["margin_db"], 1) if k else None, **_dpol_cols(k)})
         d.update({"Eco SNR 1 Hz (dB)": _r(s["snr_1hz"], 1), "Allargamento (Hz)": round(s["spread_hz"]),
                   "Attenuazione (dB)": round(s["a_slant_db"], 2), "Sole–Luna (°)": round(s["sun_moon_deg"], 1)})
         out.append(d)
@@ -1446,13 +1447,14 @@ def _planner_now(D, stn, setup, dxs):
     from emelab import wizard
     hz = _my_horizon()
     hidden = bool(hz) and not wizard.visible(hz, mb["az_me"], mb["el_me"])
-    k = None if hidden else dx.link_at(now, me, my_loc, model, dxs["loc"], band, h_a=stn.get("height_m") or 0.0, mode=mode)
+    k = None if hidden else dx.link_at(now, me, my_loc, model, dxs["loc"], band, h_a=stn.get("height_m") or 0.0, mode=mode,
+                                            offset_db=offset)
     m = st.columns(4)
     m[0].metric(i18n.tr("Ora locale da") + f" {dxs['call'] or dxs['locator']}", lt.strftime("%H:%M"),
                 zn + (" · " + i18n.tr("presunto") if ass else ""), delta_color="off", delta_arrow="off")
     m[1].metric("Luna da te adesso (AZ/EL)", f"{mb['az_me']:.0f}° / {mb['el_me']:.0f}°")
     m[2].metric("Luna dal DX adesso (AZ/EL)", f"{mb['az_dx']:.0f}° / {mb['el_dx']:.0f}°")
-    m[3].metric("Probabilità di QSO adesso", f"{100 * dx.probability(k['margin_db'], offset):.0f} %" if k else "–",
+    m[3].metric("Probabilità di QSO adesso", f"{100 * dx.probability(k['margin_db']):.0f} %" if k else "–",
                 None if k else i18n.tr("Luna dietro i tuoi ostacoli" if hidden else "Luna non visibile da entrambi"),
                 delta_color="off", delta_arrow="off")
 
@@ -3167,8 +3169,8 @@ def _rank_view(D, stn, s, band, q65):
     if c[2].button("🏆 Calcola la classifica", type="primary", key="sg_go"):
         with st.spinner("Calcolo delle finestre comuni…"):
             _st.session_state["sg_rank"] = dx.rank(me, my_loc, models, band, datetime.now(timezone.utc), float(hours),
-                                                   30.0, float(min_el), off["offset_db"] if off["n"] >= 5 else 0.0,
-                                                   mode=q65, my_ok=_my_moon_ok(stn))
+                                                   15.0, float(min_el), off["offset_db"] if off["n"] >= 5 else 0.0,
+                                                   mode=q65, my_ok=_my_moon_ok(stn), h_me=stn.get("height_m") or 0.0)
             _st.session_state["sg_rank_key"] = (band, q65)
     rk = _st.session_state.get("sg_rank") if _st.session_state.get("sg_rank_key") == (band, q65) else None
     if rk:
@@ -3176,7 +3178,7 @@ def _rank_view(D, stn, s, band, q65):
                        "Probabilità": f"{100 * r['probability']:.0f} %",
                        "Momento migliore (UTC)": r["best"]["utc"].strftime("%Y-%m-%d %H:%M") if r["best"] else "–",
                        "Ore in comune": round(r["hours_common"], 1),
-                       "Lo ricevi a (dB)": round(r["best"]["snr_a_hears_b"] + (off["offset_db"] if off["n"] >= 5 else 0), 1) if r["best"] else None,
+                       "Lo ricevi a (dB)": round(r["best"]["snr_a_hears_b"], 1) if r["best"] else None,
                        "Ti riceve a (dB)": round(r["best"]["snr_b_hears_a"], 1) if r["best"] else None,
                        "Modo": "Q65-" + r["best"]["mode"] if r["best"] else "", "Spread (Hz)": round(r["best"]["spread_hz"]) if r["best"] else None,
                        "Dpol (°)": round(r["best"]["dpol_deg"]) if r["best"] else None,
@@ -3275,7 +3277,8 @@ def _signal_view(D, stn, setup, band, q65, dxs, use_fc):
         mb = planner.moon_both(t, my_loc, dxs["loc"], h_me)
         if hz and not wizard.visible(hz, mb["az_me"], mb["el_me"]):
             continue                                   # Moon behind your obstacles
-        r = dx.link_at(t, me, my_loc, other, dxs["loc"], band, wx_a=wx_me.get(hr), wx_b=wx_dx.get(hr), h_a=h_me, mode=q65)
+        r = dx.link_at(t, me, my_loc, other, dxs["loc"], band, wx_a=wx_me.get(hr), wx_b=wx_dx.get(hr), h_a=h_me, mode=q65,
+                       offset_db=offset)
         if not r:
             continue
         rows.append(r)
@@ -3285,9 +3288,9 @@ def _signal_view(D, stn, setup, band, q65, dxs, use_fc):
                    "Ora locale DX": lt_dx[0].strftime("%H:%M") + ("*" if lt_dx[2] else ""),
                    "Luna da te AZ/EL (°)": f"{mb['az_me']:.0f} / {mb['el_me']:.0f}",
                    "Luna dal DX AZ/EL (°)": f"{mb['az_dx']:.0f} / {mb['el_dx']:.0f}",
-                   "Probabilità QSO": f"{100 * dx.probability(r['margin_db'], offset):.0f} %",
-                   "Lo ricevi a (dB)": round(r["snr_a_hears_b"] + offset, 1), "Ti riceve a (dB)": round(r["snr_b_hears_a"], 1),
-                   "Margine (dB)": round(r["margin_db"] + offset, 1), "Spread (Hz)": round(r["spread_hz"]),
+                   "Probabilità QSO": f"{100 * dx.probability(r['margin_db']):.0f} %",
+                   "Lo ricevi a (dB)": round(r["snr_a_hears_b"], 1), "Ti riceve a (dB)": round(r["snr_b_hears_a"], 1),
+                   "Margine (dB)": round(r["margin_db"], 1), "Spread (Hz)": round(r["spread_hz"]),
                    "Dpol (°)": round(r["dpol_deg"])}
             if wx_me or wx_dx:
                 row.update({"Meteo da te": _wx_cell(wx_me.get(hr)), "Meteo DX": _wx_cell(wx_dx.get(hr))})
@@ -3306,7 +3309,7 @@ def _signal_view(D, stn, setup, band, q65, dxs, use_fc):
     pts = [None if g else next(it) for g in gap]
     yv = lambda f: [None if p is None else f(p) for p in pts]
     fig = go.Figure()
-    fig.add_trace(go.Scatter(x=xs, y=yv(lambda r: r["snr_a_hears_b"] + offset), name="lo ricevi"))
+    fig.add_trace(go.Scatter(x=xs, y=yv(lambda r: r["snr_a_hears_b"]), name="lo ricevi"))
     fig.add_trace(go.Scatter(x=xs, y=yv(lambda r: r["snr_b_hears_a"]), name="ti riceve"))
     fig.add_trace(go.Scatter(x=xs, y=yv(lambda r: r["threshold_db"]), name=f"soglia Q65-{q65}" if i18n.get_lang() == "it" else f"Q65-{q65} threshold", line=dict(dash="dot")))
     fig.update_layout(title=f"{k} — " + i18n.tr("SNR atteso in 2500 Hz"), yaxis_title="dB", height=360,
@@ -4178,8 +4181,8 @@ def _wz_plan(D, stn, hz, fc):
         hours = max((w["end"] - begin).total_seconds(), 0.0) / 3600
         S["wz_rank_of"] = (sid, w["start"])
         with st.spinner("Calcolo per ogni stazione…"):
-            S["wz_rank"] = dx.rank(me, (stn["lat"], stn["lon"]), models, band, begin, hours, 20.0, 5.0,
-                                   learned, my_ok=ok)
+            S["wz_rank"] = dx.rank(me, (stn["lat"], stn["lon"]), models, band, begin, hours, 15.0, 5.0,
+                                   learned, my_ok=ok, h_me=stn.get("height_m") or 0.0)
     rk = [r for r in (S.get("wz_rank") or []) if r.get("best") and S.get("wz_rank_of") == (sid, w["start"])]
     if not rk:
         return
@@ -4188,7 +4191,7 @@ def _wz_plan(D, stn, hz, fc):
     st.dataframe([{"Nominativo": r["call"], "Già collegato": "✓" if r["call"] in worked else "",
                    "Probabilità tecnica": f"{min(100 * r['probability'], 99):.0f} %",
                    "Momento migliore (UTC)": f"{r['best']['utc']:%d/%m %H:%M}", "Ore in comune": round(r["hours_common"], 1),
-                   "Lo ricevi a (dB)": round(r["best"]["snr_a_hears_b"] + learned, 1),
+                   "Lo ricevi a (dB)": round(r["best"]["snr_a_hears_b"], 1),
                    "Ti riceve a (dB)": round(r["best"]["snr_b_hears_a"], 1), "Modo": "Q65-" + r["best"]["mode"] + ("" if r["best"]["spread_ok"] else " ⚠️"),
                    "Mutual spread (Hz)": round(r["best"]["spread_hz"]),
                    "Polarizzazioni": f"{r['best']['pol_a']}/{r['best']['pol_b']}", "Dpol (°)": round(r["best"]["dpol_deg"]),
@@ -4214,7 +4217,7 @@ def _wz_plan(D, stn, hz, fc):
     t0, t1 = dx.sked_span(r["best"]["utc"], (stn["lat"], stn["lon"]), r["loc"], S.get("wz_rank_from") or r["best"]["utc"],
                           5.0, ok)
     st.code(wizard.sked_text(lang, stn.get("callsign") or "", stn.get("locator") or "", pick, info.get("name"), band, t0, t1,
-                             r["best"]["mode"], (stn.get("callsign") or "") < pick, r["best"]["snr_a_hears_b"] + learned,
+                             r["best"]["mode"], (stn.get("callsign") or "") < pick, r["best"]["snr_a_hears_b"],
                              r["best"]["snr_b_hears_a"]),
             language=None)
     st.caption("Copia il testo e mandalo come preferisci (email, chat EME, HB9Q logger). EMELab non conserva le email: "

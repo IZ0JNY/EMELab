@@ -150,21 +150,18 @@ def tab(D):
     if S.get("mp_rows_key") != key:
         with st.spinner("Calcolo ora per ora…"):
             S["mp_rows"] = wxpath.timeline(t0, hours, 30, me, my_loc, other, dx_loc, band, s_me, s_dx, h_me, mode,
-                                           min_el, vis)
+                                           min_el, vis, offset)
         S["mp_rows_key"] = key
     rows = S["mp_rows"]
     who = pick["call"] or pick["locator"]
     if not rows:
         st.info(i18n.tr("Nelle prossime ore la Luna non è visibile insieme da te e dal DX") + f" ({hours} h, {who}).")
         return
-    for r in rows:
-        r["rx_db_o"] = r["rx_db"] + offset
-        r["margin_o"] = min(r["rx_db_o"], r["tx_db"]) - r["threshold_db"]
     best = wxpath.best_hours(rows)
     wins = wxpath.windows(rows)
-    _summary(rows, wins, who, band, mode, offset, my_loc, dx_loc)
+    _summary(rows, wins, who, band, mode, my_loc, dx_loc)
     _charts(rows, best, who, mode, stn.get("locator") or "", pick["locator"])
-    _table(rows, best, who, my_loc, dx_loc, offset)
+    _table(rows, best, who, my_loc, dx_loc)
     amb = sorted({a for r in rows for a in r["me"]["assumed"] + r["dx"]["assumed"]} | set(assumed))
     if amb:
         st.markdown(f"<span style='color:{ASSUMED_COLOR}'>■ " + i18n.tr("presunto") + "</span>: "
@@ -190,16 +187,16 @@ def _span(a, b) -> str:
     return f"{a:%d/%m %H:%M}–{b:%H:%M}" if a.date() == b.date() else f"{a:%d/%m %H:%M}–{b:%d/%m %H:%M}"
 
 
-def _summary(rows, wins, who, band, mode, offset, my_loc, dx_loc):
+def _summary(rows, wins, who, band, mode, my_loc, dx_loc):
     from emelab import dx
-    b = max(rows, key=lambda r: r["margin_o"])
+    b = max(rows, key=lambda r: r["margin_db"])
     worst = max(rows, key=lambda r: max(r["wx_loss_rx_db"], r["wx_loss_tx_db"]))
     m = st.columns(6)
     _metric(m[0], "Ora migliore (UTC)", b["utc"].strftime("%d/%m %H:%M"),
                 i18n.tr("da te") + f" {_hm(b['utc'], *my_loc)} · {who} {_hm(b['utc'], *dx_loc)}")
-    _metric(m[1], i18n.tr("Margine") + f" Q65-{mode}", f"{b['margin_o']:+z.1f} dB",
-                f"{100 * dx.probability(b['margin_o']):.0f} % " + i18n.tr("probabilità"))
-    _metric(m[2], "Lo ricevi (RX)", f"{b['rx_db_o']:+z.1f} dB", i18n.tr("sereno") + f" {b['rx_clear_db'] + offset:+z.1f} dB")
+    _metric(m[1], i18n.tr("Margine") + f" Q65-{mode}", f"{b['margin_db']:+z.1f} dB",
+                f"{100 * dx.probability(b['margin_db']):.0f} % " + i18n.tr("probabilità"))
+    _metric(m[2], "Lo ricevi (RX)", f"{b['rx_db']:+z.1f} dB", i18n.tr("sereno") + f" {b['rx_clear_db']:+z.1f} dB")
     _metric(m[3], "Ti riceve (TX)", f"{b['tx_db']:+z.1f} dB", i18n.tr("sereno") + f" {b['tx_clear_db']:+z.1f} dB")
     _metric(m[4], "Tua eco", f"{b['echo_db']:+z.1f} dB", i18n.tr("sereno") + f" {b['echo_clear_db']:+z.1f} dB")
     _metric(m[5], "Atmosfera del collegamento", f"{b['a_link_db']:.2f} dB",
@@ -208,7 +205,7 @@ def _summary(rows, wins, who, band, mode, offset, my_loc, dx_loc):
     for w in wins:
         bb = w["best"]
         lines.append(f"- {_verdict(bb)} **{_span(w['start'], w['end'])} UTC** · " + i18n.tr("migliore") +
-                     f" **{bb['utc']:%H:%M}** ({bb['margin_o']:+z.1f} dB, EL {bb['me']['el']:z.0f}° / {bb['dx']['el']:z.0f}°) · "
+                     f" **{bb['utc']:%H:%M}** ({bb['margin_db']:+z.1f} dB, EL {bb['me']['el']:z.0f}° / {bb['dx']['el']:z.0f}°) · "
                      + i18n.tr("Δ meteo fino a") + f" {w['wx_loss_max_db']:.1f} dB")
     st.markdown("**" + i18n.tr("Finestre comuni con") + f" {who}** ({stations.band_label(band)})\n" + "\n".join(lines))
     wl = max(worst["wx_loss_rx_db"], worst["wx_loss_tx_db"])
@@ -238,13 +235,12 @@ def _charts(rows, best, who, mode, my_loc_txt="", dx_loc_txt=""):
         if ok:
             fig.add_vrect(x0=r["utc"] - timedelta(minutes=15), x1=r["utc"] + timedelta(minutes=15),
                           fillcolor="rgba(46,160,67,0.15)", line_width=0, row=1, col=1)
-    for key, name, col in (("rx_db_o", "lo ricevi (RX)", RX_COLOR), ("tx_db", "ti riceve (TX)", TX_COLOR),
+    for key, name, col in (("rx_db", "lo ricevi (RX)", RX_COLOR), ("tx_db", "ti riceve (TX)", TX_COLOR),
                            ("echo_db", "tua eco", ECHO_COLOR)):
         fig.add_trace(go.Scatter(x=xs, y=yv(lambda p: p[key]), name=i18n.tr(name), line=dict(color=col, width=2),
                                  legendgroup=key, legend="legend"), row=1, col=1)
     for key, name, col in (("rx_clear_db", "RX sereno", RX_COLOR), ("tx_clear_db", "TX sereno", TX_COLOR)):
-        off = (rows[0]["rx_db_o"] - rows[0]["rx_db"]) if key == "rx_clear_db" else 0.0
-        fig.add_trace(go.Scatter(x=xs, y=yv(lambda p: p[key] + off), name=i18n.tr(name), legend="legend",
+        fig.add_trace(go.Scatter(x=xs, y=yv(lambda p: p[key]), name=i18n.tr(name), legend="legend",
                                  line=dict(color=col, width=1, dash="dot")), row=1, col=1)
     fig.add_trace(go.Scatter(x=xs, y=yv(lambda p: p["threshold_db"]), name=i18n.tr("soglia") + f" Q65-{mode}",
                              legend="legend", line=dict(color="#868e96", dash="dash")), row=1, col=1)
@@ -268,7 +264,7 @@ def _charts(rows, best, who, mode, my_loc_txt="", dx_loc_txt=""):
     st.plotly_chart(fig, width="stretch")
 
 
-def _table(rows, best, who, my_loc, dx_loc, offset):
+def _table(rows, best, who, my_loc, dx_loc):
     import pandas as pd
     out = []
     for r in rows:
@@ -276,7 +272,7 @@ def _table(rows, best, who, my_loc, dx_loc, offset):
         out.append({"UTC": r["utc"].strftime("%d/%m %H:%M"),
                     "Ora locale te/DX": _hm(r["utc"], *my_loc) + " / " + _hm(r["utc"], *dx_loc),
                     "EL te/DX (°)": f"{a['el']:z.0f} / {b['el']:z.0f}", "Meteo": _verdict(r),
-                    "Margine (dB)": round(r["margin_o"], 1), "Lo ricevi (dB)": round(r["rx_db_o"], 1),
+                    "Margine (dB)": round(r["margin_db"], 1), "Lo ricevi (dB)": round(r["rx_db"], 1),
                     "Ti riceve (dB)": round(r["tx_db"], 1), "Tua eco (dB)": round(r["echo_db"], 1),
                     "Δ meteo (dB)": round(max(r["wx_loss_rx_db"], r["wx_loss_tx_db"]), 1),
                     "Totale (dB)": round(r["a_link_db"], 2),

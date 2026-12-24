@@ -7,6 +7,12 @@ import pytest
 pytest.importorskip("erfa")
 
 
+def margin_of(row):
+    from emelab import dx
+    mode = row["Modo"].split("-")[1].split()[0]
+    return min(row["Lo ricevi a (dB)"], row["Ti riceve a (dB)"]) - dx.q65_threshold_db(mode, row["Mutual spread (Hz)"])
+
+
 def test_every_goal_of_the_assistant_opens(tmp_path, monkeypatch):
     """«Plan a QSO» always ended in an error: the backup panel on the same page had a button with the same key."""
     monkeypatch.setenv("EMELAB_CONFIG", str(tmp_path))
@@ -40,3 +46,4 @@ def test_every_goal_of_the_assistant_opens(tmp_path, monkeypatch):
     text = next(c.value for c in at.code if "sked" in c.value)
     mine, yours = map(float, re.search(r"about (-?\d+) dB at my end and (-?\d+) dB at yours", text).groups())
     assert abs(mine - row["Lo ricevi a (dB)"]) < 0.6 and abs(yours - row["Ti riceve a (dB)"]) < 0.6, text
+    assert abs(row["Margine (dB)"] - margin_of(row)) < 0.15, row

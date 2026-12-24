@@ -194,26 +194,23 @@ def weather_quality(f_ghz: float, row: dict, series_me: list[dict] | None, serie
 
 
 def qso_chances(rows: list[dict], me: dict, my_loc: tuple, dx_model: dict, dx_loc: tuple, band: str,
-                mode: str | None = None, offset_db: float = 0.0, step_min: float = 30.0, h_me: float = 0.0) -> None:
+                mode: str | None = None, offset_db: float = 0.0, step_min: float = 15.0, h_me: float = 0.0) -> None:
     """For every Moon pass with the other station: the moment with the best QSO margin (Q65, both directions, the
     same model as the ranking of who you can work), the estimated probability there and where the Moon is (AZ/EL)
     from both stations at that moment. Written into each row as row["qso"] (None when no common moment)."""
     from . import dx
     for r in rows:
         n = max(int((r["end"] - r["start"]).total_seconds() / 60 / step_min), 0)
-        times = sorted({r["start"] + timedelta(minutes=step_min * i) for i in range(n + 1)} | {r["best_utc"], r["end"]})
+        times = sorted({r["start"] + timedelta(minutes=step_min * i) for i in range(n + 1)} | {r["end"]})
         times = [t for t in times if t >= r.get("from", r["start"])]                     # not in the part already gone
-        best = None
-        for t in times:
-            k = dx.link_at(t, me, my_loc, dx_model, dx_loc, band, h_a=h_me, mode=mode)
-            if k and (best is None or k["margin_db"] > best["margin_db"]):
-                best = k
+        best = dx.best_link([times], lambda t: dx.link_at(t, me, my_loc, dx_model, dx_loc, band, h_a=h_me, mode=mode,
+                                                          offset_db=offset_db))
         if best is None:
             r["qso"] = None
             continue
         r["qso"] = {**moon_both(best["utc"], my_loc, dx_loc, h_me), "utc": best["utc"], "margin_db": best["margin_db"],
-                    "probability": dx.probability(best["margin_db"], offset_db), "mode": best["mode"],
-                    "snr_me": best["snr_a_hears_b"] + offset_db, "snr_dx": best["snr_b_hears_a"],
+                    "probability": dx.probability(best["margin_db"]), "mode": best["mode"],
+                    "snr_me": best["snr_a_hears_b"], "snr_dx": best["snr_b_hears_a"],
                     "dpol_deg": best["dpol_deg"], "pol_mismatch_deg": best["pol_mismatch_deg"],
                     "pol_loss_db": best["pol_loss_db"], "pol_me": best["pol_a"], "pol_dx": best["pol_b"]}
 

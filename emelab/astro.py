@@ -10,6 +10,7 @@ import re
 import math
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
+from functools import lru_cache
 
 import numpy as np
 
@@ -53,6 +54,7 @@ def _enu(lat: float, lon: float) -> np.ndarray:
     return np.vstack([e, n, u])
 
 
+@lru_cache(maxsize=16384)
 def _geo_vectors(dt: datetime):
     """Geocentric GCRS position of Moon and Sun (km) and the GCRS→ITRS matrix."""
     import erfa
@@ -60,7 +62,10 @@ def _geo_vectors(dt: datetime):
     moon = np.asarray(erfa.moon98(tt[0], tt[1])['p']) * AU_KM
     pvh, _ = erfa.epv00(tt[0], tt[1])
     sun = -np.asarray(pvh['p']) * AU_KM
-    return moon, sun, np.asarray(_gcrs_to_itrs(tt, ut))
+    out = moon, sun, np.array(_gcrs_to_itrs(tt, ut))
+    for a in out:                                  # kept in the cache and shared: nobody may change them
+        a.setflags(write=False)
+    return out
 
 
 def radio_refraction_deg(el_deg: float, h_km: float = 0.0) -> float:

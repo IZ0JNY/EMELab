@@ -151,7 +151,7 @@ def test_who_can_i_work_gives_the_same_best_moment_at_every_minute():
     o = [{"call": "OK1KIR", "loc": astro.locator_to_latlon("JO70EB"), "model": other}]
     got = {(r["best"]["utc"], r["hours_common"]) for m in (0, 7, 41, 95)
            for r in dx.rank(me, (41.6, 13.0), o, "24G", t0 + timedelta(minutes=m), 24.0)}
-    assert len(got) == 1 and next(iter(got))[0].minute in (0, 30)
+    assert len(got) == 1 and next(iter(got))[0].minute % 15 == 0
 
 
 def test_a_sked_is_proposed_only_while_the_moon_is_up_at_both_ends():
@@ -176,3 +176,35 @@ def test_a_sked_is_proposed_only_while_the_moon_is_up_at_both_ends():
     half = timedelta(minutes=30)
     assert dx.sked_span(best, me, de, t0, 5.0) == (best - half, best + half)
     assert dx.sked_span(best, me, de, best, 5.0) == (best, best + half)
+
+
+def test_the_ranking_agrees_with_the_windows_and_its_margin_with_the_signals():
+    """«Who can I work» gave the moment of the highest Moon and a margin without the correction learned from the QSOs: not
+    the best moment, probability and margin shown by the windows of the same station."""
+    from datetime import datetime, timedelta, timezone
+
+    import pytest
+
+    from emelab import astro, dx, planner
+    me_loc, h = (41.6, 13.0), 100.0
+    stn = {"lat": me_loc[0], "lon": me_loc[1], "height_m": h}
+    setup = {"band_ghz": 24.048, "D_m": 2.4, "eta_ap": 0.6, "gain_dbi": 52, "tx_w": 18, "nf_db": 0.7,
+             "line_loss_db": 0.2, "spill": 0.9, "edge_taper_db": 12}
+    t0 = datetime(2026, 12, 24, 0, tzinfo=timezone.utc)
+    me = dx.station("24G", 2.4, 18, "offset")
+    for loc, d, w in (("JO62PK", 5.0, 40), ("EM13QC", 5.0, 80), ("JO70EB", 2.4, 5)):
+        there, other = astro.locator_to_latlon(loc), dx.station("24G", d, w)
+        for off in (0.0, -4.2, 2.0):
+            r = dx.rank(me, me_loc, [{"call": loc, "loc": there, "model": other}], "24G", t0, 48.0, offset_db=off, h_me=h)[0]
+            b = r["best"]
+            assert b["margin_db"] == pytest.approx(min(b["snr_a_hears_b"], b["snr_b_hears_a"]) - b["threshold_db"])
+            rows = planner.daily(planner.windows(stn, setup, t0, 2, 15, 10.0, there))
+            planner.qso_chances(rows, me, me_loc, other, there, "24G", offset_db=off, h_me=h)
+            q = max((x["qso"] for x in rows if x["qso"]["utc"] <= t0.replace(day=26)), key=lambda q: q["margin_db"])
+            assert (b["utc"], r["probability"], b["snr_a_hears_b"]) == (q["utc"], q["probability"], q["snr_me"])
+            # nothing better at any quarter of an hour of that pass
+            row = next(x for x in rows if x["qso"] is q)
+            n = int((row["end"] - row["start"]).total_seconds() // 900) + 1
+            links = [dx.link_at(row["start"] + i * timedelta(minutes=15), me, me_loc, other, there, "24G", h_a=h, offset_db=off)
+                     for i in range(n)]
+            assert b["margin_db"] == pytest.approx(max(k["margin_db"] for k in links))
