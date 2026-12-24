@@ -804,8 +804,9 @@ def _clean(o):
 def _show_snapshot(c, kind):
     s, m = c["sun"], c["moon"]
     cols = st.columns(4)
-    cols[0].metric("Sole AZ / EL", f"{s['az']:.2f}° / {s['el']:z.2f}°")
-    cols[1].metric("Luna AZ / EL", f"{m['az']:.2f}° / {m['el']:z.2f}°")
+    for col, name, b in ((cols[0], "Sole AZ / EL", s), (cols[1], "Luna AZ / EL", m)):      # EL as in 🌙 Luna and 🎯 Tracking
+        col.metric(name, f"{b['az']:.2f}° / {b['el_radio']:z.2f}°",
+                   help=i18n.tr("con la rifrazione radio (ITU-R P.834); geometrica") + f" {b['el']:z.2f}°")
     cols[2].metric("Distanza Luna", f"{m['dist_km']:,.0f} km")
     cols[3].metric("Angolo Sole–Luna", f"{c['sun_moon_deg']:.1f}°")
     cols = st.columns(4)
@@ -1252,7 +1253,7 @@ def _planner_detail(D, stn, setup, smp, row, dxs, step_min: int = 30):
     for s in pts:
         lt_me = tz.local_time(stn["lat"], stn["lon"], s["utc"])
         d = {"UTC": s["utc"].strftime("%H:%M"), "Ora locale (te)": lt_me[0].strftime("%H:%M") + ("*" if lt_me[2] else ""),
-             "Luna da te AZ/EL (°)": f"{s['az']:.0f} / {s['el']:z.0f}"}
+             "Luna da te AZ/EL (°)": f"{s['az']:.0f} / {s['el_radio']:z.0f}"}
         if dxs:
             band, me, my_loc, offset, mode = ctx
             mb = planner.moon_both(s["utc"], my_loc, dxs["loc"], stn.get("height_m") or 0.0)
@@ -1260,7 +1261,7 @@ def _planner_detail(D, stn, setup, smp, row, dxs, step_min: int = 30):
             k = dx.link_at(s["utc"], me, my_loc, model, dxs["loc"], band, h_a=stn.get("height_m") or 0.0, mode=mode,
                            offset_db=offset)
             d.update({"Ora locale DX": lt[0].strftime("%H:%M") + ("*" if lt[2] else ""),
-                      "Luna dal DX AZ/EL (°)": f"{mb['az_dx']:.0f} / {mb['el_dx']:.0f}",
+                      "Luna dal DX AZ/EL (°)": f"{mb['az_dx']:.0f} / {mb['el_dx_radio']:.0f}",
                       "Probabilità QSO": dx.percent(dx.probability(k['margin_db'])) if k else "–",
                       "Lo ricevi a (dB)": round(k["snr_a_hears_b"], 1) if k else None,
                       "Ti riceve a (dB)": round(k["snr_b_hears_a"], 1) if k else None,
@@ -1423,8 +1424,8 @@ def _qso_cols(r, dxs) -> dict:
     lt, zn, ass = tz.local_time(dxs["loc"][0], dxs["loc"][1], q["utc"])
     return {"Probabilità QSO": dx.percent(q['probability']), "Momento migliore QSO (UTC)": q["utc"].strftime("%Y-%m-%d %H:%M"),
             "Ora locale DX": lt.strftime("%H:%M") + ("*" if ass else ""),
-            "Luna da te AZ/EL (°)": f"{q['az_me']:.0f} / {q['el_me']:.0f}",
-            "Luna dal DX AZ/EL (°)": f"{q['az_dx']:.0f} / {q['el_dx']:.0f}",
+            "Luna da te AZ/EL (°)": f"{q['az_me']:.0f} / {q['el_me_radio']:.0f}",
+            "Luna dal DX AZ/EL (°)": f"{q['az_dx']:.0f} / {q['el_dx_radio']:.0f}",
             **_dpol_cols(q)}
 
 
@@ -1452,8 +1453,8 @@ def _planner_now(D, stn, setup, dxs):
     m = st.columns(4)
     m[0].metric(i18n.tr("Ora locale da") + f" {dxs['call'] or dxs['locator']}", lt.strftime("%H:%M"),
                 zn + (" · " + i18n.tr("presunto") if ass else ""), delta_color="off", delta_arrow="off")
-    m[1].metric("Luna da te adesso (AZ/EL)", f"{mb['az_me']:.0f}° / {mb['el_me']:.0f}°")
-    m[2].metric("Luna dal DX adesso (AZ/EL)", f"{mb['az_dx']:.0f}° / {mb['el_dx']:.0f}°")
+    m[1].metric("Luna da te adesso (AZ/EL)", f"{mb['az_me']:.0f}° / {mb['el_me_radio']:.0f}°")
+    m[2].metric("Luna dal DX adesso (AZ/EL)", f"{mb['az_dx']:.0f}° / {mb['el_dx_radio']:.0f}°")
     m[3].metric("Probabilità di QSO adesso", dx.percent(dx.probability(k['margin_db'])) if k else "–",
                 None if k else i18n.tr("Luna dietro i tuoi ostacoli" if hidden else "Luna non visibile da entrambi"),
                 delta_color="off", delta_arrow="off")
@@ -3287,8 +3288,8 @@ def _signal_view(D, stn, setup, band, q65, dxs, use_fc):
             lt_me, lt_dx = tz.local_time(*my_loc, t), tz.local_time(*dxs["loc"], t)
             row = {"UTC": t.strftime("%H:%M"), "Ora locale (te)": lt_me[0].strftime("%H:%M") + ("*" if lt_me[2] else ""),
                    "Ora locale DX": lt_dx[0].strftime("%H:%M") + ("*" if lt_dx[2] else ""),
-                   "Luna da te AZ/EL (°)": f"{mb['az_me']:.0f} / {mb['el_me']:.0f}",
-                   "Luna dal DX AZ/EL (°)": f"{mb['az_dx']:.0f} / {mb['el_dx']:.0f}",
+                   "Luna da te AZ/EL (°)": f"{mb['az_me']:.0f} / {mb['el_me_radio']:.0f}",
+                   "Luna dal DX AZ/EL (°)": f"{mb['az_dx']:.0f} / {mb['el_dx_radio']:.0f}",
                    "Probabilità QSO": dx.percent(dx.probability(r['margin_db'])),
                    "Lo ricevi a (dB)": round(r["snr_a_hears_b"], 1), "Ti riceve a (dB)": round(r["snr_b_hears_a"], 1),
                    "Margine (dB)": round(r["margin_db"], 1), "Spread (Hz)": round(r["spread_hz"]),
@@ -4060,7 +4061,7 @@ def _active_banner(D):
 
 
 def _wizard(D):
-    from emelab import coach, dx, weather, wizard
+    from emelab import coach, dx, weather, wizard, wxpath
     S = _st.session_state
     stn = D.station()
     if not stn.get("lat"):
@@ -4080,7 +4081,7 @@ def _wizard(D):
             S["wz_fc_err"] = autofill._why(e)
     fc = S["wz_fc"]
     nowh = now["now"].replace(minute=0, second=0, microsecond=0)
-    cur = next((x for x in fc if x["utc"] == nowh), None)
+    cur = wxpath.wx_of(fc, now["now"])
     nxt = [x for x in fc if nowh <= x["utc"] <= nowh + timedelta(hours=24)]
     c = st.columns(2)
     with c[0]:
@@ -4096,7 +4097,7 @@ def _wizard(D):
             st.caption(i18n.tr("Previsioni meteo non disponibili") + (": " + i18n.tr(S["wz_fc_err"]) if S.get("wz_fc_err") else ""))
     with c[1]:
         vis = i18n.tr("visibile dal tuo orizzonte") if now["visible"] else i18n.tr("non visibile adesso")
-        st.markdown(f"**{i18n.tr('Luna')}:** AZ {now['moon_az']:.0f}° EL {now['moon_el']:z.0f}° — {vis}; " +
+        st.markdown(f"**{i18n.tr('Luna')}:** AZ {now['moon_az']:.0f}° EL {now['moon_el_radio']:z.0f}° — {vis}; " +
                     f"{now['dist_km']:,.0f} km ({round(now['perigee_db'], 1) + 0.0:+z.1f} dB " + i18n.tr("rispetto al perigeo") + "), " +
                     i18n.tr("illuminata al") + f" {100 * now['illum']:.0f} %")
         st.markdown(f"**{i18n.tr('Spread delle eco proprie')}:** " +

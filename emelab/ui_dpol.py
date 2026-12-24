@@ -273,8 +273,8 @@ def _map(w: dict, mode: str, my_pol: str, me: tuple, my_loc_txt: str, dxs: list[
     fig.add_trace(go.Scatter(x=[me[1]], y=[me[0]], mode="markers", showlegend=False,
                              marker=dict(symbol="star", size=20, color="#ffd43b", line=dict(color="#1b1b1b", width=1.2)),
                              hovertemplate=f"{html.escape(my_loc_txt)}<br>" + i18n.tr("Luna") +
-                                           f" Az {w['me_az']:.0f}° El {w['me_el']:z.1f}°<extra></extra>"))
-    fig.add_annotation(x=me[1], y=me[0], text=f"<b>{html.escape(my_loc_txt)}</b> · El {w['me_el']:z.1f}°", showarrow=False,
+                                           f" Az {w['me_az']:.0f}° El {w['me_el_radio']:z.1f}°<extra></extra>"))
+    fig.add_annotation(x=me[1], y=me[0], text=f"<b>{html.escape(my_loc_txt)}</b> · El {w['me_el_radio']:z.1f}°", showarrow=False,
                        **_beside(me[1], 14), yshift=10, font=dict(size=12, color="#1b1b1b"),
                        bgcolor="rgba(255,212,59,0.92)", borderpad=3)
     # colour bar
@@ -439,7 +439,7 @@ def _body(D, live_built: bool):
         ("📻", i18n.tr("Frequenza"), f"{f_mhz:,.3f} MHz".replace(",", "."), src,
          i18n.tr("WSJT-X acceso: la sua frequenza (con la media frequenza a 144 MHz si aggiunge l'oscillatore del "
                  "transverter della configurazione in uso); WSJT-X spento: la configurazione in uso"), None),
-        ("🌙", i18n.tr("Luna da te") + f" {_hhmm(t_sel)}", f"El {w['me_el']:z.1f}°", f"Az {w['me_az']:.0f}°", "", None),
+        ("🌙", i18n.tr("Luna da te") + f" {_hhmm(t_sel)}", f"El {w['me_el_radio']:z.1f}°", f"Az {w['me_az']:.0f}°", "", None),
         ("👥", i18n.tr("Luna in comune"), f"{n_vis} " + i18n.tr("stazioni"), f"{n_good} " + i18n.tr("con |Dpol| sotto 30°"),
          i18n.tr("stazioni EME attive su questa banda (EME Directory, ascolti, log)") if scope == "band" else
          i18n.tr("stazioni EME da 10 GHz in su (nessuna risulta attiva su questa banda)"), None),

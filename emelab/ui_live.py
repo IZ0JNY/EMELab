@@ -496,7 +496,7 @@ def station_view(now: datetime, me: tuple, other: tuple | None, f_ghz: float, h_
     from emelab import astro, dx
     sk = astro.sky(now, me[0], me[1], h_me)
     own = astro.mutual(now, me, me, h_me, h_me)
-    v = {"az": sk.moon.az, "el": sk.moon.el, "dist_km": sk.moon.dist_km, "sun_moon": sk.sun_moon_deg,
+    v = {"az": sk.moon.az, "el": sk.moon.el_radio, "dist_km": sk.moon.dist_km, "sun_moon": sk.sun_moon_deg,
          "dop_echo_hz": sk.doppler_hz_per_ghz * f_ghz * 1e0, "spread_echo_hz": sk.spread_hz_per_ghz * f_ghz,
          "lib_echo": own["libration_deg_per_min"], "pol": dx.pol_angle(me[0], sk.moon.az, sk.moon.el)}
     if other:
@@ -509,7 +509,7 @@ def station_view(now: datetime, me: tuple, other: tuple | None, f_ghz: float, h_
         path = sk.moon.dist_km + so.moon.dist_km
         v.update(dpol=dpol, pol_loss_db=dx.pol_loss_db(mis), pols=f"{pm}/{po}", spread_mutual_hz=mu["spread_hz_per_ghz"] * f_ghz,
                  dop_path_hz=mu["doppler_hz_per_ghz"] * f_ghz, lib_mutual=mu["libration_deg_per_min"],
-                 path_km=path, delay_s=path / 299792.458, other_el=so.moon.el)
+                 path_km=path, delay_s=path / 299792.458, other_el=so.moon.el_radio)
     return v
 
 

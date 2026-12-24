@@ -13,7 +13,7 @@ from datetime import datetime, timedelta, timezone
 import plotly.graph_objects as go
 import streamlit as _st
 
-from emelab import i18n, logbook as lb, moon, planner
+from emelab import i18n, logbook as lb, moon, planner, wxpath
 from emelab import settings as openems_local
 from emelab.stations import band_label
 
@@ -69,10 +69,9 @@ def _setups_by_band(D) -> dict:
 
 
 def _weather_now():
-    """Current hour of the Open-Meteo forecast the 🧭 Assistant already downloaded (None: standard atmosphere)."""
+    """Weather at this moment from the Open-Meteo forecast the 🧭 Assistant already downloaded (None: standard atmosphere)."""
     fc = _st.session_state.get("wz_fc") or []
-    h = datetime.now(timezone.utc).replace(minute=0, second=0, microsecond=0)
-    w = next((x for x in fc if x.get("utc") == h), None)
+    w = wxpath.wx_of(fc, datetime.now(timezone.utc))
     if w and w.get("t_c") is not None and w.get("rh") is not None:
         return {"t_c": w["t_c"], "rh": w["rh"], "p_hpa": w.get("p_hpa")}
     return None

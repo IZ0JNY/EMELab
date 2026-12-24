@@ -48,3 +48,31 @@ def test_weather_between_two_hours_and_probability_text():
     s = planner.windows(station, setup, h, days=1 / 24, step_min=30, wx_series=[dry, {**dry, "utc": h + timedelta(hours=1), "rh": 80.0}])
     assert [x["rh"] for x in s if x["utc"] in (h, t)] == [60, 70]
     assert dx.percent(dx.probability(20)) == "99 %" and dx.percent(dx.probability(0)) == "50 %" and dx.percent(0) == "0 %"
+
+
+def test_weather_now_is_the_same_in_every_tab():
+    """Assistant, Moon and Sky dome took the hour just begun while Live and New measurement take the minute."""
+    from emelab import wxpath
+    h = datetime(2026, 12, 24, 17, 0, tzinfo=timezone.utc)
+    fc = [{"utc": h, "t_c": 10.0, "rh": 80.0, "rain_prob": None}, {"utc": h + timedelta(hours=1), "t_c": 8.0, "rh": 90.0, "rain_prob": 5}]
+    w = wxpath.wx_of(fc, h + timedelta(minutes=30))
+    assert w["t_c"] == 9 and w["rh"] == 85 and w["rain_prob"] is None
+    assert wxpath.wx_of([], h) is None and wxpath.wx_of(None, h) is None
+    for name in ("ui_moon", "ui_skydome", "ui"):               # nobody picks the row of the whole hour again
+        src = open(f"emelab/{name}.py", encoding="utf-8").read()
+        assert 'get("utc") == h' not in src and '["utc"] == nowh' not in src
+
+
+def test_moon_elevation_is_the_same_in_every_tab():
+    """With the Moon low the Moon tab and Tracking (radio refraction) showed 0.1° more than New measurement, Live, Sky dome, Dpol."""
+    from emelab import analysis, astro, dpol, moon, skydome
+    from emelab.ui_live import station_view
+    t = datetime(2026, 12, 24, 17, 10, tzinfo=timezone.utc)
+    lat, lon = 41.8, 12.6
+    want = astro.sky(t, lat, lon, 0.0).moon.el_radio
+    setup = {"band_ghz": 24.048, "D_m": 2.4, "nf_db": 0.7}
+    got = [station_view(t, (lat, lon), None, 24.048)["el"],
+           analysis.snapshot({"lat": lat, "lon": lon, "height_m": 0.0}, setup, t)["moon"]["el_radio"],
+           next(b for b in skydome.bodies(t, lat, lon, 0.0, 24.048) if b["name"] == "Luna")["el_radio"],
+           dpol.world(t, (lat, lon), 10.0)["me_el_radio"]]
+    assert 5 < want < 15 and all(abs(g - want) < 0.03 for g in got), (want, got)

@@ -171,6 +171,11 @@ def wx_at(series: dict, t) -> dict | None:
     return out
 
 
+def wx_of(rows: list[dict] | None, t) -> dict | None:
+    """The same from the list of hourly values as Open-Meteo gives it (weather.open_meteo_series)."""
+    return wx_at({w["utc"]: w for w in rows or [] if w.get("utc")}, t)
+
+
 def timeline(t0, hours: float, step_min: float, me: dict, my_loc: tuple, other: dict, dx_loc: tuple, band: str,
              series_me: dict, series_dx: dict, h_me: float = 0.0, mode: str | None = None, min_el: float = 5.0,
              visible=None, offset_db: float = 0.0) -> list[dict]:

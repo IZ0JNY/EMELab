@@ -151,7 +151,8 @@ def sky_now_text(lat, lon, h_m, horizon, bands=(10.3682, 24.0482, 47.0882, 76.03
     now = datetime.now(timezone.utc)
     s = astro.sky(now, lat, lon, h_m)
     geo = astro.moon_geocentric_km(now)
-    return {"now": now, "moon_az": s.moon.az, "moon_el": s.moon.el, "visible": visible(horizon, s.moon.az, s.moon.el),
+    return {"now": now, "moon_az": s.moon.az, "moon_el": s.moon.el, "moon_el_radio": s.moon.el_radio,
+            "visible": visible(horizon, s.moon.az, s.moon.el),
             "dist_km": s.moon.dist_km, "perigee_db": -40 * math.log10(geo / PERIGEE_KM), "illum": s.moon_illum,
             "sun_el": s.sun.el, "sun_az": s.sun.az, "sun_moon": s.sun_moon_deg,
             "spread": {f: s.spread_hz_per_ghz * f for f in bands}, "doppler": {f: s.doppler_hz_per_ghz * f for f in bands}}

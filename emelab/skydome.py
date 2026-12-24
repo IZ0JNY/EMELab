@@ -142,7 +142,8 @@ def bodies(dt: datetime, lat: float, lon: float, h_m: float = 0.0, f_ghz: float 
         v = m @ g - obs
         az, el = _azel(enu, v)
         d = float(np.linalg.norm(v))
-        out.append({"name": p["name"], "kind": "planet", "az": az, "el": el, "el_radio": el, "u": _unit(v),
+        out.append({"name": p["name"], "kind": "planet", "az": az, "el": el,
+                    "el_radio": el + (astro.radio_refraction_deg(el, h_m / 1000) if el > -1 else 0.0), "u": _unit(v),
                     "diam_deg": math.degrees(2 * p["r_km"] / d), "tb": p["tb"][band], "dist_km": d})
     year = dt.year + (dt.timetuple().tm_yday - 1) / 365.25
     for s in SOURCES:
@@ -214,8 +215,8 @@ def noise_when_pointing(target: str, dt: datetime, lat: float, lon: float, h_m: 
         rel = rel_gain_db(th, hp, g)
         hidden = b["el"] < -1                              # behind the Earth: it adds nothing
         rows.append({"name": b["name"], "kind": b["kind"], "sep_deg": th, "sep_hpbw": th / hp, "t_on_axis_k": t0,
-                     "rel_db": rel, "dt_k": 0.0 if hidden else t0 * 10 ** (rel / 10), "el": b["el"], "az": b["az"],
-                     "hidden": hidden})
+                     "rel_db": rel, "dt_k": 0.0 if hidden else t0 * 10 ** (rel / 10), "el": b["el"],
+                     "el_radio": b["el_radio"], "az": b["az"], "hidden": hidden})
     rows.sort(key=lambda r: -r["dt_k"])
     return {"target": tgt, "hpbw": hp, "gmax_dbi": g, "rows": rows}
 

@@ -14,7 +14,7 @@ import numpy as np
 import plotly.graph_objects as go
 import streamlit as _st
 
-from emelab import atmos, i18n, moon, skydome, sky, wizard
+from emelab import atmos, i18n, moon, skydome, sky, wizard, wxpath
 from emelab import settings as openems_local
 from emelab.stations import band_label
 
@@ -43,8 +43,7 @@ def _setup(D, f):
 
 def _weather():
     fc = _st.session_state.get("wz_fc") or []
-    h = datetime.now(timezone.utc).replace(minute=0, second=0, microsecond=0)
-    w = next((x for x in fc if x.get("utc") == h), None)
+    w = wxpath.wx_of(fc, datetime.now(timezone.utc))
     if w and w.get("t_c") is not None and w.get("rh") is not None:
         return {"t_c": w["t_c"], "rh": w["rh"], "p_hpa": w.get("p_hpa") or 1013.25}, False
     return dict(moon.STD_WX), True
@@ -255,7 +254,7 @@ def _dome(bl, f, wx, tracks, hz, tgt, hp, mw, stars, ecl, point=None, degrees=Fa
                                 sorted(vis, key=lambda b: (rank.get(b["kind"], 3), -(b.get("flux_jy") or 0)))],
                         [(s[1], s[2]) for s in st_up], cross)
     for b in vis:
-        hov = f"{_icon(b)} {i18n.tr(b['name'])}<br>AZ {b['az']:.1f}° · EL {b['el']:z.1f}°"
+        hov = f"{_icon(b)} {i18n.tr(b['name'])}<br>AZ {b['az']:.1f}° · EL {b['el_radio']:z.1f}°"
         if b["kind"] == "sun":
             _glow(fig, [b["az"]], [b["el"]], "#ffb300", [70, 44, 26], [0.10, 0.25, 1.0], i18n.tr("Sole"),
                   ["☀️ " + i18n.tr("Sole")], hov, side=side[b["name"]])
@@ -585,11 +584,11 @@ def _body(D, stn):
                           degrees=az_el is not None), width="stretch", key="sd_dome", theme=None)
 
     tot = sum(r["dt_k"] for r in res["rows"])
-    t_atm = _t_atm(f, wx, tg["el"])
+    t_atm = _t_atm(f, wx, tg["el_radio"])
     m = st.columns(4)
     lab = (f"{ICON[target]} " + i18n.tr(target)) if target and az_el is None else \
         ("🎯 " + i18n.tr("Parabola") if trk_dd else "✍️ " + i18n.tr("Puntamento a mano"))
-    m[0].metric(lab, f"AZ {tg['az']:.1f}° · EL {tg['el']:z.1f}°")
+    m[0].metric(lab, f"AZ {tg['az']:.1f}° · EL {tg['el_radio']:z.1f}°")
     m[1].metric("Fascio a −3 dB", f"{res['hpbw']:.2f}°", f"G {res['gmax_dbi']:.1f} dBi", delta_color="off")
     m[2].metric("Rumore dagli altri corpi", f"{tot:.2f} K", f"{10 * math.log10((tsys + tot) / tsys):+z.2f} dB " +
                 i18n.tr("su Tsys"), delta_color="inverse" if tot > 1 else "off")
@@ -611,7 +610,7 @@ def _body(D, stn):
     rows = [{"Corpo": f"{_icon(by[r['name']])} {i18n.tr(r['name'])}", "Distanza (°)": round(r["sep_deg"], 2),
              "In fasci": round(r["sep_hpbw"], 1), "T se puntato (K)": round(r["t_on_axis_k"], 2),
              "Attenuazione (dB)": round(r["rel_db"], 1), "Aggiunge (K)": round(r["dt_k"], 3),
-             "EL (°)": round(r["el"], 1)} for r in vis_rows]
+             "EL (°)": round(r["el_radio"], 1)} for r in vis_rows]
     c[1].dataframe(rows, hide_index=True, width="stretch", height=360)
     st.caption("«T se puntato»: temperatura d'antenna con la parabola puntata proprio su quel corpo. «Attenuazione»: "
                "lobo principale gaussiano, poi l'inviluppo dei lobi laterali ITU-R S.465 (32 − 25 log θ dBi): è un "
@@ -625,7 +624,7 @@ def _body(D, stn):
     with st.expander("⚫ " + i18n.tr("I buchi neri nel cielo")):
         moon_b = by["Luna"]
         st.dataframe([{"Buco nero": f"⚫ {b['name']}", "Cos'è": i18n.tr(b["bh_note"]), "AZ (°)": round(b["az"], 1),
-                       "EL (°)": round(b["el"], 1), "Dalla Luna (°)": round(skydome._sep(b["u"], moon_b["u"]), 1),
+                       "EL (°)": round(b["el_radio"], 1), "Dalla Luna (°)": round(skydome._sep(b["u"], moon_b["u"]), 1),
                        "Flusso (Jy)": round(b["flux_jy"], 3)} for b in bl if b.get("bh")], hide_index=True, width="stretch")
         st.caption("Alle microonde i buchi neri non disturbano l'EME: Sgr A* dà al massimo qualche decimo di kelvin, M87 "
                    "qualche centesimo, quelli stellari (Cyg X-1, V404 Cyg, GRS 1915+105) sono millesimi o centesimi di jansky. Si vedono nella volta per "

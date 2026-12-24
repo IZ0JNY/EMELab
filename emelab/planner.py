@@ -31,7 +31,7 @@ def windows(station: dict, setup: dict, start: datetime, days: int = 14, step_mi
                 return None
         wx = wxpath.wx_at(wx_by_hour, t)
         c = analysis.snapshot(station, setup, t, wx)
-        return {"utc": t, "el": s.moon.el, "az": s.moon.az, "dist_km": s.moon.dist_km, "partner_el": pel,
+        return {"utc": t, "el": s.moon.el, "el_radio": s.moon.el_radio, "az": s.moon.az, "dist_km": s.moon.dist_km, "partner_el": pel,
                 "sun_moon_deg": s.sun_moon_deg, "spread_hz": c["spread_hz"], "doppler_hz": c["doppler_hz"],
                 "a_slant_db": c["moon"]["a_slant_db"], "tsys_moon": c["moon"]["tsys"] + c["moon"]["t_src"],
                 "snr_1hz": c.get("echo", {}).get("snr_1hz_db"), "snr_spread": c.get("echo", {}).get("snr_spread_db"),
@@ -160,7 +160,7 @@ def weather_quality(f_ghz: float, row: dict, series_me: list[dict] | None, serie
     from . import wxpath
 
     def at(series):
-        return wxpath.wx_at({w["utc"]: w for w in series or []}, row["best_utc"])
+        return wxpath.wx_of(series, row["best_utc"])
     me_w, dxw = at(series_me), at(series_dx)
     out = {"label": "—"}
     bad = fair = 0
@@ -219,4 +219,5 @@ def moon_both(t: datetime, my_loc: tuple, dx_loc: tuple, h_me: float = 0.0) -> d
     """Moon azimuth and elevation (°) from your station and from the other station at time t."""
     a = astro.sky(t, my_loc[0], my_loc[1], h_me).moon
     b = astro.sky(t, dx_loc[0], dx_loc[1], 0.0).moon
-    return {"az_me": a.az, "el_me": a.el, "az_dx": b.az, "el_dx": b.el}
+    return {"az_me": a.az, "el_me": a.el, "az_dx": b.az, "el_dx": b.el,
+            "el_me_radio": a.el_radio, "el_dx_radio": b.el_radio}          # radio refraction: the elevation the pages show
