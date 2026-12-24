@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import functools
 
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 
 from . import astro, db as edb, planner
 
@@ -18,22 +18,16 @@ def _age_days(rows, kind, band=None):
 
 
 def _sun_today(stn, now):
-    """Highest Sun elevation in the next 24 h (time and elevation). The 144 positions are worked out once per
-    10 minutes and station (every page ran them at each click, 0.1.30)."""
+    """Highest Sun elevation in the next 24 h (time and elevation). Worked out once per 10 minutes and
+    station (every page did it at each click, 0.1.30)."""
     slot = now.replace(minute=now.minute - now.minute % 10, second=0, microsecond=0)
     return _sun_today_slot(float(stn["lat"]), float(stn["lon"]), float(stn.get("height_m") or 0.0), slot)
 
 
 @functools.lru_cache(maxsize=8)
 def _sun_today_slot(lat, lon, h, now):
-    stn = {"lat": lat, "lon": lon, "height_m": h}
-    best = None
-    for k in range(0, 24 * 6):
-        t = now + timedelta(minutes=10 * k)
-        s = astro.sky(t, stn["lat"], stn["lon"], stn.get("height_m") or 0.0)
-        if best is None or s.sun.el > best[1]:
-            best = (t, s.sun.el, s.sun.az)
-    return best
+    s = astro.highest("sun", now, lat, lon, h)
+    return s.t, s.sun.el_radio, s.sun.az
 
 
 def suggestions(D: edb.DB, now: datetime | None = None) -> list[dict]:
@@ -58,7 +52,7 @@ def suggestions(D: edb.DB, now: datetime | None = None) -> list[dict]:
             add(80, f"{tag}: registra almeno 3 misure di rumore solare (oggi ne hai {len(sun)}): servono per la prima "
                     "stima dell'efficienza e del G/T reali.")
         else:
-            els = sorted((r.get("calc") or {}).get("sun", {}).get("el") or 0 for r in sun)
+            els = sorted(astro.shown_el((r.get("calc") or {}).get("sun", {}).get("el") or 0) for r in sun)      # as the pages show it
             if els and els[-1] - els[0] < 15:
                 add(60, f"{tag}: le misure di Sole sono tutte tra {els[0]:.0f}° e {els[-1]:.0f}° di elevazione: misura "
                         "anche più in alto e più in basso per separare atmosfera, rumore di terra e stazione.")
@@ -81,7 +75,7 @@ def suggestions(D: edb.DB, now: datetime | None = None) -> list[dict]:
                 add(50, f"Puntamento: nessuna misura con azimut tra {lo}° e {lo + 90}°: aggiungine qualcuna su Sole o Luna.")
     t, el, az = _sun_today(stn, now)
     if el > 10:
-        add(65, f"Il Sole culmina a {el:.0f}° di elevazione alle {t:%H:%M} UTC (AZ {az:.0f}°): buon momento per una misura "
+        add(65, ("Il Sole culmina a " if t.date() == now.date() else "Il Sole culmina domani a ") + f"{el:.0f}° di elevazione alle {t:%H:%M} UTC (AZ {az:.0f}°): buon momento per una misura "
                 "di rumore solare e una scansione (larghezza del fascio, correzione di puntamento).")
     try:
         per = [p for p in planner.perigees(now, 20) if p[2] == "perigeo"]

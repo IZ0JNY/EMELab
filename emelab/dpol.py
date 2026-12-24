@@ -107,6 +107,7 @@ def world(t: datetime, me: tuple[float, float], step_deg: float = 0.5) -> dict:
     d = fold(pa - pa0[0])
     d = np.where(el > 0, d, np.nan)
     return {"lon": lons, "lat": lats, "el": el, "dpol": d, "me_az": float(az0[0]), "me_el": float(el0[0]),
+            "me_el_radio": float(el0[0]) + (astro.radio_refraction_deg(float(el0[0])) if el0[0] > -1 else 0.0),
             "me_pa": float(pa0[0]), "sub": sublunar(t), "t": astro.utc(t)}
 
 

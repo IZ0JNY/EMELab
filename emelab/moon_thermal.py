@@ -12,10 +12,13 @@ albedo growing with the incidence angle, emissivity 0.95, geothermal flux 0.018 
 (0…90°, every 2.5°) for a whole lunar day and kept in a table T(latitude, local solar time, depth).
 
 Microwaves come from below the surface: the brightness of a point is the temperature profile weighted by
-exp(−z / (L·cos θt)) (L = absorption length of the band, θt = emission angle refracted into the regolith, ε' = 2.7),
-times the Fresnel emissivity (mean of H and V). L per band is tuned so that the disc average swings as the measured
-disc-average model of sky.MOON_TB (Krotikov & Troitskii; Linsky), whose mean T0 is kept: deeper at 10 GHz (small
-swing, long lag), shallower at 47 GHz and above. The heat map follows the Sun with that lag («si riscalda, poi ruota»).
+exp(−z / (L·cos θt)) (L = power penetration depth of the band, θt = emission angle refracted into the regolith,
+ε' = 2.7), times the Fresnel emissivity (mean of H and V). L = 4.37 / f(GHz) metres, about 14.6 wavelengths: fitted to
+the brightness curves over the lunar day of Di Carlofelice & Tognolatti (Icarus 357, 114240, 2021) at 7.8, 19.35 and
+37 GHz. Above 37 GHz it is extrapolated: a prediction, to be corrected with the dielectric constant of the regolith
+measured at those frequencies. It is deeper at 10 GHz (small swing, long lag), shallower at 47 GHz and above. The disc
+mean T0 is that of sky.MOON_TB, whose swing T1 and lag come from this model. The heat map follows the Sun with that lag
+(«si riscalda, poi ruota»).
 
 Beam: Gaussian main lobe of the band's half-power width. The Moon-noise response is the map convolved with the beam;
 its peak is where a noise cross (emelab/recenter.py) centres the dish. With a uniform Moon that is the centre of the
@@ -47,8 +50,10 @@ EPS_R = 2.7                      # dielectric constant of the regolith (Apollo s
 LATS = np.arange(0.0, 90.0 + 1e-9, 2.5)
 N_LT = 240                       # local solar time samples over one lunar day (every 1.5°, 3 h)
 
-# absorption length per band (m), tuned on sky.MOON_TB (tools: fit_absorption); 76/134 GHz follow the assumed swing
-ABS_LEN_M = {10: 0.176, 24: 0.071, 47: 0.029, 76: 0.017, 134: 0.0082}
+# power penetration depth L = ABS_LEN_M_GHZ / f, fitted to the curves of Di Carlofelice & Tognolatti (2021) at 7.8, 19.35
+# and 37 GHz (loss tangent ≈ 0.006); 47, 76 and 134 GHz are a prediction (extrapolated)
+ABS_LEN_M_GHZ = 4.37
+ABS_LEN_M = {b: ABS_LEN_M_GHZ / b for b in sky.MOON_TB}         # per band (m): 44, 18, 9.3, 5.8, 3.3 cm
 
 
 def grid(top: float = 0.002, ratio: float = 1.11, depth: float = 1.6) -> tuple[np.ndarray, np.ndarray]:
@@ -280,22 +285,6 @@ def harmonic(ph, tb) -> tuple[float, float, float]:
     a = 2 * float((tb * np.cos(r)).mean())
     b = 2 * float((tb * np.sin(r)).mean())
     return t0, math.hypot(a, b), math.degrees(math.atan2(b, a))
-
-
-def fit_absorption(b: int) -> float:
-    """Absorption length (m) for which the model swing T1/T0 matches sky.MOON_TB of band b."""
-    t0, t1, _ = sky.MOON_TB[b]
-    target = t1 / t0
-    lo, hi = math.log(0.002), math.log(3.0)
-    for _ in range(40):
-        mid = (lo + hi) / 2
-        ph, tb = _day_curve.__wrapped__(b, math.exp(mid))
-        m0, m1, _ = harmonic(ph, tb)
-        if m1 / m0 > target:
-            lo = mid
-        else:
-            hi = mid
-    return math.exp((lo + hi) / 2)
 
 
 def _bilinear(a, x, y):

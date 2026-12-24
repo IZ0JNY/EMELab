@@ -1,6 +1,6 @@
 """♀️ EVE · Venus Noise: ephemeris, expected noise, drift-scan fit, picture (Ivan 18/12/2026)."""
 import math
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import numpy as np
 
@@ -189,3 +189,32 @@ def test_venus_names_never_cover_each_other():
 def test_same_assumed_sun_in_every_tab():
     from emelab import skydome, ui_eve
     assert ui_eve.SUN_SFU_ASSUMED == skydome.QUIET_SUN_SFU_15G4 >= 500      # 200 is a value at 10.7 cm, not at 15.4 GHz
+
+
+def test_best_day_of_venus_does_not_depend_on_the_day_the_page_is_opened():
+    from emelab import ui_eve as u, venus
+    st = {"band_ghz": 24.048, "D_m": 2.4, "eta_ap": 0.6, "nf_db": 0.7}
+    seen = []
+    for d in (23, 24):                                                   # one day in two: 26/05, then 27/05/2028
+        t0 = datetime(2026, 12, d)
+        w = u.windows(t0, venus.inferior_conjunctions(t0, 2.0), "24G", st, 41.52, 13.29, 100.0, 600.0, 1e5)
+        seen.append([(x["side"], x["from"], x["to"], x["best"], round(x["y_best"], 3)) for x in w])
+    assert seen[0] == seen[1] and len(seen[0]) == 2
+    assert all(x[1] <= x[3] <= x[2] for x in seen[0])
+
+
+def test_the_highest_point_is_one_number_in_the_whole_page():
+    """25/12/2026 from Italy: 35° in the line above and 34° in the table, and «today» was the transit of tomorrow."""
+    from emelab import ui_eve as u
+    at = (41.52, 13.29, 100.0)
+    t = datetime(2026, 12, 25, 14, 6, tzinfo=timezone.utc)
+    top, el = u.next_top("venus", t, *at)
+    assert top.date() == t.date() + timedelta(days=1) and abs(el - u.target_now("venus", top, *at)["el"]) < 1e-9
+    for k in u.TARGETS:
+        a, e = u.next_top(k, t, *at)
+        assert t <= a < t + timedelta(hours=25.6) and u.next_top(k, t.replace(minute=59), *at) == (a, e)
+        assert all(u.target_now(k, a + timedelta(minutes=m), *at)["el"] <= e + 1e-3 for m in (-20, 20))
+    late = datetime(2026, 12, 31, 22, 50, tzinfo=timezone.utc)           # Tau A went through at 22:02: the next is tomorrow's
+    assert late < u.next_top("taua", late, *at)[0] < late + timedelta(hours=24)
+    setup = {"band_ghz": 24.048, "D_m": 2.4, "eta_ap": 0.6, "nf_db": 0.7}
+    assert u.target_expected("venus", "24G", setup, t, *at, 600.0, 1e5)["el"] == el

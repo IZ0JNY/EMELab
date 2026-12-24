@@ -84,6 +84,7 @@ def render(D):
                "SNR 1 Hz = SNR in 2500 Hz + 34,0 dB. Una differenza negativa vuol dire eco più deboli del calcolo: "
                "potenza, puntamento, perdite o Tsys da controllare. La configurazione è quella con lo spread più vicino "
                "alla Width usata da WSJT-X. Nel modo Monitor (segnale di un'altra stazione) il confronto non vale.")
+    st.caption(i18n.tr("SNR atteso") + ": " + i18n.tr("atmosfera standard 15 °C, 60 %") + ".")
     first = next((i for i, r in enumerate(runs[:20]) if r["echo"]), 0)
     pick = st.selectbox("Misura da registrare nel diario", range(len(rows)), index=first, key="echo_pick",
                         format_func=lambda i: f"{rows[i]['UTC']} UTC · {rows[i]['Cicli']} " + i18n.tr("cicli"))

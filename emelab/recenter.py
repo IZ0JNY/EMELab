@@ -451,7 +451,7 @@ def raster_peak(cells: list[dict], y_db: float, span: float = RASTER_SPAN_DEG, t
         out.update(ok=False, why=_t("la mappa sale solo di {a} dB (sorgente {b} dB): Luna o Sole fuori dalla mappa ±2°, o "
                                     "radiometro non attivo", a=f"{rise:.2f}", b=f"{y_db:.1f}"))
     elif abs(out["az"]) >= span - 1e-6 or abs(out["el"]) >= span - 1e-6:
-        out.update(ok=False, why="il massimo è sul bordo della mappa: spostati verso di lui e rifai il raster")
+        out.update(ok=False, why="il massimo è sul bordo della mappa: spostati verso di lui e rifai la mappa")
     return out
 
 
@@ -461,7 +461,7 @@ class Raster(Cross):
     the Sun or the Moon, presses once (= approval of these moves), EMELab maps the noise and goes back to the start.
     Result: the cells + the peak, shown to Ivan and sent only when he approves it. Points that would take the
     dish offset beyond ±limit are skipped."""
-    reason = "raster rumore"
+    reason = "mappa rumore"
     limit: float = RASTER_LIMIT_DEG
     cells: list = field(default_factory=list)
     grid: list = field(default_factory=list)
@@ -578,7 +578,7 @@ def verdict(after: dict, res: dict, points: dict, hpbw_deg: float, y_db: float) 
                           b=f"{want:+z.2f}")}
     if gain < -tol:
         return {"ok": False, "gain_db": round(gain, 3), "want_db": round(want, 3),
-                "msg": _t("il rumore è sceso di {a} dB invece di salire: il verso di ao/eo potrebbe essere invertito. "
+                "msg": _t("il rumore è sceso di {a} dB invece di salire: il verso dell'offset potrebbe essere invertito. "
                           "Riporta la correzione indietro e controlla il verso", a=f"{-gain:.2f}")}
     return {"ok": False, "gain_db": round(gain, 3), "want_db": round(want, 3),
             "msg": _t("salito di {a} dB ma ne aspettavo {b}: rifai la croce", a=f"{gain:+z.2f}", b=f"{want:+z.2f}")}
@@ -616,7 +616,7 @@ class Verify:
                                           "mesh era {b} dB)", a=f"{gain:+z.2f}", b=f"{want:+z.2f}")
                                 if ok else (_t("salito di {a} dB ma la mesh diceva {b} dB: ", a=f"{gain:+z.2f}",
                                                b=f"{want:+z.2f}")
-                                            + i18n.tr("il verso di ao/eo potrebbe essere invertito" if gain < -0.03
+                                            + i18n.tr("il verso dell'offset potrebbe essere invertito" if gain < -0.03
                                                       else "rifai la mesh"))}
             elif isinstance(c, Raster):
                 gain = self.after["db"] - res["start_db"]
@@ -627,8 +627,8 @@ class Verify:
                                           "{b} dB). Ora fai la croce per centrare fine", a=f"{gain:+z.2f}",
                                           b=f"{want:+z.2f}")
                                 if ok else (_t("salito di {a} dB ma la mappa diceva {b} dB: ", a=f"{gain:+z.2f}", b=f"{want:+z.2f}")
-                                            + i18n.tr("il verso di ao/eo potrebbe essere invertito" if gain < 0
-                                                      else "rifai il raster"))}
+                                            + i18n.tr("il verso dell'offset potrebbe essere invertito" if gain < 0
+                                                      else "rifai la mappa"))}
             else:
                 self.verdict = verdict(self.after, res, c.points, c.hpbw_deg, c.y_db)
             if self.extra and self.verdict and self.verdict["ok"] and (abs(self.extra[0]) >= 0.001 or abs(self.extra[1]) >= 0.001):
@@ -655,6 +655,8 @@ class DropWatch:
     def set_ref(self, ref_db: float, now: float | None = None):
         self.ref_db, self.ref_t, self.low, self.last_db = ref_db, (time.time() if now is None else now), 0, None
 
+    target: str | None = None                          # "moon" or "sun": the noise the reference was measured on
+    fed_t: float = 0.0
     drop_db: float = 0.1
     every_s: float = EVERY_S
 
@@ -671,7 +673,7 @@ class DropWatch:
         if self.ref_db is None:
             return "nessuna croce ancora"
         if self.low >= DROP_WINDOWS:
-            return _t("rumore lunare sceso di {a} dB", a=f"{self.ref_db - (self.last_db or self.ref_db):.2f}")
+            return _t("rumore sceso di {a} dB", a=f"{self.ref_db - (self.last_db or self.ref_db):.2f}")
         if self.ref_t is not None and now - self.ref_t >= self.every_s:
-            return _t("{a} minuti dall'ultima croce", a=f"{(now - self.ref_t) / 60:.0f}")
+            return _t("{a} minuti dall'ultimo centraggio", a=f"{(now - self.ref_t) / 60:.0f}")
         return None

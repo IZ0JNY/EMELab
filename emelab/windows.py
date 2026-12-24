@@ -44,9 +44,9 @@ def write_json(path: Path, data) -> None:
     tmp = path.with_name(f"{path.name}.{uuid.uuid4().hex[:6]}.tmp")
     tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
     try:
-        os.replace(tmp, path)
-    except OSError:                                      # Windows: the other process is reading it just now
-        tmp.unlink(missing_ok=True)
+        openems_local.put(tmp, path)
+    except OSError:
+        openems_local.remove(tmp)
         raise
 
 

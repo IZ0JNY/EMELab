@@ -93,11 +93,12 @@ def _why_not(get_status, rad) -> str | None:
     return None
 
 
-def _run(cls, hp, y, get_status, rad):
+def _run(cls, hp, y, get_status, rad, kind):
     """Ivan's press: it approves the movements of this map, mesh or cross and nothing else."""
     J = _jobs()
     J["job"], J["verify"], J["shut"] = cls(hpbw_deg=hp, get_status=get_status, y_db=y, measure=rad.between, is_moving=_is_moving,
                                            transmitting=_transmitting), None, False
+    J["job"].target = kind
     J["job"].start()
 
 
@@ -142,8 +143,11 @@ def _panel(D, hp, kind):
     w = rad.window(5) if on else None
     st.markdown(f"**🎯 {i18n.tr('Centra col rumore')} · {i18n.tr(SRC[kind]).split(' ')[-1]}" +
                 (f" · {w['db']:.2f} dB".replace("-", "−") if w else "") + "**")
+    # each line that comes and goes has a place of its own: otherwise all that follows shifts by one and the browser
+    # builds the chart again (gone for half a second, its buttons over the text)
+    start, buttons, notes = st.container(), st.container(), st.container()
     if not on:
-        if st.button("📡 " + i18n.tr("Avvia radiometro"), key="rc_rad", width="stretch"):
+        if start.button("📡 " + i18n.tr("Avvia radiometro"), key="rc_rad", width="stretch"):
             cfg = ui_noise.load_cfg()
             sc.stop(3.0)                                         # pressed again: a new connection
             rad = sc.radiometer(cfg["host"], int(cfg["port"]), sc.Params.from_dict(cfg["params"]), cfg["source"] == "demo")
@@ -155,40 +159,46 @@ def _panel(D, hp, kind):
     else:
         ui_noise.fit_to_if(D, rad)
     why = _why_not(get_status, rad)
-    b = st.columns(4)
+    b = buttons.columns(4)
     for col, name, cls, key in ((b[0], i18n.tr("Mappa"), rc.Raster, "rc_raster"), (b[1], "Mesh", rc.Mesh, "rc_mesh"),
                                 (b[2], i18n.tr("Croce"), rc.Cross, "rc_cross")):
         k = "raster" if cls is rc.Raster else "mesh" if cls is rc.Mesh else "cross"
         m = rc.duration_s(k, hp, y, openems_local.load_settings().get("rc_move_s_" + k)) / 60
         if col.button(name, key=key, disabled=bool(busy or why), width="stretch", help=f"~{m:.0f} min"):
-            _run(cls, hp, y, get_status, rad)
+            _run(cls, hp, y, get_status, rad, kind)
             _st.rerun()
     if busy:
         b[3].button(i18n.tr("Ferma"), key="rc_stop", width="stretch", on_click=job.stop)
     else:
         b[3].button(i18n.tr("Chiudi"), key="rc_shut", width="stretch", disabled=not showing(), on_click=lambda: J.update(shut=True))
-    _watch(watch, rad, hp, y, busy)
+    with notes:
+        watched = not busy and why is None and _watch(watch, rad, hp, y, kind)      # only on the target, tracking
     warned = bool(why and why.startswith("⚠️"))
     if warned:
-        st.warning(why)
+        with notes:
+            st.warning(why)
         why = ""
     if not showing():
-        if why == "":
+        if why == "" or watched:
             return
         st.caption(why or "ogni pulsante approva solo i suoi movimenti; la correzione parte con «Applica»")
         return
-    st.markdown(_state_line(job))
     draw = _heatmap if isinstance(job, rc.Raster) else _cross_table
+    said = job.state == "fatta" and job.result               # the proposal needs its place below
+    short = said and (not said.get("ok") or (ver is not None and ver.state != "fatta"))
+    room = (0 if on else 46) + (70 if warned else 0) + (46 if watched else 0)     # the radiometer closed after a map: its button and warning
+    high = 0 if said and warned else max(150, (150 if short else 215 if said else 310) - room)
+    # the place of the picture stays taken while the browser draws it again: the text below does not jump
+    st.markdown(_state_line(job).replace("<", "&lt;") +
+                (f"<style>.st-key-rc_map{{min-height:{high}px}}</style>" if high and _drawn(job) else ""), unsafe_allow_html=True)
     with st.container(key="rc_map"):
-        said = job.state == "fatta" and job.result           # the proposal needs its place below
-        short = said and (not said.get("ok") or (ver is not None and ver.state != "fatta"))
-        room = (0 if on else 46) + (70 if warned else 0)     # the radiometer closed after a map: its button and warning
-        if not (said and warned):                            # with the result below there is no place: back with the radiometer
-            draw(job, max(150, (150 if short else 215 if said else 310) - room))
+        if high:                                             # with the result below there is no place: back with the radiometer
+            draw(job, high)
             # a click on the picture opens it large; not a dialog: that would cover the STOP
             st.button("🔍", key="rc_open", on_click=lambda: S.update(rc_big=True), help=i18n.tr("premi per ingrandire"))
+    large = st.container()                               # same reason: opening it does not rebuild what is below
     if S.get("rc_big"):
-        with st.container(key="rc_big"):
+        with large.container(key="rc_big"):
             c = st.columns([170, 550], gap="small")
             with c[0]:
                 st.button("✕ " + i18n.tr("Chiudi"), key="rc_big_x", width="stretch", on_click=lambda: S.update(rc_big=False))
@@ -199,6 +209,11 @@ def _panel(D, hp, kind):
     if job.state == "fatta" and job.result:
         with st.container(key="rc_said"):
             _proposal(job, ver, get_status, watch, D if kind == "moon" else None)
+
+
+def _drawn(job) -> bool:
+    """There is something to draw already: the first point has been measured."""
+    return bool(job.cells if isinstance(job, rc.Raster) else job.points)
 
 
 def _note_time(job):
@@ -230,7 +245,7 @@ def _heatmap(job, height=360, big=""):
     if not job.cells:
         return
     ax, z = rc.smooth(job.cells, vals[1] - vals[0], rc.width_deg(job.hpbw_deg), span=max(vals))
-    fig = go.Figure(go.Heatmap(x=ax, y=ax, z=z, colorscale=SCALE, zsmooth="best", colorbar=dict(title="dB", thickness=12),
+    fig = go.Figure(go.Heatmap(x=ax, y=ax, z=z, colorscale=SCALE, zsmooth="best", colorbar=dict(title="dB", thickness=12, nticks=3 if height < 200 else 0),
                                hovertemplate="AZ %{x:+.2f}° · EL %{y:+.2f}° · %{z:.2f} dB<extra></extra>"))
     fig.add_trace(go.Scatter(x=[c["az"] for c in job.cells], y=[c["el"] for c in job.cells], mode="markers", hoverinfo="skip",
                              marker=dict(size=2.5, color="rgba(60,70,80,.45)")))      # where it was really measured
@@ -249,7 +264,8 @@ def _heatmap(job, height=360, big=""):
                       xaxis=dict(title=i18n.tr("Offset AZ dal centro (°)" if mesh else "Offset AZ (°)"), zeroline=False,
                                  dtick=tick if height >= 360 else 2 * tick, tickangle=0,     # few labels where it is narrow
                                  range=[-m, m]),
-                      yaxis=dict(title=i18n.tr("Offset EL dal centro (°)" if mesh else "Offset EL (°)"), dtick=tick, zeroline=False,
+                      yaxis=dict(title=i18n.tr("Offset EL dal centro (°)" if mesh and height >= 200 else "Offset EL (°)"), zeroline=False,
+                                 dtick=2 * tick if height < 200 else tick,      # low while a correction is checked
                                  range=[-m, m]))
     if big:                                              # same scale in AZ and EL
         fig.update_layout(xaxis_constrain="domain", yaxis=dict(scaleanchor="x", constrain="domain"))
@@ -273,6 +289,7 @@ def _cross_table(job, height=360, big=""):
     fig = go.Figure(go.Scatter(x=xs, y=ys, mode="markers+text", text=[f"{z:+z.2f} dB" for z in zs],
                                textposition=["bottom left" if not x and not y else "middle right" if not x else "top center"
                                              for x, y in zip(xs, ys, strict=True)], hoverinfo="skip",      # never on a line or a point
+                               textfont=dict(size=12 if height > 200 else 10),
                                marker=dict(size=26 if height > 200 else 16, color=zs, colorscale=SCALE, cmin=min(zs + [-0.5]), cmax=0.05,
                                            line=dict(width=1, color="#495057"))))
     r = job.result
@@ -359,26 +376,30 @@ def _verdict(job, ver, watch):
     if ver.verdict["ok"] and raster:
         _jobs()["centred"] = True
     fine = not raster or isinstance(job, rc.Mesh)
-    if ver.verdict["ok"] and fine and watch.ref_t != getattr(ver, "_ref_set", None):
+    if ver.verdict["ok"] and fine and not getattr(ver, "_ref_set", False):
         watch.set_ref(ver.after["db"])
-        ver._ref_set = watch.ref_t
+        watch.target = getattr(job, "target", None)
+        ver._ref_set = True
 
 
-def _watch(watch, rad, hp, y, busy):
-    """While receiving, compare the level with the one measured after the last good cross."""
+def _watch(watch, rad, hp, y, kind) -> bool:
+    """While receiving, compare the level with the one measured after the last good mesh or cross on this target.
+    True when it wrote something."""
+    if watch.ref_db is None or watch.target != kind:
+        return False
     watch.drop_db = rc.drop_for_echo_loss(hp, y)
     now = time.time()
-    if rad is not None and rad.alive and not busy and watch.ref_db is not None and not _transmitting():
-        if now - S.get("rc_last_feed", 0) >= 20:
-            w = rad.window(15)
-            if w:
-                watch.feed(w["db"])
-                S["rc_last_feed"] = now
+    if rad is not None and rad.alive and not _transmitting() and now - watch.fed_t >= 20:
+        w = rad.window(15)
+        if w:
+            watch.feed(w["db"])
+            watch.fed_t = now
     why = watch.due(now)
-    if why and watch.ref_db is not None:
-        st.warning("🎯 " + i18n.tr("È ora di un controllo") + f" (▦ / ✚): {why}")
-    elif watch.ref_db is not None:
+    if why:
+        st.warning("🎯 " + i18n.tr("È ora di un controllo") + f" (Mesh / {i18n.tr('Croce')}): {why}")
+    else:
         mins = (now - watch.ref_t) / 60
-        st.caption(f"🎯 {i18n.tr('Centrato')} {mins:.0f} min fa · {i18n.tr('livello')} "
-                   f"{(watch.last_db or watch.ref_db) - watch.ref_db:+z.2f} dB · {i18n.tr('nuovo controllo sotto')} "
-                   f"−{watch.drop_db:.2f} dB {i18n.tr('o dopo')} {watch.every_s / 60:.0f} min")
+        last = watch.ref_db if watch.last_db is None else watch.last_db
+        st.caption("🎯 " + rc._t("Centrato {a} min fa · livello {b} dB · nuovo controllo sotto {c} dB o dopo {d} min", a=f"{mins:.0f}",
+                                 b=f"{last - watch.ref_db:+z.2f}", c=f"−{watch.drop_db:.2f}", d=f"{watch.every_s / 60:.0f}"))
+    return True

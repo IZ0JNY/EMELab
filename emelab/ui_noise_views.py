@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import io
 import math
+import time
 from datetime import datetime, timezone
 
 import plotly.graph_objects as go
@@ -36,13 +37,26 @@ SDO_URL = "https://sdo.gsfc.nasa.gov/assets/img/latest/latest_1024_{}.jpg"
 
 
 @_st.cache_data(ttl=900, show_spinner=False)
-def _fetch(url: str) -> bytes | None:
+def _picture(url: str) -> bytes:
     import urllib.request
-    try:
-        with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "EMELab"}), timeout=8) as r:
-            return r.read()
-    except Exception:                                        # noqa: BLE001  (no internet: the box says so)
+    with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "EMELab"}), timeout=8) as r:
+        return r.read()
+
+
+_FAILED: dict[str, float] = {}
+
+
+def _fetch(url: str) -> bytes | None:
+    """The picture, kept for 15 minutes; None without internet, tried again after a minute (not at every click)."""
+    if 0 <= time.time() - _FAILED.get(url, 0.0) < 60:
         return None
+    try:
+        raw = _picture(url)
+    except Exception:                                        # noqa: BLE001  (no internet: the box says so)
+        _FAILED[url] = time.time()
+        return None
+    _FAILED.pop(url, None)
+    return raw
 
 
 # solar radius in the 1024 px «latest» pictures, as a fraction of the width (AIA and HMI are framed differently)
@@ -218,7 +232,7 @@ def suggest(t: datetime, lat: float, lon: float, h: float, f: float, D_m: float,
     bl = skydome.bodies(t, lat, lon, h, f)
     mo = next(b for b in bl if b["kind"] == "moon")
     hp = sky.hpbw_deg(f, D_m, taper)
-    el = mo["el"] if mo["el"] >= 20 else 40.0
+    el = mo["el_radio"] if mo["el"] >= 20 else 40.0            # as the pages and the dish show it
     ref_az = mo["az"] if mo["el"] >= 20 else 180.0
     gal = gal if gal is not None else skydome.radec_to_azel(skydome.galactic_plane(361), t, lat, lon)
     best = None
@@ -311,8 +325,12 @@ def cold_sky(D):
         fig.update_layout(uirevision=f"sv_cs{z}")
         st.plotly_chart(i18n.translate_plotly(fig), width="stretch", key="sv_cs_dome", theme=None,
                         config=viewctl.CONFIG_NO_WHEEL)
-        st.caption(i18n.tr("Come in 🌌 Volta celeste: Sole, Luna, pianeti, radiosorgenti e Via Lattea; i colori sono il "
+        st.caption((i18n.tr("Come in 🌌 Volta celeste: Sole, Luna, pianeti, radiosorgenti e Via Lattea; i colori sono il "
                            "rumore dell'atmosfera, più forte in basso. Il cerchio ❄️ è il punto di cielo freddo consigliato, "
-                           "alla stessa elevazione della Luna come serve per il Y. La parabola la sposti tu.") +
+                           "alla stessa elevazione della Luna come serve per il Y. La parabola la sposti tu.")
+                   if sg["moon"]["el"] >= 20 else
+                   i18n.tr("Come in 🌌 Volta celeste: Sole, Luna, pianeti, radiosorgenti e Via Lattea; i colori sono il "
+                           "rumore dell'atmosfera, più forte in basso. Il cerchio ❄️ è il punto di cielo freddo consigliato, "
+                           "a 40° perché adesso la Luna è sotto i 20°. La parabola la sposti tu.")) +
                    (f" <span style='color:{ASSUMED_COLOR}'>" + i18n.tr("parabola 2,4 m η 65 % (nessuna configurazione per questa banda)") +
                     "</span>" if su_assumed else ""), unsafe_allow_html=True)

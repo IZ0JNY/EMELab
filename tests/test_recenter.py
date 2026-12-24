@@ -1,6 +1,7 @@
 import math
 import random
 from datetime import datetime
+from types import SimpleNamespace
 
 import pytest
 
@@ -252,3 +253,75 @@ def test_steps_of_a_map_do_not_move_the_useful_window(monkeypatch):
     assert rc.steady_offset() == (0.2, -0.1)                  # also with a step half written (offset yes, count not yet)
     job.state = "fatta"                                       # the correction sent with «Applica» stays: it counts
     assert rc.steady_offset() == (-1.8, 1.4)
+
+
+@pytest.mark.parametrize("cls", [rc.Raster, rc.Mesh])
+def test_axis_numbers_have_room_in_the_low_chart(cls, monkeypatch):
+    """While a correction is checked the chart is 150 px high: nine numbers on the EL axis ran into each other (23/12)."""
+    from emelab import ui_recenter
+    figs = []
+    monkeypatch.setattr(ui_recenter, "st", SimpleNamespace(plotly_chart=lambda fig, **k: figs.append(fig)))
+    job = cls(0.352, lambda: {}, 2.4, lambda a, b: {})
+    job.cells = [{"az": a, "el": e, "db": -a * a - e * e} for a, e in job.grid_points()]
+    for h in (150, 215):
+        ui_recenter._heatmap(job, h)
+    for fig in figs:
+        y = fig.layout.yaxis
+        numbers = int((y.range[1] - y.range[0]) / y.dtick) + 1
+        assert (fig.layout.height - 72) / numbers >= 15
+
+
+@pytest.mark.parametrize("cls", [rc.Mesh, rc.Cross])
+def test_after_a_good_correction_the_noise_is_watched(cls, monkeypatch):
+    """The reference was never taken after a good check, so «time for a check» could never come (23/12)."""
+    from emelab import ui_recenter
+    said = []
+    page = SimpleNamespace(**{k: (lambda t, k=k: said.append((k, t))) for k in ("success", "warning", "info", "caption")})
+    monkeypatch.setattr(ui_recenter, "st", page)
+    monkeypatch.setattr(ui_recenter, "_transmitting", lambda: False)
+    job = cls(0.352, lambda: {}, 2.4, lambda a, b: {})
+    job.target, job.state = "moon", "fatta"
+    ver = rc.Verify(job)
+    ver.state, ver.after, ver.verdict = "fatta", {"db": -45.7}, {"ok": True, "msg": "di nuovo centrati"}
+    watch = rc.DropWatch()
+    rad = SimpleNamespace(alive=True, window=lambda s: {"db": -46.0})
+    assert not ui_recenter._watch(watch, rad, 0.352, 2.4, "moon")            # nothing before the first correction
+    ui_recenter._verdict(job, ver, watch)
+    assert watch.ref_db == -45.7
+    said.clear()
+    assert not ui_recenter._watch(watch, rad, 0.352, 2.4, "sun") and not said      # another target: another noise
+    assert ui_recenter._watch(watch, rad, 0.352, 2.4, "moon") and said[-1][0] == "caption"
+    watch.fed_t = 0.0
+    assert ui_recenter._watch(watch, rad, 0.352, 2.4, "moon") and said[-1][0] == "warning"      # down twice in a row
+    ui_recenter._verdict(job, ver, watch)                                    # drawn again: the same reference
+    assert watch.low == 2
+
+
+def test_the_chart_keeps_its_place_when_the_watch_line_comes_and_goes(monkeypatch):
+    """The line «Centrato … min fa» above the chart must not shift it: the browser would build it again."""
+    from streamlit.testing.v1 import AppTest
+    from emelab import ui_recenter as ur
+    job = rc.Cross.__new__(rc.Cross)
+    job.__dict__.update(state="fatta", points={"C1": {"db": 0.0}, "AZ+": {"db": 0.1}}, hpbw_deg=0.35, error="", step="", halted=False,
+                        move_times=[], result={"az": 0.01, "el": 0.0, "ok": True, "drift_db": 0.0, "d_sky": 1.0, "d_az": 1.0})
+    monkeypatch.setattr(ur, "_jobs", lambda j={"job": job, "verify": None, "watch": SimpleNamespace(), "shut": False}: j)
+    monkeypatch.setattr(ur, "_why_not", lambda *a: None)
+    monkeypatch.setattr(ur, "showing", lambda: True)
+    monkeypatch.setattr(ur.active, "band_ghz", lambda D: 24.048)
+
+    def place(line):
+        monkeypatch.setattr(ur, "_watch", lambda *a: bool(line and ur.st.caption("Centrato 1 min fa") is not None))
+        at = AppTest.from_string("from emelab import ui_recenter as u\nu._panel.__wrapped__(None, 0.35, 'moon')", default_timeout=30).run()
+        assert not at.exception
+        assert bool(at.caption) == line
+
+        def walk(node, path):
+            block = getattr(node, "proto", None)
+            if "rc_map" in str(getattr(block, "id", "")) or "rc_map" in str(block)[:300]:
+                yield path
+            for i, c in getattr(node, "children", {}).items():
+                yield from walk(c, path + (i,))
+        found = list(walk(at.main, ()))
+        assert found
+        return min(found, key=len)
+    assert place(False) == place(True)

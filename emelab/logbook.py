@@ -230,6 +230,8 @@ def statistics(qsos: list[dict]) -> dict:
     for k in ("moon_el", "dx_moon_el", "mutual_spread_hz", "path_loss_vs_perigee_db", "sun_moon_deg", "atm_db", "moon_dec"):
         a = arr(k) if rows else np.array([])
         if a.size:
+            if k.endswith("moon_el"):
+                a = np.array([astro.shown_el(x) for x in a])       # as the pages show it
             out[k] = {"median": float(np.median(a)), "p10": float(np.percentile(a, 10)), "p90": float(np.percentile(a, 90))}
     out["by_band"] = {}
     for q in qsos:

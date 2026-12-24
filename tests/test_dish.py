@@ -15,6 +15,11 @@ ST = {"lat": 41.525, "lon": 13.274, "height_m": 100}
 UP = datetime(2026, 12, 22, 20, 0, tzinfo=timezone.utc)      # Moon at AZ 115 EL 63
 
 
+def arrived(d):
+    """Both axes: with the azimuth alone the elevation could still be on its way, and a test took it for a movement."""
+    return abs(d.last["err_az"]) < .01 and abs(d.last["err_el"]) < .01
+
+
 def until(f, t=6.0):
     t0 = time.monotonic()
     while time.monotonic() - t0 < t:
@@ -556,7 +561,7 @@ def test_apply_offset_that_is_not_written_changes_nothing(rig, fault, tracking):
     d.set_offset(0.3, -0.2)
     if tracking:
         d.track("moon", ST)
-        assert until(lambda: abs(d.last["err_az"]) < .01)
+        assert until(lambda: arrived(d))
     zero, here = f.param(2, "OffSet"), _place(f)
     f.faults.add(fault)
     d.apply_offset()
@@ -570,7 +575,7 @@ def test_apply_offset_when_only_one_axis_is_written(rig):
     d, f = rig(az=115.3, el=62.8, speed=20)
     d.set_offset(0.3, -0.2)
     d.track("moon", ST)
-    assert until(lambda: abs(d.last["err_az"]) < .01)
+    assert until(lambda: arrived(d))
     f.faults.add("refuse_el")
     d.apply_offset()
     assert until(lambda: not d.applying, 10)
@@ -581,7 +586,7 @@ def test_stop_ends_apply_offset(rig):
     d, f = rig(az=115.3, el=62.8, speed=20)
     d.set_offset(0.3, 0.0)
     d.track("moon", ST)
-    assert until(lambda: abs(d.last["err_az"]) < .01)
+    assert until(lambda: arrived(d))
     zero, n = f.param(2, "OffSet"), len(f.positions)
     d.apply_offset()
     time.sleep(0.1)
@@ -598,7 +603,7 @@ def test_stop_wins_at_any_moment_of_apply_offset(rig, monkeypatch, when):
     d, f = rig(az=115.3, el=62.8, speed=20)
     d.set_offset(0.3, 0.0)
     d.track("moon", ST)
-    assert until(lambda: abs(d.last["err_az"]) < .01)
+    assert until(lambda: arrived(d))
     zero, pressed = f.param(2, "OffSet"), []
 
     def his_stop():
@@ -632,7 +637,7 @@ def test_a_stop_in_the_middle_of_a_tracking_step_is_one_stop(rig, monkeypatch, w
     d, f = rig(az=115.3, el=62.8, speed=20)
     d.set_offset(0.3, 0.0)
     d.track("moon", ST)
-    assert until(lambda: abs(d.last["err_az"]) < .01)
+    assert until(lambda: arrived(d))
     real, hit, stops = getattr(d, where), [], []
 
     def slow(*a, **k):
@@ -676,7 +681,7 @@ def test_large_apply_asks_the_limits_again(rig):
     d, f = rig(az=115.3, el=62.8, speed=20)
     d.set_offset(1.5, 0.0)
     d.track("moon", ST)
-    assert until(lambda: abs(d.last["err_az"]) < .01)
+    assert until(lambda: arrived(d))
     d.apply_offset()
     assert until(lambda: not d.applying, 10)
     assert d.off["az"] == 0.0 and not d.armed and not d.motion and "conferma" in d.message and "limiti" in d.message
@@ -711,7 +716,7 @@ def test_stop_wins_against_every_command_of_the_same_instant(rig, monkeypatch, c
     d, f = rig(az=115.3, el=62.8, speed=20)
     d.set_offset(0.3, 0.0)
     d.track("moon", ST)
-    assert until(lambda: abs(d.last["err_az"]) < .01)
+    assert until(lambda: arrived(d))
     zero, order, ran = f.param(2, "OffSet"), d._order_stop, []
 
     def press():
@@ -783,5 +788,92 @@ def test_a_controller_silent_for_good_ends_the_noise_centring(rig, monkeypatch):
     job.start()
     assert until(lambda: len(job.cells) >= 1, 20)
     f.faults.add("silent")
-    assert until(lambda: job.state != "in corso", 12)
+    assert until(lambda: not d.armed, 8)                     # the motors are locked at once…
+    assert until(lambda: job.state != "in corso", 30)        # …the job may wait for the STOP orders repeated on the dead cable
     assert job.state == "fermata" and not d.armed and not d.motion and d.off["az"] == pytest.approx(0, abs=2e-3)
+
+
+@pytest.mark.parametrize("what", ["step", "clear", "goto", "arm"])
+def test_an_answer_lost_on_the_cable_does_not_refuse_a_press(rig, monkeypatch, what):
+    """Seen 23/12: a +0.01° step pressed just when one answer was missing did nothing («Controller not connected»)."""
+    d, f = rig(speed=60)
+    if what == "arm":
+        d.stop()
+        assert until(lambda: not d.last["moving"] and time.monotonic() > d._settle)
+    if what in ("step", "clear"):
+        d.track("moon", ST)
+    if what == "clear":
+        d.add_offset(az=0.02)
+    with d._lk:                                               # one reading fails, the press comes before the next one
+        d._note_error(bus.BusError("nessuna risposta"))
+        assert d.connected and d.error
+        {"step": lambda: d.jog("az", 0.01), "clear": lambda: d.set_offset(0.0, 0.0),
+         "goto": lambda: d.goto(az=d.last["dish_az"] + 0.5), "arm": d.arm}[what]()
+    if what == "step":
+        assert d.off["az"] == pytest.approx(0.01)
+    if what == "clear":
+        assert d.off["az"] == 0
+    assert d.armed and until(lambda: d.error is None)
+
+
+@pytest.mark.parametrize("what", ["step", "goto", "track", "apply"])
+def test_the_answer_to_a_command_lost_on_the_cable_does_not_stop_the_dish(rig, what):
+    """24/12: one confirmation lost during a step of the noise map stopped map and tracking and locked the motors."""
+    d, f = rig(az=115.0, el=63.0, speed=60)
+    d.bus._sock.settimeout(0.15)
+    if what in ("step", "apply"):
+        d.track("moon", ST)
+        d.set_offset(0.1, 0.05)
+        assert until(lambda: not d.last["moving"])
+    stops, zero = d._stops, f.param(2, "OffSet")
+    with d._lk:                                               # the next answers are those of this very command
+        f.lose = 2
+        if what == "step":
+            d.jog("az", 0.25)
+        elif what == "goto":
+            d.goto(az=118.0)
+        elif what == "track":
+            d.track("moon", ST)
+    if what == "apply":
+        d.apply_offset()
+        assert until(lambda: not d.applying, 15)
+        assert d.applied == "offset applicato", d.message
+        assert f.param(2, "OffSet") == pytest.approx(zero - 0.1, abs=1e-3) and d.off == {"az": 0.0, "el": 0.0}
+    assert f.lose == 0 and d._stops == stops and d.armed and d.motion, (d.message, list(d.events)[-4:])
+    if what == "step":
+        assert d.off["az"] == pytest.approx(0.35)
+
+
+def test_a_command_never_confirmed_stops_the_dish(rig):
+    d, f = rig(speed=60)
+    d.bus._sock.settimeout(0.1)
+    f.lose = 99
+    with pytest.raises(dish.DishError):
+        d.goto(az=125.0)
+    assert not d.armed and not d.motion and f.stops
+
+
+def test_a_stop_while_a_command_is_sent_again_wins(rig):
+    """The second sending goes through the protections too: after a STOP nothing is sent."""
+    d, f = rig(speed=1)
+    d.bus._sock.settimeout(0.5)
+    f.lose = 99
+    t = threading.Thread(target=lambda: pytest.raises(dish.DishError, d.goto, az=125.0))
+    t.start()
+    assert until(lambda: len(f.positions) == 1)
+    d.stop()
+    t.join(5)
+    n = len(f.positions)
+    assert n == 1 and f.goal == {2: None, 3: None} and not d.armed and not d.motion
+    time.sleep(0.3)
+    assert len(f.positions) == n
+
+
+def test_a_controller_silent_for_long_still_refuses(rig):
+    d, f = rig()
+    with d._lk:
+        d._t_read -= dish.LOST_S + 0.1
+        d._note_error(bus.BusError("nessuna risposta"))
+        assert not d.connected
+        with pytest.raises(dish.DishError):
+            d.arm()

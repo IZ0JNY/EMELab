@@ -71,12 +71,11 @@ def delta_ta(src: Source, f_ghz: float, D_m: float, eta_ap: float, hpbw_deg: flo
 
 
 def transit(src: Source, day_start: datetime, lat: float, lon: float, h_m: float = 0.0) -> tuple[datetime, float]:
-    """Time (UTC) and elevation of the highest point in the 24 h from day_start (5-minute steps)."""
+    """Time (UTC) and elevation of the highest point in the 24 h from day_start, to the minute."""
     from datetime import timedelta
-    best = (day_start, -90.0)
-    for i in range(0, 24 * 12):
-        t = day_start + timedelta(minutes=5 * i)
-        el = altaz(src, t, lat, lon, h_m)[1]
-        if el > best[1]:
-            best = (t, el)
-    return best
+
+    def el_at(m):
+        return altaz(src, day_start + timedelta(minutes=m), lat, lon, h_m)[1], m
+    m = max(el_at(5 * i) for i in range(24 * 12))[1]
+    el, m = max(el_at(k) for k in range(max(0, m - 4), m + 5))
+    return day_start + timedelta(minutes=m), el

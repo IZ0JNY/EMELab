@@ -66,7 +66,7 @@ def _moon(me: dict, f_ghz: float, dx_loc: str | None):
             spread = m["spread_hz_per_ghz"] * f_ghz
         except Exception:
             pass
-    return s.moon.el, d0, d, spread
+    return s.moon.el_radio, d0, d, spread
 
 
 def _wsjtx_doppler() -> str | None:
@@ -106,7 +106,7 @@ def tab(D=None):
     if wd and wd != "None":
         chips.append(_chip("📻 " + html.escape(i18n.tr("WSJT-X Doppler tracking")) + f" <b>{html.escape(wd)}</b>"))
     if moon:
-        chips.append(_chip(f"🌙 El {moon[0]:.1f}° · spread {spread:.0f} Hz"))
+        chips.append(_chip(f"🌙 El {moon[0]:z.1f}° · spread {spread:.0f} Hz"))
     else:
         chips.append(_chip("🌙 " + html.escape(i18n.tr("posizione della stazione mancante (scheda Stazione)"))))
     st.html("".join(chips)) if hasattr(_st, "html") else _st.markdown("".join(chips), unsafe_allow_html=True)

@@ -63,3 +63,47 @@ def test_moon_map_matches_libration_and_phase():
     new, info = moon_map.render(datetime(2026, 12, 9, 1, tzinfo=timezone.utc), *ROME, 50.0, 120)
     assert full.shape == (120, 120, 3) and full.mean() > 2.5 * new.mean()
     assert any(f["name"] == "Tycho" for f in info["features"])
+
+
+def test_event_times_do_not_depend_on_the_moment_of_the_calculation():
+    """The perigee of 24/12/2026 (08:33 UTC) was lost from 07 UTC on, and the full Moon moved by a minute."""
+    from emelab import planner
+    day = datetime(2026, 12, 24, tzinfo=timezone.utc)
+    for m in (0, 378, 440, 480, 512):
+        t, _, kind = planner.perigees(day + timedelta(minutes=m), 20)[0]
+        assert kind == "perigeo" and f"{t:%d %H:%M}" == "24 08:33"
+    assert planner.perigees(day + timedelta(minutes=520), 20)[0][2] == "apogeo"
+    full = {f"{next(t for t, k in moon.next_phases(day + timedelta(minutes=97 * i)) if k == 'full'):%d %H:%M}" for i in range(1, 12)}
+    assert len(full) == 1
+
+
+@pytest.fixture
+def rome_clock(monkeypatch):
+    import time
+    if not hasattr(time, "tzset"):
+        pytest.skip("the time zone of a process cannot be changed on Windows")
+    monkeypatch.setenv("TZ", "Europe/Rome")
+    time.tzset()
+    yield
+    monkeypatch.undo()
+    time.tzset()
+
+
+def test_local_times_follow_the_summer_time_of_each_date(rome_clock):
+    """In winter an event of July was written one hour behind, and the day of the change was taken as 24 hours."""
+    from emelab import ui_dpol, ui_horizon, ui_moon
+    summer, winter = (datetime(2027, m, 4, 12, 0, tzinfo=timezone.utc) for m in (7, 1))
+    assert ui_moon._t(summer) == "14:00 (12:00 UTC)" and ui_moon._t(winter) == "13:00 (12:00 UTC)"
+    assert summer.astimezone(ui_dpol._local_tz()).hour == summer.astimezone(ui_horizon._local_tz()).hour == 14
+    a, b = ui_moon.local_day(datetime(2027, 3, 28, 15, 0))
+    assert (a.hour, b.hour, (b - a).total_seconds() / 3600) == (23, 22, 23)
+
+
+@pytest.mark.parametrize("body", ["sun", "moon"])
+def test_highest_right_after_the_culmination_is_the_next_one(body):
+    """Minutes after the culmination, the end of the 24 hours was taken for the highest point (Sun «at 10:59», AZ 178°)."""
+    t = astro.highest(body, datetime(2026, 12, 24, tzinfo=timezone.utc), *ROME).t
+    after = [astro.highest(body, t + timedelta(minutes=m), *ROME) for m in (1, 5, 20, 45, 300)]
+    assert (max(s.t for s in after) - min(s.t for s in after)).total_seconds() < 60
+    assert 23.8 < (after[0].t - t).total_seconds() / 3600 < 25.2
+    assert abs((getattr(after[0], body).az - 180 + 90) % 180 - 90) < 1.5       # not exactly south: the declination changes

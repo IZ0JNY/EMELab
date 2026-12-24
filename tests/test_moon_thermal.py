@@ -37,15 +37,32 @@ def test_table_file_is_the_solver():
         assert np.abs(r["T"][i, :, 0] - t["T"][j, :, 0]).max() < 3.0
 
 
-@pytest.mark.parametrize("band", [10, 24, 47])
-def test_disc_average_swings_like_the_measurements(band):
-    """Disc-average Tb over the lunar day: T0 of sky.MOON_TB, swing within 10 %, lag within 10° of the measurements."""
+@pytest.mark.parametrize("f_ghz, swing", [(7.8, 16.0), (19.35, 40.2), (37.0, 76.1)])
+def test_equator_swings_like_tognolatti(f_ghz, swing):
+    """Brightness swing (K, max − min over the lunar day) at the equator seen from above: within 7 K of the curves of
+    Di Carlofelice & Tognolatti (Icarus 357, 114240, 2021), which the penetration depth is fitted to."""
+    eq = mt.table()["T"][0]
+    tb = mt.brightness(eq, np.ones(len(eq)), None, abs_len=mt.ABS_LEN_M_GHZ / f_ghz)
+    assert np.ptp(tb) == pytest.approx(swing, abs=7.0)
+
+
+@pytest.mark.parametrize("band", [10, 24, 47, 76, 134])
+def test_moon_table_is_the_thermal_model(band):
+    """sky.MOON_TB, used for the noise measurements, and the heat map agree: mean, swing and lag over the lunar day."""
     t0, t1, lag = sky.MOON_TB[band]
-    ph, tb = mt.day_curve(float(band))
-    m0, m1, mlag = mt.harmonic(ph, tb)
+    m0, m1, mlag = mt.harmonic(*mt.day_curve(float(band)))
     assert m0 == pytest.approx(t0, abs=1.0)
-    assert m1 == pytest.approx(t1, rel=0.1)
-    assert abs(mlag - lag) < 10
+    assert m1 == pytest.approx(t1, abs=0.6)
+    assert mlag == pytest.approx(lag, abs=0.6)
+
+
+@pytest.mark.parametrize("band, hpbw, offset", [(10, 0.82, 0.0039), (24, 0.35, 0.0122), (47, 0.18, 0.0768),
+                                                (76, 0.11, 0.1441)])
+def test_noise_offset_like_the_article(band, hpbw, offset):
+    """18/12/2026 18 UTC, 2.4 m dish: same offsets as the independent calculation of the article on iz0jny.it."""
+    t = datetime(2026, 12, 18, 18, 0, tzinfo=timezone.utc)
+    r = mt.beam_offset(t, 41.52, 13.29, 100.0, float(band), hpbw, cross_step_deg=hpbw / 2)
+    assert r["r_deg"] == pytest.approx(offset, rel=0.1)
 
 
 def test_limb_is_colder_at_microwaves():
@@ -62,7 +79,7 @@ def test_noise_peak_moves_towards_the_warm_limb():
         hp = sky.hpbw_deg(f, 2.4)
         out[f] = mt.beam_offset(t, *ROME, f, hp, n=161, cross_step_deg=rc.step_deg(hp))
     assert all(r["x_deg"] > 0 for r in out.values())
-    assert out[10.368]["r_deg"] < 0.02 < out[24.048]["r_deg"] < 0.06 < out[47.088]["r_deg"] < 0.15
+    assert out[10.368]["r_deg"] < 0.007 < out[24.048]["r_deg"] < 0.03 < out[47.088]["r_deg"] < 0.12
     d = out[47.088]["disc"]
     assert np.nanmax(d["map"]) > d["mean"] + 50
 

@@ -87,7 +87,7 @@ def _corrections(D):
         day = None
     if day and stn.get("lat"):
         track = [astro.sky(day + timedelta(minutes=10 * i), stn["lat"], stn["lon"], stn.get("height_m") or 0.0) for i in range(144)]
-        tb = [(b.az, b.el) for s in track for b in [(s.moon if tgt == "Luna" else s.sun)] if b.el > 0]
+        tb = [(b.az, b.el_radio) for s in track for b in [(s.moon if tgt == "Luna" else s.sun)] if b.el > 0]
         if tb:
             taz, tel = np.array([p[0] for p in tb]), np.array([p[1] for p in tb])
             o = np.argsort(taz)

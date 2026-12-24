@@ -53,7 +53,7 @@ def status_text() -> str:
     return f"ultimo backup {_when(lb['when'])}" + (f" ({d} giorni fa)" if d and d > 1 else "")
 
 
-_KEYS = ("bk", "wz")          # the two places the panel is drawn (🗄️ Database, 🧭 Assistente)
+_KEYS = ("bk", "wzbk")        # the two places the panel is drawn (🗄️ Database, 🧭 Assistente)
 
 
 def _set_dir(p: str):
@@ -191,7 +191,7 @@ def panel(D, key: str = "bk"):
         q65 = st.checkbox("Includi i file WAV di Q65 Lab", value=True, key=f"{key}_q65")
         rows = bk.summary(D.path, include_q65=q65)
         for r in rows:
-            st.markdown(f"- {i18n.tr(r['label'])}: {r['files']} file, {bk.human_bytes(r['bytes'])}")
+            st.markdown(f"- {i18n.tr(r['label'])}: {r['files']} {'files' if i18n.get_lang() == 'en' and r['files'] != 1 else 'file'}, {bk.human_bytes(r['bytes'])}")
         st.caption("Restano fuori solo le cache che EMELab ricrea da sé (mappe del terreno, profilo della finestra, server.log).")
         st.text_input("Cartella di destinazione", key=f"{key}_dir", on_change=_typed_dir, args=(key,))
         b = st.columns([1, 1, 1, 1])

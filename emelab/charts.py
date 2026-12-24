@@ -61,6 +61,8 @@ def _num(v):
     """Numbers for an axis: floats, or datetimes as ms since the epoch (is_date True). None for categories."""
     import numpy as np
     import pandas as pd
+    if getattr(getattr(v, "dtype", None), "kind", "") == "M":      # numpy dates in ns would turn into plain numbers
+        v = [t.to_pydatetime() for t in pd.Series(np.asarray(v).ravel())]
     a = np.asarray(v, dtype=object).ravel()
     a = a[[x is not None for x in a]]
     if not len(a):

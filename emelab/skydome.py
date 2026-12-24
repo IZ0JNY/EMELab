@@ -142,7 +142,8 @@ def bodies(dt: datetime, lat: float, lon: float, h_m: float = 0.0, f_ghz: float 
         v = m @ g - obs
         az, el = _azel(enu, v)
         d = float(np.linalg.norm(v))
-        out.append({"name": p["name"], "kind": "planet", "az": az, "el": el, "el_radio": el, "u": _unit(v),
+        out.append({"name": p["name"], "kind": "planet", "az": az, "el": el,
+                    "el_radio": el + (astro.radio_refraction_deg(el, h_m / 1000) if el > -1 else 0.0), "u": _unit(v),
                     "diam_deg": math.degrees(2 * p["r_km"] / d), "tb": p["tb"][band], "dist_km": d})
     year = dt.year + (dt.timetuple().tm_yday - 1) / 365.25
     for s in SOURCES:
@@ -187,6 +188,14 @@ def gmax_dbi(f_ghz: float, D_m: float, eta_ap: float) -> float:
     return 10 * math.log10(eta_ap * (math.pi * D_m / lam) ** 2)
 
 
+def _geometric_el(el_radio: float, h_m: float = 0.0) -> float:
+    """The direction (without the refraction) that a dish at this elevation looks at."""
+    el = el_radio
+    for _ in range(6):
+        el = el_radio - astro.radio_refraction_deg(el, h_m / 1000)
+    return el if el > -1 else el_radio
+
+
 def noise_when_pointing(target: str, dt: datetime, lat: float, lon: float, h_m: float, f_ghz: float, D_m: float,
                         eta_ap: float, edge_taper_db: float = 12.0, sun_sfu: float | None = None,
                         moon_tb: float | None = None, bl: list[dict] | None = None,
@@ -200,9 +209,10 @@ def noise_when_pointing(target: str, dt: datetime, lat: float, lon: float, h_m: 
     g = gmax_dbi(f_ghz, D_m, eta_ap)
     if az_el is not None:
         az, el = float(az_el[0]) % 360.0, float(az_el[1])
-        a, e = math.radians(az), math.radians(el)
+        geo = _geometric_el(el, h_m)                    # the dish points where the waves come from: refraction taken off
+        a, e = math.radians(az), math.radians(geo)
         u = astro._enu(lat, lon).T @ np.array([math.sin(a) * math.cos(e), math.cos(a) * math.cos(e), math.sin(e)])
-        tgt = {"name": "Parabola", "kind": "dish", "az": az, "el": el, "el_radio": el, "u": _unit(u), "diam_deg": 0.0}
+        tgt = {"name": "Parabola", "kind": "dish", "az": az, "el": geo, "el_radio": el, "u": _unit(u), "diam_deg": 0.0}
     else:
         tgt = next(b for b in bl if b["name"] == target)
     rows = []
@@ -214,8 +224,8 @@ def noise_when_pointing(target: str, dt: datetime, lat: float, lon: float, h_m: 
         rel = rel_gain_db(th, hp, g)
         hidden = b["el"] < -1                              # behind the Earth: it adds nothing
         rows.append({"name": b["name"], "kind": b["kind"], "sep_deg": th, "sep_hpbw": th / hp, "t_on_axis_k": t0,
-                     "rel_db": rel, "dt_k": 0.0 if hidden else t0 * 10 ** (rel / 10), "el": b["el"], "az": b["az"],
-                     "hidden": hidden})
+                     "rel_db": rel, "dt_k": 0.0 if hidden else t0 * 10 ** (rel / 10), "el": b["el"],
+                     "el_radio": b["el_radio"], "az": b["az"], "hidden": hidden})
     rows.sort(key=lambda r: -r["dt_k"])
     return {"target": tgt, "hpbw": hp, "gmax_dbi": g, "rows": rows}
 
@@ -235,11 +245,11 @@ def close_approaches(start: datetime, days: float, lat: float, lon: float, h_m: 
         tgt = next(b for b in bl if b["name"] == target)
         res = noise_when_pointing(target, t, lat, lon, h_m, f_ghz, D_m, eta_ap, edge_taper_db, sun_sfu, bl=bl)
         for r in res["rows"]:
-            hit = tgt["el"] > 0 and (r["dt_k"] >= min_dt_k or r["sep_deg"] <= near_deg)
+            hit = tgt["el_radio"] > 0 and (r["dt_k"] >= min_dt_k or r["sep_deg"] <= near_deg)
             cur = best.get(r["name"])
             if hit:
                 if cur is None or r["dt_k"] > cur["dt_k"] or (r["dt_k"] == cur["dt_k"] and r["sep_deg"] < cur["sep_deg"]):
-                    best[r["name"]] = {**r, "t": t, "target_el": tgt["el"], "start": cur["start"] if cur else t}
+                    best[r["name"]] = {**r, "t": t, "target_el": tgt["el_radio"], "start": cur["start"] if cur else t}
             elif cur is not None:
                 out.append({**cur, "end": t})
                 best.pop(r["name"])

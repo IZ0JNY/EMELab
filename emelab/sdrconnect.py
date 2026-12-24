@@ -488,6 +488,11 @@ def _iq_flag(name: str, owner: str | None = None):
     return settings.config_dir() / f"iq_{owner or os.environ.get('EMELAB_PARENT') or os.getpid()}.{name}"
 
 
+def _remove(flag):
+    from . import settings
+    settings.remove(flag)
+
+
 def request_close(owner: str, timeout: float = 4.0) -> bool:
     """For the desktop window, before it ends the server at once: SDRconnect is told that EMELab is leaving. A client
     that only vanishes can leave SDRconnect sending the IQ stream to nobody until it is restarted."""
@@ -498,7 +503,7 @@ def request_close(owner: str, timeout: float = 4.0) -> bool:
     t0 = time.monotonic()
     while on.exists() and time.monotonic() - t0 < timeout:
         time.sleep(0.05)
-    ask.unlink(missing_ok=True)
+    _remove(ask)
     return not on.exists()
 
 
@@ -743,7 +748,7 @@ class Radiometer:
                 pass
         finally:
             ws.close()
-            _iq_flag("on").unlink(missing_ok=True)
+            _remove(_iq_flag("on"))
 
     def _demo_loop(self):
         """Simulated receiver: white noise + a birdie, level raised by demo_hot_db while «on source»."""
@@ -1161,10 +1166,11 @@ _LATEST: dict = {}
 
 
 def latest_version(text: str | None = None, max_age_s: float = 12 * 3600) -> str | None:
-    """Current SDRconnect version from sdrplay.com («The current version is 1.0.11»), checked at most twice a day."""
+    """Current SDRconnect version from sdrplay.com («The current version is 1.0.11»), checked at most twice a day
+    (after a minute when the site did not answer)."""
     import re
     if text is None:
-        if _LATEST and time.time() - _LATEST["t"] < max_age_s:
+        if _LATEST and 0 <= time.time() - _LATEST["t"] < (max_age_s if _LATEST["v"] else 60):
             return _LATEST["v"]
         try:
             from .weather import _get

@@ -35,7 +35,8 @@ ISO_DEG = (15, 30, 45, 60, 75)
 
 
 def _local_tz():
-    return datetime.now().astimezone().tzinfo
+    """None: astimezone(None) uses the time zone of this PC with the summer or winter time of each date."""
+    return None
 
 
 def _hhmm(t):
@@ -248,7 +249,7 @@ def _map(w: dict, mode: str, my_pol: str, me: tuple, my_loc_txt: str, dxs: list[
                 marker=dict(size=6, color="rgba(0,0,0,0)", line=dict(color="rgba(220,226,235,0.6)", width=1)),
                 name=i18n.tr("Stazioni senza Luna"),
                 text=[f"<b>{html.escape(s['call'])}</b> {s['locator']}<br>" + i18n.tr("Luna sotto l'orizzonte") +
-                      f" (El {v['el_dx']:.0f}°)" for s, v in hid], hovertemplate="%{text}<extra></extra>"))
+                      f" (El {astro.shown_el(v['el_dx']):z.0f}°)" for s, v in hid], hovertemplate="%{text}<extra></extra>"))
         if vis:
             fig.add_trace(go.Scatter(
                 x=[s["loc"][1] for s, _ in vis], y=[s["loc"][0] for s, _ in vis], mode="markers",
@@ -257,7 +258,7 @@ def _map(w: dict, mode: str, my_pol: str, me: tuple, my_loc_txt: str, dxs: list[
                 name=i18n.tr("Stazioni EME con la Luna"),
                 text=[f"<b>{html.escape(s['call'])}</b> {s['locator']}<br>{dlab} {v['dpol']:+z.0f}° · " +
                       i18n.tr("perdita") + f" {v['loss_db']:.1f} dB<br>" + i18n.tr("Luna") +
-                      f" El {v['el_dx']:.0f}°" + ("" if v["el_me"] > 0 else " · " + i18n.tr("da te non c'è"))
+                      f" El {astro.shown_el(v['el_dx']):z.0f}°" + ("" if v["el_me"] > 0 else " · " + i18n.tr("da te non c'è"))
                       for s, v in vis], hovertemplate="%{text}<extra></extra>"))
     # the Moon at the zenith
     sla, slo = w["sub"]
@@ -272,8 +273,8 @@ def _map(w: dict, mode: str, my_pol: str, me: tuple, my_loc_txt: str, dxs: list[
     fig.add_trace(go.Scatter(x=[me[1]], y=[me[0]], mode="markers", showlegend=False,
                              marker=dict(symbol="star", size=20, color="#ffd43b", line=dict(color="#1b1b1b", width=1.2)),
                              hovertemplate=f"{html.escape(my_loc_txt)}<br>" + i18n.tr("Luna") +
-                                           f" Az {w['me_az']:.0f}° El {w['me_el']:z.1f}°<extra></extra>"))
-    fig.add_annotation(x=me[1], y=me[0], text=f"<b>{html.escape(my_loc_txt)}</b> · El {w['me_el']:z.1f}°", showarrow=False,
+                                           f" Az {w['me_az']:.0f}° El {w['me_el_radio']:z.1f}°<extra></extra>"))
+    fig.add_annotation(x=me[1], y=me[0], text=f"<b>{html.escape(my_loc_txt)}</b> · El {w['me_el_radio']:z.1f}°", showarrow=False,
                        **_beside(me[1], 14), yshift=10, font=dict(size=12, color="#1b1b1b"),
                        bgcolor="rgba(255,212,59,0.92)", borderpad=3)
     # colour bar
@@ -298,6 +299,10 @@ def _map(w: dict, mode: str, my_pol: str, me: tuple, my_loc_txt: str, dxs: list[
     return fig
 
 
+def _shown(el) -> np.ndarray:
+    return np.array([astro.shown_el(float(e)) for e in el])
+
+
 def _time_plot(ser: dict, picks: list[dict], t_now: datetime, t_sel: datetime) -> go.Figure:
     fig = go.Figure()
     xs = [t.astimezone(_local_tz()).replace(tzinfo=None) for t in ser["t"]]
@@ -312,7 +317,7 @@ def _time_plot(ser: dict, picks: list[dict], t_now: datetime, t_sel: datetime) -
         y[1:][jump] = np.nan
         loss = dpol.loss_db(np.nan_to_num(y))
         fig.add_trace(go.Scatter(x=xs, y=y, mode="lines", name=s["call"], line=dict(width=2.4, color=palette[i % len(palette)]),
-                                 customdata=np.stack([loss, ser["el_dx"][:, i], ser["el_me"]], axis=1),
+                                 customdata=np.stack([loss, _shown(ser["el_dx"][:, i]), _shown(ser["el_me"])], axis=1),
                                  hovertemplate=f"<b>{html.escape(s['call'])}</b> %{{x|%H:%M}}<br>Dpol %{{y:+.0f}}° · " +
                                                i18n.tr("perdita") + " %{customdata[0]:.1f} dB<br>" + i18n.tr("Luna") +
                                                " El DX %{customdata[1]:.0f}° · " + i18n.tr("da te") +
@@ -438,7 +443,7 @@ def _body(D, live_built: bool):
         ("📻", i18n.tr("Frequenza"), f"{f_mhz:,.3f} MHz".replace(",", "."), src,
          i18n.tr("WSJT-X acceso: la sua frequenza (con la media frequenza a 144 MHz si aggiunge l'oscillatore del "
                  "transverter della configurazione in uso); WSJT-X spento: la configurazione in uso"), None),
-        ("🌙", i18n.tr("Luna da te") + f" {_hhmm(t_sel)}", f"El {w['me_el']:z.1f}°", f"Az {w['me_az']:.0f}°", "", None),
+        ("🌙", i18n.tr("Luna da te") + f" {_hhmm(t_sel)}", f"El {w['me_el_radio']:z.1f}°", f"Az {w['me_az']:.0f}°", "", None),
         ("👥", i18n.tr("Luna in comune"), f"{n_vis} " + i18n.tr("stazioni"), f"{n_good} " + i18n.tr("con |Dpol| sotto 30°"),
          i18n.tr("stazioni EME attive su questa banda (EME Directory, ascolti, log)") if scope == "band" else
          i18n.tr("stazioni EME da 10 GHz in su (nessuna risulta attiva su questa banda)"), None),
@@ -454,7 +459,7 @@ def _body(D, live_built: bool):
         f"<div style='font-size:1.25rem;font-weight:600;color:{col or '#14213d'}'>{html.escape(val)}"
         f" <span style='font-size:.8rem;font-weight:400;color:#5c6b7e'>{html.escape(sub)}</span></div></div>"
         for ic, lab, val, sub, tip, col in chips) + "</div>", unsafe_allow_html=True)
-    if w["me_el"] <= 0:
+    if w["me_el_radio"] <= 0:
         st.warning(i18n.tr("A quest'ora la Luna da te è sotto l'orizzonte: la mappa mostra comunque Dpol rispetto alla tua posizione."))
 
     title = ("Dpol " + i18n.tr("rispetto a") + f" {loc_txt} · {stations.band_label(band or f_mhz / 1000.0)} · "
@@ -499,7 +504,7 @@ def _body(D, live_built: bool):
             rows.append({i18n.tr("Nominativo"): s["call"], "Locator": s["locator"],
                          "Dpol (°)": round(v["dpol"]) if v["common"] else None,
                          i18n.tr("Perdita (dB)"): round(v["loss_db"], 1) if v["common"] else None,
-                         i18n.tr("El DX"): round(v["el_dx"]), i18n.tr("Luna in comune (min)"): int(common_min[i])})
+                         i18n.tr("El DX"): round(astro.shown_el(v["el_dx"])), i18n.tr("Luna in comune (min)"): int(common_min[i])})
         c2[1].markdown("**" + i18n.tr("Alle") + f" {_hhmm(t_sel)}**")
         if rows:
             c2[1].dataframe(rows, hide_index=True, height=330, width="stretch")

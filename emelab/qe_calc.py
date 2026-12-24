@@ -38,10 +38,11 @@ def sfu_at(flux_15g4: float, f_ghz: float) -> float:
 
 def tq_suggested(f_ghz: float, el_deg: float | None) -> float:
     """TQ to start with: 30 K, plus above ~15 GHz the water vapour (W7PUA at 24 GHz: +60 K at 30°, +30 K at 90°,
-    i.e. 30 K × air mass)."""
+    i.e. 30 K × air mass). Below 10° the air mass rule gives a sky warmer than the ground (331 K at 6°): there it stays at
+    its 10° value."""
     if f_ghz < VAPOUR_FROM_GHZ:
         return TQ_DEFAULT
-    el = 30.0 if el_deg is None else min(90.0, max(5.0, el_deg))
+    el = 30.0 if el_deg is None else min(90.0, max(10.0, el_deg))
     return TQ_DEFAULT + 30.0 / math.sin(math.radians(el))
 
 

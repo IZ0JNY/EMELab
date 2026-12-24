@@ -25,7 +25,7 @@ import zipfile
 from datetime import datetime
 from pathlib import Path
 
-from emelab import __version__
+from emelab import __version__, settings
 
 MANIFEST = "emelab_backup.json"
 DB_NAME = "emelab.sqlite"
@@ -179,7 +179,7 @@ def create(dest_dir: Path | str, db_path: Path | str | None = None, include_q65:
                 bad = z.testzip()
                 if bad:
                     raise OSError(f"archivio rovinato: {bad}")
-            os.replace(tmp, out)
+            settings.put(tmp, out)
         finally:
             if tmp.exists():
                 tmp.unlink()
@@ -284,10 +284,7 @@ def restore(archive: Path | str, db_path: Path | str | None = None) -> dict:
         q65_in = man.get("q65lab", True)
         for rel in user_files(root):
             if rel.as_posix() not in keep and (q65_in or _part_of(rel) != Q65_DIR):
-                try:
-                    (root / rel).unlink()
-                except OSError:
-                    pass
+                settings.remove(root / rel)
         n, failed = 0, []
         with zipfile.ZipFile(archive) as z:
             for name in sorted(keep):
@@ -297,7 +294,7 @@ def restore(archive: Path | str, db_path: Path | str | None = None) -> dict:
                     target.parent.mkdir(parents=True, exist_ok=True)
                     with z.open(name) as src, open(tmp, "wb") as dst:
                         shutil.copyfileobj(src, dst)
-                    os.replace(tmp, target)       # Windows: fails only if another program holds the file open
+                    settings.put(tmp, target)     # Windows: fails only if another program holds the file open
                     n += 1
                 except OSError:
                     failed.append(name)

@@ -508,16 +508,22 @@ def y_of(cold: dict | None, hot: dict | None) -> dict | None:
     return {"y_db": round(hot["db"] - cold["db"], 3), "y_err": round(math.hypot(cold["sem"], hot["sem"]), 4)}
 
 
+def _air_assumed() -> bool:
+    from emelab.ui_moon import _weather_now
+    return _weather_now() is None
+
+
 def _expected(D, kind, with_el: bool = False):
     """Y expected now for the setup in use (None when it cannot be computed or the source is below the horizon)."""
     from emelab import analysis
+    from emelab.ui_moon import _weather_now              # as in the Moon tab: the forecast of now, or the standard air
     stn, setup = D.station(), active.setup(D)
     y = el = None
     if kind in ("sun", "moon") and setup and stn.get("lat") and setup.get("D_m"):
         try:
-            c = analysis.snapshot(stn, setup, datetime.now(timezone.utc), None,
+            c = analysis.snapshot(stn, setup, datetime.now(timezone.utc), _weather_now(),
                                   openems_local.load_settings().get("emelab_flux"))
-            el = c[kind]["el"]
+            el = c[kind]["el_radio"]
             y = c[kind]["y_db"] if c[kind]["y_db"] == c[kind]["y_db"] and el > 0 else None
         except Exception:
             pass
@@ -705,6 +711,9 @@ def _measure(D, cfg, rad, w):
     m[3].metric("Y atteso", f"{exp:.2f} dB" if exp is not None else "—",
                 delta=f"{res['y_db'] - exp:+z.2f} dB" if (res and exp is not None) else None, delta_color="off",
                 help="Dal modello di EMELab per la configurazione in uso, adesso (flusso solare della scheda Analisi).")
+    if exp is not None and _air_assumed():
+        from emelab import ui
+        ui.assumed_air()
     if el is not None and el <= 0:
         st.caption(i18n.tr(SOURCES[kind]) + f" {i18n.tr('sotto l’orizzonte')} (EL {el:z.1f}°)")
     why_txt = {"deriva": "il livello è cambiato durante la lettura (parabola ancora in movimento, sorgente che esce "
@@ -773,7 +782,7 @@ def qe_box(D):
     el = None
     for k in ("sun", "moon"):
         y, e = _expected(D, k, with_el=True)
-        if e is not None and e > 5:
+        if e is not None and e >= 10:            # lower, or below the horizon: TQ at 30°
             el = e
             break
     tq0 = qe_calc.tq_suggested(f, el)

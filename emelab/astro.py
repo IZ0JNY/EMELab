@@ -10,6 +10,7 @@ import re
 import math
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
+from functools import lru_cache
 
 import numpy as np
 
@@ -53,6 +54,7 @@ def _enu(lat: float, lon: float) -> np.ndarray:
     return np.vstack([e, n, u])
 
 
+@lru_cache(maxsize=16384)
 def _geo_vectors(dt: datetime):
     """Geocentric GCRS position of Moon and Sun (km) and the GCRS→ITRS matrix."""
     import erfa
@@ -60,7 +62,10 @@ def _geo_vectors(dt: datetime):
     moon = np.asarray(erfa.moon98(tt[0], tt[1])['p']) * AU_KM
     pvh, _ = erfa.epv00(tt[0], tt[1])
     sun = -np.asarray(pvh['p']) * AU_KM
-    return moon, sun, np.asarray(_gcrs_to_itrs(tt, ut))
+    out = moon, sun, np.array(_gcrs_to_itrs(tt, ut))
+    for a in out:                                  # kept in the cache and shared: nobody may change them
+        a.setflags(write=False)
+    return out
 
 
 def radio_refraction_deg(el_deg: float, h_km: float = 0.0) -> float:
@@ -68,6 +73,11 @@ def radio_refraction_deg(el_deg: float, h_km: float = 0.0) -> float:
     th = max(el_deg, -0.9)
     return 1.0 / (1.314 + 0.6437 * th + 0.02869 * th ** 2 + h_km * (0.2305 + 0.09428 * th + 0.01096 * th ** 2)
                   + 0.008583 * h_km ** 2)
+
+
+def shown_el(el_deg: float | None) -> float | None:
+    """Elevation as the pages show it (with radio refraction) from a geometric one, e.g. that of a QSO in the log."""
+    return el_deg if el_deg is None or not el_deg > -1 else el_deg + radio_refraction_deg(el_deg)
 
 
 @dataclass
@@ -284,3 +294,29 @@ def mutual(dt: datetime, a: tuple[float, float], b: tuple[float, float], h_a: fl
     dop = -(vra + vrb) / C_KM_S * 1e9
     rate = math.degrees(np.linalg.norm(om_perp) / 2) * 60          # mean apparent libration rate, °/min
     return {"doppler_hz_per_ghz": float(dop), "spread_hz_per_ghz": float(spread), "libration_deg_per_min": float(rate)}
+
+
+def culmination(el, start: datetime, step_min: float = 30.0) -> datetime:
+    """The next instant (to the second) at which the elevation el(t) stops rising. The search goes on for 25.5 hours,
+    because the Moon culminates 50 minutes later every day: in 24 hours alone, right after a culmination, the end of the
+    search would be taken for the highest point."""
+    ts = [start + timedelta(minutes=step_min * i) for i in range(-1, int(25.5 * 60 / step_min) + 2)]
+    es = [el(t) for t in ts]
+    for i in range(1, len(ts) - 1):
+        if es[i - 1] < es[i] >= es[i + 1]:
+            lo, hi = ts[i - 1], ts[i + 1]
+            while (hi - lo).total_seconds() > 1:
+                a, b = lo + (hi - lo) / 3, hi - (hi - lo) / 3
+                if el(a) < el(b):
+                    lo = a
+                else:
+                    hi = b
+            t = lo + (hi - lo) / 2
+            if t >= start:
+                return t
+    return max(zip(es, ts))[1]
+
+
+def highest(body: str, start: datetime, lat: float, lon: float, h_m: float = 0.0) -> Sky:
+    """The sky at the next culmination of the Sun or of the Moon (body «sun» or «moon»)."""
+    return sky(culmination(lambda t: getattr(sky(t, lat, lon, h_m), body).el, start), lat, lon, h_m)

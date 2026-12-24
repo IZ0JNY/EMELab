@@ -134,7 +134,7 @@ def day_events(day_start_utc: datetime, lat: float, lon: float, h_m: float = 0.0
         if not (pts[k - 1][2] < pts[k][2] >= pts[k + 1][2]):
             continue
         lo, hi = ts[k - 1], ts[k + 1]
-        for _ in range(14):
+        for _ in range(18):
             m1, m2 = lo + (hi - lo) / 3, hi - (hi - lo) / 3
             if elf(m1) < elf(m2):
                 lo = m1
@@ -194,7 +194,7 @@ def next_phases(start: datetime, days: float = 32.0) -> list[tuple[datetime, str
             d1, d2 = (e - tg + 180) % 360 - 180, (e2 - tg + 180) % 360 - 180
             if d1 < 0 <= d2:
                 f = lambda x, tg=tg: (elongation(x) - tg + 180) % 360 - 180
-                out.append((_refine_cross(f, t, t2, d1, 60.0), name))
+                out.append((_refine_cross(f, t, t2, d1, 1.0), name))
         t, e = t2, e2
     return out
 

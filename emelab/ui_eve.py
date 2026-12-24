@@ -10,6 +10,7 @@ best windows. Physics in emelab/venus.py, picture in emelab/venus_map.py. Assume
 the dish never moves from here; time and zoom with buttons, never the mouse wheel."""
 from __future__ import annotations
 
+import functools
 import html
 import math
 from datetime import datetime, timedelta, timezone
@@ -30,6 +31,7 @@ SUN_SFU_ASSUMED = skydome.QUIET_SUN_SFU_15G4     # Sun at 15.4 GHz (SFU), the sa
 SIDE_RATIO_OK = 0.3              # Sun in the sidelobes at most 30 % of the Venus signal — assumed
 ELONG_MIN = 5.0                  # and never closer than 5° to the Sun (first sidelobes, feed spillover) — assumed
 BW_HZ_DEFAULT = 2e6              # measurement bandwidth of the radiometer when not set (Hz)
+NEAR_DAYS = 60                   # days tried before and after a conjunction: Y falls to half within about 35
 CAL_DAYS = 8 * 366
 DEFAULT_SETUP = {"D_m": 2.4, "eta_ap": 0.55, "nf_db": 1.0}       # when a band has no setup: assumed
 STEPS = (-30 * 1440, -1440, 1440, 30 * 1440)
@@ -77,7 +79,7 @@ def band_row(key: str, s: dict | None, v: venus.VenusNow, sfu: float, bw_hz: flo
     s.setdefault("band_ghz", f)
     D_m, eta = float(s["D_m"]), float(s["eta_ap"])
     hp = analysis.hpbw_of(s)
-    el = max(v.el, 5.0)
+    el = max(v.el_radio, 5.0)
     a = atmos.slant_attenuation(atmos.zenith_attenuation(f, 15.0, 60.0)["total"], el)
     tsys = analysis.tsys_cold(s, atmos.sky_temperature(a, 15.0))["sys"]
     tb = venus.tb(f)
@@ -107,20 +109,23 @@ def _calendar(lat: float, lon: float, h: float, day0: str):
     return rows, venus.inferior_conjunctions(t0, CAL_DAYS / 365.25)
 
 
-def windows(rows, conj, key: str, s: dict | None, lat, lon, h, sfu: float, bw_hz: float) -> list[dict]:
+def windows(day0: datetime, conj, key: str, s: dict | None, lat, lon, h, sfu: float, bw_hz: float) -> list[dict]:
     """Around each inferior conjunction: the days with the Sun quiet enough in the sidelobes and Y ≥ 50 % of its
-    best, split into the window before (evening Venus) and after (morning Venus) the conjunction."""
+    best, split into the window before (evening Venus) and after (morning Venus) the conjunction. Every single day is
+    tried: with one day in two the best day changed with the day the page was opened."""
     out = []
     for c in conj:
-        near = [r for r in rows if abs((r[0] - c.replace(tzinfo=None)).days) <= 120]
-        if not near:
-            continue
+        noon = c.replace(tzinfo=None, hour=12, minute=0, second=0, microsecond=0)
         ys = []
-        for r in near:
-            vv = venus.now(r[0] + timedelta(hours=12), lat, lon, h)
-            vv.el = r[4]                             # at transit
-            b = band_row(key, s, vv, sfu, bw_hz)
-            ys.append((r, b))
+        for i in range(-NEAR_DAYS, NEAR_DAYS + 1):
+            t = noon + timedelta(days=i)
+            if t < day0:
+                continue
+            v = venus.now(t, lat, lon, h)
+            v.el_radio = astro.shown_el(90 - abs(lat - v.dec))             # at transit
+            ys.append(((t - timedelta(hours=12), v.dist_au, v.diam_arcsec, v.elong_deg, v.el_radio), band_row(key, s, v, sfu, bw_hz)))
+        if not ys:
+            continue
         top = max(b["y_mdb"] for _, b in ys)
         for side, sel in (("before", [x for x in ys if x[0][0] < c.replace(tzinfo=None)]),
                           ("after", [x for x in ys if x[0][0] >= c.replace(tzinfo=None)])):
@@ -136,8 +141,8 @@ def windows(rows, conj, key: str, s: dict | None, lat, lon, h, sfu: float, bw_hz
 
 @_st.cache_data(ttl=6 * 3600, show_spinner=False)
 def _windows(lat, lon, h, day0: str, key: str, setup: dict | None, sfu: float, bw_hz: float) -> list[dict]:
-    rows, conj = _calendar(lat, lon, h, day0)
-    return windows(rows, conj, key, setup, lat, lon, h, sfu, bw_hz)
+    conj = _calendar(lat, lon, h, day0)[1]
+    return windows(datetime.fromisoformat(day0), conj, key, setup, lat, lon, h, sfu, bw_hz)
 
 
 def _fmt_t(s: float) -> str:
@@ -165,7 +170,7 @@ def tab(D):
     with left:
         t = viewctl.time_bar("eve", steps=STEPS)
         v = venus.now(t, lat, lon, h)
-        v.el_transit = 90 - abs(lat - v.dec)
+        v.el_transit = next_top("venus", t, lat, lon, h)[1]
         up = st.radio("Orientamento", ["zenith", "north"], horizontal=True, key="eve_up",
                       format_func=lambda k: i18n.tr({"zenith": "Zenit in alto (come la vedi)",
                                                      "north": "Nord celeste in alto"}[k]),
@@ -304,19 +309,19 @@ def _now_box(v: venus.VenusNow):
     m[1].metric("Diametro", f"{v.diam_arcsec:.1f}″")
     m[2].metric("Dal Sole", f"{v.elong_deg:.1f}°", help=i18n.tr("Angolo Sole–Venere visto dalla stazione"))
     m[3].metric("Azimut", f"{v.az:.0f}°")
-    m[4].metric("Elevazione", f"{v.el:z.0f}°")
+    m[4].metric("Elevazione", f"{v.el_radio:z.0f}°")
     m[5].metric("Luce (andata)", f"{v.light_time_s / 60:.1f} min",
                 help=i18n.tr("Il rumore che senti adesso è partito da Venere questi minuti fa"))
-    if v.el < 0:
+    if v.el_radio <= 0:
         st.caption("🌑 " + i18n.tr("Venere è sotto l'orizzonte in questo momento: la tabella usa l'elevazione al "
-                                   "passaggio in meridiano di oggi") + f" ({v.el_transit:.0f}°).")
+                                   "prossimo passaggio in meridiano") + f" ({v.el_transit:.0f}°).")
 
 
 def _band_table(setups, v, sfu, bw):
-    if v.el < 0:
+    if v.el_radio <= 0:
         import copy
         v = copy.copy(v)
-        v.el = v.el_transit
+        v.el_radio = v.el_transit
     keys = list(setups) or ["10G", "24G", "47G"]
     rows = [band_row(k, setups.get(k), v, sfu, bw) for k in keys]
     head = ["Banda", "Parabola", "T sistema", "T Venere", "ΔT antenna", "Y atteso", "rispetto alla Luna",
@@ -340,7 +345,7 @@ def _band_table(setups, v, sfu, bw):
     st.markdown(f"<table style='width:100%;border-collapse:collapse;font-size:0.92rem'><tr>{th}</tr>{tr}</table>",
                 unsafe_allow_html=True)
     st.markdown(f"<span style='color:{ASSUMED_COLOR};font-size:0.82rem'>● " + html.escape(i18n.tr("presunto")) +
-                " · " + html.escape(i18n.tr("Sole a 15.4 GHz")) + f" {sfu:.0f} SFU, " +
+                " · " + html.escape(i18n.tr("atmosfera standard 15 °C, 60 %")) + " · " + html.escape(i18n.tr("Sole a 15.4 GHz")) + f" {sfu:.0f} SFU, " +
                 html.escape(i18n.tr("lobi laterali dall'inviluppo ITU-R 29 − 25 log θ")) + " · " +
                 html.escape(i18n.tr("5σ con commutazione ON/OFF e banda di misura")) +
                 f" {bw / 1e6:g} MHz: " + html.escape(i18n.tr("il limite vero è la stabilità del guadagno")) +
@@ -460,8 +465,8 @@ def _save_scans(sc_list: list[dict]):
 
 TARGETS = {"venus": "🟡 Venere", "moon": "🌙 Luna", "taua": "Tau A", "casa": "Cas A", "cyga": "Cyg A"}
 TARGET_HELP = {"venus": "il bersaglio vero", "moon": "segnale forte: controlla che la catena funzioni",
-               "taua": "3–4 volte Venere: la prima prova", "casa": "poco più di Venere, sempre sopra l'orizzonte",
-               "cyga": "debole come Venere: la prova generale"}
+               "taua": "la radiosorgente più forte: la prima prova", "casa": "più debole di Tau A, sempre sopra l'orizzonte",
+               "cyga": "la più debole delle tre: la prova generale"}
 
 
 def _tsys(s: dict, f: float, el: float) -> tuple[float, float]:
@@ -484,8 +489,28 @@ def target_now(tk: str, t: datetime, lat, lon, h) -> dict:
     return {"az": az, "el": el, "size": src.size_arcmin / 60, "disk": False}
 
 
+def next_top(tk: str, t: datetime, lat, lon, h) -> tuple[datetime, float]:
+    """The next highest point of the target after t: time and radio elevation. One value for the whole page."""
+    hour = t.astimezone(timezone.utc).replace(minute=0, second=0, microsecond=0)       # searched once an hour
+    at = (float(lat), float(lon), float(h or 0))
+    r = _next_top(tk, hour, *at)
+    return r if r[0] >= t else _next_top(tk, hour + timedelta(hours=1), *at)
+
+
+@functools.lru_cache(maxsize=64)
+def _next_top(tk, hour, lat, lon, h):
+    from emelab import radio_sources as rs
+    if tk in rs.SOURCES:
+        return rs.transit(rs.SOURCES[tk], hour, lat, lon, h)
+
+    def el_at(when):
+        return target_now(tk, when, lat, lon, h)["el"]
+    top = astro.culmination(el_at, hour)                               # to the minute, as in the Moon tab
+    return top, el_at(top)
+
+
 def target_expected(tk: str, key: str, s: dict | None, t: datetime, lat, lon, h, sfu: float, bw: float) -> dict:
-    """Expected antenna temperature and Y of the target for the band (at its highest point today when it is low)."""
+    """Expected antenna temperature and Y of the target for the band (at its next highest point when it is low)."""
     f = active.BAND_GHZ[key]
     ss = dict(DEFAULT_SETUP, **(s or {}))
     ss.setdefault("band_ghz", f)
@@ -493,7 +518,7 @@ def target_expected(tk: str, key: str, s: dict | None, t: datetime, lat, lon, h,
     pos = target_now(tk, t, lat, lon, h)
     el = pos["el"]
     if el < 10:
-        el = 90 - abs(lat - _dec_of(tk, t))
+        el = next_top(tk, t, lat, lon, h)[1]
     tsys, a = _tsys(ss, f, el)
     D_m, eta = float(ss["D_m"]), float(ss["eta_ap"])
     if tk == "venus":
@@ -576,21 +601,13 @@ def _measure_box(D, setups, lat, lon, h, sfu, bw):
 
 
 def _targets_table(rows, key, lat, lon, h):
-    from emelab import radio_sources as rs
-    day0 = datetime.now(timezone.utc).replace(minute=0, second=0, microsecond=0)
+    now = datetime.now(timezone.utc)
     th = "".join(f"<th style='text-align:left;padding:2px 10px'>{html.escape(i18n.tr(x))}</th>" for x in
-                 ["Bersaglio", "Adesso", "Più alto (oggi)", "ΔT antenna", "Y atteso", "A cosa serve"])
+                 ["Bersaglio", "Adesso", "Prossimo punto più alto", "ΔT antenna", "Y atteso", "A cosa serve"])
     tr = ""
     for k, e, p in rows:
-        if k in rs.SOURCES:
-            tt, el = rs.transit(rs.SOURCES[k], day0, lat, lon, h)
-            hi = f"{tt.astimezone().strftime('%H:%M')} · {el:z.0f}°"
-        else:
-            def el_at(mins):
-                return target_now(k, day0 + timedelta(minutes=mins), lat, lon, h)["el"], mins
-            top = max(el_at(10 * i) for i in range(145))
-            top = max(el_at(m) for m in range(max(0, top[1] - 9), top[1] + 10))      # to the minute, as in the Moon tab
-            hi = f"{(day0 + timedelta(minutes=top[1])).astimezone().strftime('%H:%M')} · {top[0]:.0f}°"
+        top, el = next_top(k, now, lat, lon, h)
+        hi = f"{top.astimezone():%d/%m %H:%M} · {el:z.0f}°"
         now_txt = f"AZ {p['az']:.0f}° EL {p['el']:z.0f}°" if p["el"] > 0 else i18n.tr("sotto l'orizzonte")
         assumed = k != "venus"
         bold = "font-weight:600;" if k == S.get("eve_target") else ""
@@ -604,8 +621,8 @@ def _targets_table(rows, key, lat, lon, h):
     st.markdown(f"<table style='width:100%;border-collapse:collapse;font-size:0.9rem'><tr>{th}</tr>{tr}</table>",
                 unsafe_allow_html=True)
     st.markdown(f"<span style='color:{ASSUMED_COLOR};font-size:0.8rem'>● " + html.escape(i18n.tr(
-        "presunto: flussi di Baars et al. 1977 con il calo secolare di Cas A e Tau A; Luna a temperatura media; sotto i 10° di elevazione ΔT e Y sono quelli del punto più alto di oggi")) +
-        "</span>", unsafe_allow_html=True)
+        "presunto: flussi di Baars et al. 1977 con il calo secolare di Cas A e Tau A; Luna a temperatura media; sotto i 10° di elevazione ΔT e Y sono quelli del prossimo punto più alto")) +
+        " · " + html.escape(i18n.tr("atmosfera standard 15 °C, 60 %")) + "</span>", unsafe_allow_html=True)
 
 
 @_frag(2)

@@ -188,10 +188,13 @@ def pol_loss_db(dpol_deg: float) -> float:
 
 def link_at(t: datetime, a: dict, a_loc: tuple, b: dict, b_loc: tuple, band: str, wx_a: dict | None = None,
             wx_b: dict | None = None, h_a: float = 0.0, h_b: float = 0.0, linear: bool = True,
-            mode: str | None = None, atm_a: tuple | None = None, atm_b: tuple | None = None) -> dict | None:
+            mode: str | None = None, atm_a: tuple | None = None, atm_b: tuple | None = None,
+            offset_db: float = 0.0) -> dict | None:
     """Both directions at time t: a hears b and b hears a, with margins over the threshold of the band's Q65
     submode (or of the given one). atm_a / atm_b: (one-way slant attenuation dB, sky temperature K) at each end
-    computed elsewhere (rain and clouds included, see wxpath), used instead of the gases from wx_a / wx_b."""
+    computed elsewhere (rain and clouds included, see wxpath), used instead of the gases from wx_a / wx_b. offset_db:
+    correction of what a hears, learned from the QSOs of a (learn_offset): it goes into the signal, so that the margin
+    is always that of the weaker of the two signals shown."""
     f = BAND_GHZ[band]
     sa = astro.sky(t, a_loc[0], a_loc[1], h_a)
     sb = astro.sky(t, b_loc[0], b_loc[1], h_b)
@@ -219,7 +222,7 @@ def link_at(t: datetime, a: dict, a_loc: tuple, b: dict, b_loc: tuple, band: str
     pb = b.get("pol") or default_pol(*b_loc)
     mis = pol_mismatch_deg(dpol, pa, pb)
     lpol = pol_loss_db(mis) if linear else 0.0
-    hear_b["snr_db"] -= lpol
+    hear_b["snr_db"] += offset_db - lpol
     hear_a["snr_db"] -= lpol
     return {"utc": t, "el_a": sa.moon.el, "el_b": sb.moon.el, "spread_hz": spread,
             "doppler_hz": mut["doppler_hz_per_ghz"] * f, "mode": mode, "threshold_db": thr,
@@ -230,8 +233,37 @@ def link_at(t: datetime, a: dict, a_loc: tuple, b: dict, b_loc: tuple, band: str
             "atm_a_db": aa, "atm_b_db": ab, "t_sky_a": tska, "t_sky_b": tskb}
 
 
-def probability(margin_db: float, offset_db: float = 0.0, sigma_db: float = SIGMA_LOGISTIC_DB) -> float:
-    return 1 / (1 + math.exp(-(margin_db + offset_db) / sigma_db))
+def probability(margin_db: float, sigma_db: float = SIGMA_LOGISTIC_DB) -> float:
+    return 1 / (1 + math.exp(-margin_db / sigma_db))
+
+
+def percent(p: float) -> str:
+    """A QSO probability as every tab writes it: never 100 %, it is an estimate."""
+    return f"{min(100 * p, 99):.0f} %"
+
+
+def best_link(passes: list[list[datetime]], link) -> dict | None:
+    """The moment with the highest margin among the times of one or more Moon passes (link(t) → link_at). Along a pass the
+    margin changes slowly: one time in four and the last one, then the times around the best of them."""
+    seen = {}
+
+    def margin(t):
+        if t not in seen:
+            seen[t] = link(t)
+        return seen[t]["margin_db"] if seen[t] else -math.inf
+    rough = [max(sorted({*range(0, len(ts), 4), len(ts) - 1}), key=lambda i: margin(ts[i])) for ts in passes if ts]
+    passes = [ts for ts in passes if ts]
+    if not passes:
+        return None
+    top = max(margin(ts[i]) for ts, i in zip(passes, rough))
+    best = None
+    for ts, i in zip(passes, rough):
+        if margin(ts[i]) < top - 1.0:              # a pass clearly worse than another one
+            continue
+        t = max(ts[max(i - 3, 0):i + 4], key=margin)
+        if best is None or margin(t) > margin(best):
+            best = t
+    return seen[best]
 
 
 # ------------------------------------------------------------------ fast Moon elevation for many stations
@@ -250,30 +282,54 @@ def moon_elevations(times: list[datetime], locs: np.ndarray) -> np.ndarray:
 
 
 def rank(me: dict, my_loc: tuple, others: list[dict], band: str, start: datetime, hours: float = 48.0,
-         step_min: float = 30.0, min_el: float = 10.0, offset_db: float = 0.0, my_ok=None,
-         mode: str | None = None) -> list[dict]:
-    """For every station (dicts with call, loc (lat, lon), model), the best common window in the period and
-    the estimated QSO probability there (on the band's Q65 submode, or the given one), best first."""
+         step_min: float = 15.0, min_el: float = 10.0, offset_db: float = 0.0, my_ok=None,
+         mode: str | None = None, h_me: float = 0.0) -> list[dict]:
+    """For every station (dicts with call, loc (lat, lon), model), the common moment of the period with the best
+    margin (the same choice as planner.qso_chances) and the estimated QSO probability there (on the band's Q65 submode,
+    or the given one), best first."""
     mode = mode or band_mode(band)
-    times = [astro.utc(start) + timedelta(minutes=step_min * i) for i in range(int(hours * 60 / step_min) + 1)]
+    t0 = astro.utc(start)                          # on the round minutes, plus the start itself: the best moment stays put
+    grid = t0.replace(minute=0, second=0, microsecond=0)
+    times = [grid + timedelta(minutes=step_min * i) for i in range(int((hours + 1) * 60 / step_min) + 1)]
+    times = [t0] + [t for t in times if t0 < t <= t0 + timedelta(hours=hours)]
     others = [o for o in others if o.get("loc") and o.get("model")]
     if not others:
         return []
     el = moon_elevations(times, np.array([my_loc] + [o["loc"] for o in others], float))
+    clear = None if my_ok is None else np.asarray(my_ok(times), bool)      # my free horizon (Moon not behind obstacles)
     out = []
     for j, o in enumerate(others, start=1):
-        common = np.minimum(el[:, 0], el[:, j])
-        ok = common >= min_el
-        if my_ok is not None:                      # the user's free horizon (Moon not behind obstacles)
-            ok &= np.asarray(my_ok(times), bool)
+        ok = np.minimum(el[:, 0], el[:, j]) >= min_el
+        if clear is not None:
+            ok &= clear
         if not ok.any():
             out.append({**o, "best": None, "hours_common": 0.0, "probability": 0.0})
             continue
-        i = int(np.argmax(np.where(ok, common, -99)))
-        r = link_at(times[i], me, my_loc, o["model"], o["loc"], band, mode=mode)
-        out.append({**o, "best": r, "hours_common": float(ok.sum() * step_min / 60),
-                    "probability": probability(r["margin_db"], offset_db) if r else 0.0})
+        idx = np.flatnonzero(ok)
+        passes = [[times[i] for i in p] for p in np.split(idx, np.flatnonzero(np.diff(idx) > 1) + 1)]
+        r = best_link(passes, lambda t: link_at(t, me, my_loc, o["model"], o["loc"], band, h_a=h_me, mode=mode,
+                                                offset_db=offset_db))
+        out.append({**o, "best": r, "hours_common": float(ok[1:].sum() * step_min / 60),
+                    "probability": probability(r["margin_db"]) if r else 0.0})
     return sorted(out, key=lambda x: (-x["probability"], -(x["best"] or {}).get("margin_db", -99)))
+
+
+def sked_span(best: datetime, my_loc: tuple, dx_loc: tuple, begin: datetime, min_el: float = 10.0, my_ok=None,
+              half_min: int = 30, step_min: int = 5) -> tuple[datetime, datetime]:
+    """From when to when to propose a sked around the best moment: half an hour before and after, but only while the
+    Moon is up at both ends (and clear of my obstacles) and not before `begin`."""
+    n = half_min // step_min
+    times = [best + timedelta(minutes=step_min * k) for k in range(-n, n + 1)]
+    el = moon_elevations(times, np.array([my_loc, dx_loc], float))
+    ok = (el.min(axis=1) >= min_el) & np.array([t >= astro.utc(begin) for t in times])
+    if my_ok is not None:
+        ok &= np.asarray(my_ok(times), bool)
+    a = b = n                                      # the best moment itself is good: go out from there while it lasts
+    while a > 0 and ok[a - 1]:
+        a -= 1
+    while b < 2 * n and ok[b + 1]:
+        b += 1
+    return times[a], times[b]
 
 
 def learn_offset(pairs: list[tuple[float, float]]) -> dict:

@@ -94,6 +94,14 @@ def test_horizon_and_windows():
                                         True, -15, -16)
 
 
+def test_moon_windows_do_not_depend_on_the_minute_the_page_is_opened():
+    got = []
+    for m in (0, 4, 7):
+        ws = wizard.moon_windows(41.5, 13.3, 0, wizard.default_horizon(10), datetime(2026, 12, 23, 14, m, tzinfo=timezone.utc), 2)
+        got.append([w[k].timestamp() for w in ws for k in ("start", "end", "best_utc")][:5])
+    assert all(abs(a - b) < 20 for g in got[1:] for a, b in zip(got[0], g)) and len(got[0]) == 5
+
+
 def test_station_history(tmp_path):
     from emelab import db as edb
     D = edb.DB(tmp_path / "t.sqlite")

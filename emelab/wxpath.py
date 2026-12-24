@@ -171,9 +171,14 @@ def wx_at(series: dict, t) -> dict | None:
     return out
 
 
+def wx_of(rows: list[dict] | None, t) -> dict | None:
+    """The same from the list of hourly values as Open-Meteo gives it (weather.open_meteo_series)."""
+    return wx_at({w["utc"]: w for w in rows or [] if w.get("utc")}, t)
+
+
 def timeline(t0, hours: float, step_min: float, me: dict, my_loc: tuple, other: dict, dx_loc: tuple, band: str,
              series_me: dict, series_dx: dict, h_me: float = 0.0, mode: str | None = None, min_el: float = 5.0,
-             visible=None) -> list[dict]:
+             visible=None, offset_db: float = 0.0) -> list[dict]:
     """Every step of the next hours with the Moon above min_el at both ends (and above your free horizon when
     visible(az, el) is given): both sides of the path, the two directions of the link with the weather and with a
     clear sky, and your own echo. Weather from the hourly forecasts {hour: values} of the two places."""
@@ -195,9 +200,9 @@ def timeline(t0, hours: float, step_min: float, me: dict, my_loc: tuple, other: 
         A = side(f, sa.moon.el_radio, wa, my_loc[0], h_me, pa)
         B = side(f, sb.moon.el_radio, wb, dx_loc[0], 0.0, pb)
         k = dx.link_at(t, me, my_loc, other, dx_loc, band, h_a=h_me, mode=mode,
-                       atm_a=(A["a_db"], A["t_sky"]), atm_b=(B["a_db"], B["t_sky"]))
+                       atm_a=(A["a_db"], A["t_sky"]), atm_b=(B["a_db"], B["t_sky"]), offset_db=offset_db)
         kc = dx.link_at(t, me, my_loc, other, dx_loc, band, h_a=h_me, mode=mode,
-                        atm_a=(A["a_clear_db"], A["t_sky_clear"]), atm_b=(B["a_clear_db"], B["t_sky_clear"]))
+                        atm_a=(A["a_clear_db"], A["t_sky_clear"]), atm_b=(B["a_clear_db"], B["t_sky_clear"]), offset_db=offset_db)
         if not k or not kc:
             continue
         diam = sa.moon.diam_deg
