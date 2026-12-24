@@ -27,7 +27,7 @@ def _sun_today(stn, now):
 @functools.lru_cache(maxsize=8)
 def _sun_today_slot(lat, lon, h, now):
     s = astro.highest("sun", now, lat, lon, h)
-    return s.t, s.sun.el, s.sun.az
+    return s.t, s.sun.el_radio, s.sun.az
 
 
 def suggestions(D: edb.DB, now: datetime | None = None) -> list[dict]:
@@ -75,7 +75,7 @@ def suggestions(D: edb.DB, now: datetime | None = None) -> list[dict]:
                 add(50, f"Puntamento: nessuna misura con azimut tra {lo}° e {lo + 90}°: aggiungine qualcuna su Sole o Luna.")
     t, el, az = _sun_today(stn, now)
     if el > 10:
-        add(65, f"Il Sole culmina a {el:.0f}° di elevazione alle {t:%H:%M} UTC (AZ {az:.0f}°): buon momento per una misura "
+        add(65, ("Il Sole culmina a " if t.date() == now.date() else "Il Sole culmina domani a ") + f"{el:.0f}° di elevazione alle {t:%H:%M} UTC (AZ {az:.0f}°): buon momento per una misura "
                 "di rumore solare e una scansione (larghezza del fascio, correzione di puntamento).")
     try:
         per = [p for p in planner.perigees(now, 20) if p[2] == "perigeo"]

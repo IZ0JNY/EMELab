@@ -5,6 +5,7 @@ pointing model, Moon planner and measurement guide. All data stay in a local SQL
 the personal weather-station address is saved only in the local settings."""
 from __future__ import annotations
 
+import html
 import math
 from datetime import date, datetime, time, timedelta, timezone
 
@@ -784,6 +785,8 @@ def _new(D, tab_open: bool | None = None):
     wx = {"t_c": t_c, "rh": rh, "p_hpa": p}
     calc = analysis.snapshot(stn, setup, dt, wx, openems_local.load_settings().get("emelab_flux"))
     _show_snapshot(calc, kind)
+    if t_c is None or rh is None:
+        assumed_air()
     if st.button("💾 Registra misura", type="primary", key="em_n_save"):
         D.add(utc=dt, setup_id=sid, band_ghz=setup["band_ghz"], kind=kind, y_db=y, snr_db=snr, value=val, unit=unit or None,
               az_read=azr, el_read=elr, az_off=azo, el_off=elo, partner=partner or None, notes=notes or None,
@@ -799,6 +802,12 @@ def _clean(o):
     if isinstance(o, float) and math.isnan(o):
         return None
     return o
+
+
+def assumed_air():
+    """In orange under expected values computed without the weather of the moment."""
+    st.markdown(f"<span style='color:{ASSUMED_COLOR};font-size:0.85em'>● " + html.escape(
+        i18n.tr("presunto") + ": " + i18n.tr("atmosfera standard 15 °C, 60 %")) + "</span>", unsafe_allow_html=True)
 
 
 def _show_snapshot(c, kind):

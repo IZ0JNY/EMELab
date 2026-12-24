@@ -44,3 +44,12 @@ def test_highest_sun_and_moon_do_not_depend_on_the_moment_of_the_question():
         suns.add(sun.replace(second=0, microsecond=0)); moons.add(moon.timestamp())
         assert astro.sky(sun, 41.52, 13.29, 100).sun.el >= astro.sky(now, 41.52, 13.29, 100).sun.el
     assert (max(suns) - min(suns)).total_seconds() <= 60 and max(moons) - min(moons) <= 60
+
+
+def test_the_culmination_of_tomorrow_says_tomorrow(tmp_path):
+    from emelab import coach, db
+    D = db.DB(tmp_path / "t.sqlite")
+    D.save_station(call="IZ0JNY", locator="JN61PM", lat=41.52, lon=13.29, height_m=100)
+    for hour, words in ((8, "Il Sole culmina a "), (14, "Il Sole culmina domani a ")):
+        s = [x["text"] for x in coach.suggestions(D, datetime(2026, 12, 25, hour, tzinfo=timezone.utc)) if "Sole culmina" in x["text"]]
+        assert len(s) == 1 and s[0].startswith(words), s

@@ -508,6 +508,11 @@ def y_of(cold: dict | None, hot: dict | None) -> dict | None:
     return {"y_db": round(hot["db"] - cold["db"], 3), "y_err": round(math.hypot(cold["sem"], hot["sem"]), 4)}
 
 
+def _air_assumed() -> bool:
+    from emelab.ui_moon import _weather_now
+    return _weather_now() is None
+
+
 def _expected(D, kind, with_el: bool = False):
     """Y expected now for the setup in use (None when it cannot be computed or the source is below the horizon)."""
     from emelab import analysis
@@ -706,6 +711,9 @@ def _measure(D, cfg, rad, w):
     m[3].metric("Y atteso", f"{exp:.2f} dB" if exp is not None else "—",
                 delta=f"{res['y_db'] - exp:+z.2f} dB" if (res and exp is not None) else None, delta_color="off",
                 help="Dal modello di EMELab per la configurazione in uso, adesso (flusso solare della scheda Analisi).")
+    if exp is not None and _air_assumed():
+        from emelab import ui
+        ui.assumed_air()
     if el is not None and el <= 0:
         st.caption(i18n.tr(SOURCES[kind]) + f" {i18n.tr('sotto l’orizzonte')} (EL {el:z.1f}°)")
     why_txt = {"deriva": "il livello è cambiato durante la lettura (parabola ancora in movimento, sorgente che esce "

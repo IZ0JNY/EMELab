@@ -10,6 +10,7 @@ best windows. Physics in emelab/venus.py, picture in emelab/venus_map.py. Assume
 the dish never moves from here; time and zoom with buttons, never the mouse wheel."""
 from __future__ import annotations
 
+import functools
 import html
 import math
 from datetime import datetime, timedelta, timezone
@@ -169,7 +170,7 @@ def tab(D):
     with left:
         t = viewctl.time_bar("eve", steps=STEPS)
         v = venus.now(t, lat, lon, h)
-        v.el_transit = astro.shown_el(90 - abs(lat - v.dec))
+        v.el_transit = next_top("venus", t, lat, lon, h)[1]
         up = st.radio("Orientamento", ["zenith", "north"], horizontal=True, key="eve_up",
                       format_func=lambda k: i18n.tr({"zenith": "Zenit in alto (come la vedi)",
                                                      "north": "Nord celeste in alto"}[k]),
@@ -313,7 +314,7 @@ def _now_box(v: venus.VenusNow):
                 help=i18n.tr("Il rumore che senti adesso è partito da Venere questi minuti fa"))
     if v.el_radio <= 0:
         st.caption("🌑 " + i18n.tr("Venere è sotto l'orizzonte in questo momento: la tabella usa l'elevazione al "
-                                   "passaggio in meridiano di oggi") + f" ({v.el_transit:.0f}°).")
+                                   "prossimo passaggio in meridiano") + f" ({v.el_transit:.0f}°).")
 
 
 def _band_table(setups, v, sfu, bw):
@@ -488,8 +489,28 @@ def target_now(tk: str, t: datetime, lat, lon, h) -> dict:
     return {"az": az, "el": el, "size": src.size_arcmin / 60, "disk": False}
 
 
+def next_top(tk: str, t: datetime, lat, lon, h) -> tuple[datetime, float]:
+    """The next highest point of the target after t: time and radio elevation. One value for the whole page."""
+    hour = t.astimezone(timezone.utc).replace(minute=0, second=0, microsecond=0)       # searched once an hour
+    at = (float(lat), float(lon), float(h or 0))
+    r = _next_top(tk, hour, *at)
+    return r if r[0] >= t else _next_top(tk, hour + timedelta(hours=1), *at)
+
+
+@functools.lru_cache(maxsize=64)
+def _next_top(tk, hour, lat, lon, h):
+    from emelab import radio_sources as rs
+    if tk in rs.SOURCES:
+        return rs.transit(rs.SOURCES[tk], hour, lat, lon, h)
+
+    def el_at(when):
+        return target_now(tk, when, lat, lon, h)["el"]
+    top = astro.culmination(el_at, hour)                               # to the minute, as in the Moon tab
+    return top, el_at(top)
+
+
 def target_expected(tk: str, key: str, s: dict | None, t: datetime, lat, lon, h, sfu: float, bw: float) -> dict:
-    """Expected antenna temperature and Y of the target for the band (at its highest point today when it is low)."""
+    """Expected antenna temperature and Y of the target for the band (at its next highest point when it is low)."""
     f = active.BAND_GHZ[key]
     ss = dict(DEFAULT_SETUP, **(s or {}))
     ss.setdefault("band_ghz", f)
@@ -497,7 +518,7 @@ def target_expected(tk: str, key: str, s: dict | None, t: datetime, lat, lon, h,
     pos = target_now(tk, t, lat, lon, h)
     el = pos["el"]
     if el < 10:
-        el = astro.shown_el(90 - abs(lat - _dec_of(tk, t)))
+        el = next_top(tk, t, lat, lon, h)[1]
     tsys, a = _tsys(ss, f, el)
     D_m, eta = float(ss["D_m"]), float(ss["eta_ap"])
     if tk == "venus":
@@ -580,20 +601,13 @@ def _measure_box(D, setups, lat, lon, h, sfu, bw):
 
 
 def _targets_table(rows, key, lat, lon, h):
-    from emelab import radio_sources as rs
-    day0 = datetime.now(timezone.utc).replace(minute=0, second=0, microsecond=0)
+    now = datetime.now(timezone.utc)
     th = "".join(f"<th style='text-align:left;padding:2px 10px'>{html.escape(i18n.tr(x))}</th>" for x in
-                 ["Bersaglio", "Adesso", "Più alto (oggi)", "ΔT antenna", "Y atteso", "A cosa serve"])
+                 ["Bersaglio", "Adesso", "Prossimo punto più alto", "ΔT antenna", "Y atteso", "A cosa serve"])
     tr = ""
     for k, e, p in rows:
-        if k in rs.SOURCES:
-            tt, el = rs.transit(rs.SOURCES[k], day0, lat, lon, h)
-            hi = f"{tt.astimezone().strftime('%H:%M')} · {el:z.0f}°"
-        else:
-            def el_at(when):
-                return target_now(k, when, lat, lon, h)["el"]
-            top = astro.culmination(el_at, day0)                       # to the minute, as in the Moon tab
-            hi = f"{top.astimezone().strftime('%H:%M')} · {el_at(top):.0f}°"
+        top, el = next_top(k, now, lat, lon, h)
+        hi = f"{top.astimezone():%d/%m %H:%M} · {el:z.0f}°"
         now_txt = f"AZ {p['az']:.0f}° EL {p['el']:z.0f}°" if p["el"] > 0 else i18n.tr("sotto l'orizzonte")
         assumed = k != "venus"
         bold = "font-weight:600;" if k == S.get("eve_target") else ""
@@ -607,7 +621,7 @@ def _targets_table(rows, key, lat, lon, h):
     st.markdown(f"<table style='width:100%;border-collapse:collapse;font-size:0.9rem'><tr>{th}</tr>{tr}</table>",
                 unsafe_allow_html=True)
     st.markdown(f"<span style='color:{ASSUMED_COLOR};font-size:0.8rem'>● " + html.escape(i18n.tr(
-        "presunto: flussi di Baars et al. 1977 con il calo secolare di Cas A e Tau A; Luna a temperatura media; sotto i 10° di elevazione ΔT e Y sono quelli del punto più alto di oggi")) +
+        "presunto: flussi di Baars et al. 1977 con il calo secolare di Cas A e Tau A; Luna a temperatura media; sotto i 10° di elevazione ΔT e Y sono quelli del prossimo punto più alto")) +
         " · " + html.escape(i18n.tr("atmosfera standard 15 °C, 60 %")) + "</span>", unsafe_allow_html=True)
 
 
