@@ -41,6 +41,7 @@ def test_every_goal_of_the_assistant_opens(tmp_path, monkeypatch):
     at.button(key="wz_rank_go").click().run()
     assert not at.exception, [e.value for e in at.exception]
     assert any("Momento migliore (UTC)" in getattr(d.value, "columns", []) for d in at.dataframe)
+    assert any("presunto" in m.value and "atmosfera standard" in m.value for m in at.markdown)      # the budget is without a forecast
     # the message for the sked says the same numbers as the table above it, with what EMELab learned from the QSOs
     row = next(d.value for d in at.dataframe if "Lo ricevi a (dB)" in getattr(d.value, "columns", [])).iloc[0]
     text = next(c.value for c in at.code if "sked" in c.value)

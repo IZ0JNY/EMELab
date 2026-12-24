@@ -50,6 +50,32 @@ def test_partner_by_callsign(tmp_path, monkeypatch):
     assert day and {"Luna da te AZ/EL (°)", "Luna dal DX AZ/EL (°)", "Probabilità QSO"} <= set(day[0].columns)
 
 
+@pytest.mark.parametrize("forecast", [True, False])
+def test_the_standard_air_is_written_where_there_is_no_forecast(tmp_path, monkeypatch, forecast):
+    """Without a forecast the Planner used the standard air without saying so, and the text still said the weather counts."""
+    from datetime import timedelta
+
+    from emelab import weather
+
+    def series(lat, lon, t0, days):
+        if not forecast:
+            raise OSError("offline")
+        return [{"utc": t0.replace(minute=0, second=0, microsecond=0) + timedelta(hours=h), "t_c": 9.0, "rh": 80.0, "p_hpa": 1010.0,
+                 "cloud_pct": 10, "rain_mmh": 0.0, "rain_prob": 0, "wind_ms": 1.0, "gust_ms": 2.0}
+                for h in range(24 * days + 1)]
+    monkeypatch.setattr(weather, "open_meteo_series", series)
+    at = _app(tmp_path, monkeypatch)
+    lines = lambda: [m.value for m in at.markdown if "presunto</span>" in m.value and "atmosfera standard" in m.value]
+    at.button(key="em_p_go").click().run()                      # your own windows
+    assert not at.exception and bool(lines()) != forecast, lines()
+    at.selectbox(key="em_p_pcall").set_value("DF3GJ").run()     # the day with the other station
+    assert not at.exception, [e.value for e in at.exception]
+    counts = any("entra nel calcolo" in c.value for c in at.caption)
+    assert counts == forecast
+    at.button(key="em_p_go").click().run()                      # the QSO probability of a pass is always without a forecast
+    assert not at.exception and lines()
+
+
 def test_unknown_callsign_locator_by_hand_and_added(tmp_path, monkeypatch):
     at = _app(tmp_path, monkeypatch)
     at.selectbox(key="em_p_pcall").set_value("➕").run()

@@ -1157,9 +1157,9 @@ def _planner(D, stn, setup, pcall, ploc, use_fc):
             st.caption("Probabilità di QSO in Q65, nei due sensi, nel momento migliore del passaggio (stesso modello di "
                        "«Chi posso collegare», con la correzione appresa dai tuoi QSO). «Momento migliore (UTC)» resta "
                        "quello delle tue eco.")
-            if dx_shown.get("assumed"):
-                st.markdown(f"<span style='color:{ASSUMED_COLOR}'>" + i18n.tr("presunto") + "</span>: "
-                            + ", ".join(i18n.tr(a) for a in dx_shown["assumed"]), unsafe_allow_html=True)
+            _assumed_line([*(dx_shown.get("assumed") or []), STD_AIR])       # the QSO probability of a pass never uses the forecast
+        elif any(x.get("rh") is None for x in smp):
+            _assumed_line([STD_AIR])
         if any(r.get("wx") for r in rows):
             st.caption("Meteo: ✅ buone, ⚠️ discrete, ❌ sconsigliate — probabilità di pioggia, raffiche di vento (puntamento) "
                        "e attenuazione atmosferica ai due capi all'ora migliore, dalle previsioni Open-Meteo.")
@@ -3136,6 +3136,14 @@ def _learned_offset(D, band, me, my_loc, models):
 
 
 ASSUMED_COLOR = "#e8590c"        # assumed values (e.g. a Q65 submode the log does not say): orange
+STD_AIR = "atmosfera standard 15 °C, 60 %"        # what the link budget uses where there is no forecast
+
+
+def _assumed_line(items):
+    """«presunto: …» in orange under a result, with what the calculation assumed (nothing when there is nothing)."""
+    if items:
+        st.markdown(f"<span style='color:{ASSUMED_COLOR}'>" + i18n.tr("presunto") + "</span>: "
+                    + ", ".join(i18n.tr(a) for a in items), unsafe_allow_html=True)
 
 
 def _num_rst(v):
@@ -3203,6 +3211,7 @@ def _rank_view(D, stn, s, band, q65):
                        f"({dx.Q65_SPREAD_MAX[q65]:.0f} Hz): la soglia è estrapolata e il margine penalizzato.")
         st.caption("Probabilità stimata dal margine sulla soglia Q65 (±2 dB di incertezza tra modello e QSB). "
                    "«Sentito» = quante decodifiche hai di quella stazione nel tuo ALL.TXT.")
+        _assumed_line([STD_AIR])
 
 
 def _wx_day(lat, lon, d0):
@@ -3280,7 +3289,7 @@ def _signal_view(D, stn, setup, band, q65, dxs, use_fc):
         st.caption("Previsioni meteo solo per i prossimi 16 giorni: per questo giorno valori tipici.")
     hz = _my_horizon()
     h_me = stn.get("height_m") or 0.0
-    rows, table = [], []
+    rows, table, no_wx = [], [], False
     t0 = datetime.combine(d0, time(0, 0), tzinfo=timezone.utc)
     for i in range(0, 24 * 4):
         t = t0 + timedelta(minutes=15 * i)
@@ -3293,6 +3302,7 @@ def _signal_view(D, stn, setup, band, q65, dxs, use_fc):
         if not r:
             continue
         rows.append(r)
+        no_wx = no_wx or not w_me or not w_dx
         if t.minute % 30 == 0:
             lt_me, lt_dx = tz.local_time(*my_loc, t), tz.local_time(*dxs["loc"], t)
             row = {"UTC": t.strftime("%H:%M"), "Ora locale (te)": lt_me[0].strftime("%H:%M") + ("*" if lt_me[2] else ""),
@@ -3335,9 +3345,7 @@ def _signal_view(D, stn, setup, band, q65, dxs, use_fc):
     if not b["spread_ok"]:
         st.warning(f"Il mutual spread ({b['spread_hz']:.0f} Hz) supera quello che Q65-{q65} tollera "
                    f"({dx.Q65_SPREAD_MAX[q65]:.0f} Hz): la soglia è estrapolata e il margine penalizzato.")
-    if other["assumed"]:
-        st.markdown(f"<span style='color:{ASSUMED_COLOR}'>" + i18n.tr("presunto") + "</span>: "
-                    + ", ".join(i18n.tr(a) for a in other["assumed"]), unsafe_allow_html=True)
+    _assumed_line([*other["assumed"], *([STD_AIR] if no_wx else [])])
     if table:
         import pandas as pd
         st.markdown("#### 🔎 " + i18n.tr("La giornata ogni 30 minuti"))
@@ -3354,9 +3362,10 @@ def _signal_view(D, stn, setup, band, q65, dxs, use_fc):
                           i18n.tr("Meteo da te"): _st.column_config.Column(help=i18n.tr(WX_HELP)),
                           i18n.tr("Meteo DX"): _st.column_config.Column(help=i18n.tr(WX_HELP)),
                           **_planner_help()})
-        st.caption("Solo i momenti con la Luna sopra il tuo orizzonte libero e visibile dalla stazione corrispondente. "
-                   "Righe verdi: entro 1 dB dal margine migliore della giornata. Il meteo (Open-Meteo, dal locator) entra "
-                   "nel calcolo: umidità e pressione cambiano l'attenuazione e il rumore di cielo ai due capi.")
+        st.caption(i18n.tr("Solo i momenti con la Luna sopra il tuo orizzonte libero e visibile dalla stazione corrispondente. "
+                           "Righe verdi: entro 1 dB dal margine migliore della giornata.")
+                   + (" " + i18n.tr("Il meteo (Open-Meteo, dal locator) entra nel calcolo: umidità e pressione cambiano "
+                                    "l'attenuazione e il rumore di cielo ai due capi.") if wx_me or wx_dx else ""))
 
 
 WX_HELP = ("previsione Open-Meteo per quell'ora: temperatura, umidità relativa, probabilità di pioggia (☔), pioggia "
@@ -4213,6 +4222,7 @@ def _wz_plan(D, stn, hz, fc):
     st.caption("Probabilità tecnica: margine del segnale atteso sulla soglia Q65 (con la correzione appresa dai tuoi QSO e "
                "±2 dB di incertezza). Non sa se l'altra stazione è attiva: per questo conviene uno sked. Qui conta la Luna "
                "da 5° in su da entrambe le parti; nel 🗓️ Pianificatore l'elevazione minima la scegli tu.")
+    _assumed_line([STD_AIR])
     new = [r for r in rk if r["call"] not in worked and r["probability"] >= 0.5]
     if new:
         st.success(i18n.tr("Stazioni nuove per te con buone probabilità") + ": " + ", ".join(r["call"] for r in new[:12]))
