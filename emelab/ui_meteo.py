@@ -29,19 +29,37 @@ _NEW = "__new__"
 HOURS = [24, 48, 72, 120, 168]
 
 
-def _forecast(lat, lon, days):
-    """Hourly path forecast at a place, kept for 30 minutes in the session (also an error, so no new wait)."""
+FORECAST_KEPT_S, FORECAST_RETRY_S = 1800, 60
+
+
+def kept_forecast(key: tuple, fetch):
+    """(forecast, error) kept in the session, the same rule in every tab: a good one is read again after 30 minutes, a
+    failed one after a minute (not at every click: offline each try is a wait). When reading again fails the last good
+    forecast stays, without an error. (None, error) when there never was one."""
     S = _st.session_state
-    key = ("mp_wx", round(lat, 2), round(lon, 2), int(days), int(datetime.now(timezone.utc).timestamp() // 1800))
-    if key not in S:
-        from emelab import weather
+    key = ("kept_fc", *key)
+    now = datetime.now(timezone.utc).timestamp()
+    rec = S.get(key)
+    if rec is None or not 0 <= now - rec["at"] < (FORECAST_RETRY_S if rec["failed"] else FORECAST_KEPT_S):
+        data, err = (rec["data"] if rec else None), None
         try:
-            S[key] = weather.open_meteo_path(lat, lon, datetime.now(timezone.utc), days)
+            data = fetch()
         except Exception as e:
-            S[key] = e
-    if isinstance(S[key], Exception):
-        raise S[key]
-    return S[key]
+            err = e
+        # counted from the end of the try: a slow one that fails must not start again at the next click
+        rec = S[key] = {"data": data, "err": err if data is None else None, "failed": err is not None,
+                        "at": datetime.now(timezone.utc).timestamp()}
+    return rec["data"], rec["err"]
+
+
+def _forecast(lat, lon, days):
+    """Hourly path forecast at a place."""
+    from emelab import weather
+    data, err = kept_forecast(("path", round(lat, 2), round(lon, 2), int(days)),
+                              lambda: weather.open_meteo_path(lat, lon, datetime.now(timezone.utc), days))
+    if err:
+        raise err
+    return data
 
 
 def _pick_dx(D, band, models):

@@ -3218,19 +3218,17 @@ def _rank_view(D, stn, s, band, q65):
 
 
 def _wx_day(lat, lon, d0):
-    """Open-Meteo hourly forecast for one UTC day at a place (and the next, for the last hour), {hour datetime: values}; kept for the session."""
-    key = ("pl_wx", round(lat, 2), round(lon, 2), str(d0))
-    S = _st.session_state
-    if key not in S:
+    """Open-Meteo hourly forecast for one UTC day at a place (and the next, for the last hour), {hour datetime: values}."""
+    from emelab.ui_meteo import kept_forecast
+
+    def fetch():
         t0 = datetime.combine(d0, time(0, 0), tzinfo=timezone.utc)
-        try:
-            last = (d0 - datetime.now(timezone.utc).date()).days >= 15      # the forecast ends that day
-            S[key] = {w["utc"]: w for w in weather.open_meteo_series(lat, lon, t0, 1 if last else 2)}
-        except Exception as e:                     # remembered: no new wait at every click while offline
-            S[key] = e
-    if isinstance(S[key], Exception):
-        raise S[key]
-    return S[key]
+        last = (d0 - datetime.now(timezone.utc).date()).days >= 15          # the forecast ends that day
+        return {w["utc"]: w for w in weather.open_meteo_series(lat, lon, t0, 1 if last else 2)}
+    data, err = kept_forecast(("day", round(lat, 2), round(lon, 2), str(d0)), fetch)
+    if err:
+        raise err
+    return data
 
 
 def _wx_cell(w) -> str:
@@ -4093,14 +4091,12 @@ def _wizard(D):
     now = wizard.sky_now_text(stn["lat"], stn["lon"], stn.get("height_m") or 0.0, hz)
     st.markdown(f"### 🧭 {i18n.tr('Oggi è')} {i18n.tr(wizard.date_it(now['now']))}, " + i18n.tr("sono le") +
                 f" {now['now']:%H:%M} UTC")
-    if "wz_fc" not in S:
-        try:
-            S["wz_fc"] = weather.open_meteo_series(stn["lat"], stn["lon"], now["now"], 16)
-        except Exception as e:
-            from emelab import autofill
-            S["wz_fc"] = []
-            S["wz_fc_err"] = autofill._why(e)
-    fc = S["wz_fc"]
+    from emelab import ui_meteo
+    got, err = ui_meteo.kept_forecast(("here", round(stn["lat"], 2), round(stn["lon"], 2)),
+                                      lambda: weather.open_meteo_series(stn["lat"], stn["lon"], now["now"], 16))
+    fc = S["wz_fc"] = got or []                    # Moon, Sky dome and Sun/Moon Noise read it
+    S["wz_fc_at"] = (stn["lat"], stn["lon"])
+    S["wz_fc_err"] = autofill._why(err) if err else None
     nowh = now["now"].replace(minute=0, second=0, microsecond=0)
     cur = wxpath.wx_of(fc, now["now"])
     nxt = [x for x in fc if nowh <= x["utc"] <= nowh + timedelta(hours=24)]

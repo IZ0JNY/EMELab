@@ -118,6 +118,8 @@ with st.sidebar:
     st.subheader("Laboratorio di misure e pianificazione EME")
     st.caption("10–134 GHz · Software progettato da Ivan IZ0JNY")
     stn = D.station()
+    if S.get("wz_fc") and S.get("wz_fc_at") != (stn.get("lat"), stn.get("lon")):
+        S["wz_fc"] = []                               # the station moved: that forecast is of the old place
     if stn.get("callsign") or stn.get("locator"):
         st.markdown(f"**{i18n.tr('Stazione')}:** {stn.get('callsign') or ''} · {stn.get('locator') or ''}")
     from emelab import active as _active
