@@ -57,5 +57,5 @@ def test_the_moon_distance_is_from_the_station_like_in_the_other_tabs():
     at = (41.525, 13.274, 200.0)
     now = wizard.sky_now_text(*at, [])
     assert abs(now["dist_km"] - astro.sky(now["now"], *at).moon.dist_km) < 0.01
-    w = wizard.moon_windows(*at, [], datetime(2026, 12, 24, tzinfo=timezone.utc), 2)[0]
+    w = wizard.moon_windows(*at, [{"az_da": 0, "az_a": 360, "el_min": 5}], datetime(2026, 12, 24, tzinfo=timezone.utc), 2)[0]
     assert abs(w["dist_km"] - astro.sky(w["best_utc"], *at).moon.dist_km) < 0.01
