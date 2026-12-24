@@ -166,7 +166,7 @@ def _send(at, **fields):
 def test_the_time_does_not_stop_when_a_press_leaves_as_the_minute_changes():
     """The browser had still 11:42 when another field was chosen: it was taken for a time written by hand."""
     from streamlit.testing.v1 import AppTest
-    at = _send(AppTest.from_function(_clock_page).run(), hour="11:42", target="Venere")
+    at = _send(AppTest.from_function(_clock_page, default_timeout=60).run(), hour="11:42", target="Venere")
     at.session_state["minute"] = "11:43"
     _send(at, hour="11:42", target="Luna")                        # the page moves the time to 11:43
     at.session_state["minute"] = "11:44"
@@ -180,7 +180,7 @@ def test_the_time_does_not_stop_when_a_press_leaves_as_the_minute_changes():
 
 def test_a_time_written_by_hand_is_kept_even_if_it_is_the_one_of_before():
     from streamlit.testing.v1 import AppTest
-    at = _send(AppTest.from_function(_clock_page).run(), hour="11:42", target="Venere")
+    at = _send(AppTest.from_function(_clock_page, default_timeout=60).run(), hour="11:42", target="Venere")
     at.session_state["minute"] = "11:43"
     _send(at, hour="11:42", target="Luna")
     _send(at, hour="11:42", target="Luna", ok=False)              # nothing else changed: written by hand

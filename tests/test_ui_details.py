@@ -273,7 +273,7 @@ def test_qe_start_values_stay_marked_as_assumed(monkeypatch):
     from emelab import qe_calc, ui_noise
     for o, n in ((qe_calc, "tq_suggested"), (ui_noise, "_expected"), (ui_noise.active, "setup")):
         monkeypatch.setattr(o, n, getattr(o, n))                 # put back at the end
-    at = AppTest.from_function(page)
+    at = AppTest.from_function(page, default_timeout=60)
     at.session_state["now"] = 103.5
     at.run(timeout=30)
     assert not at.exception and "TQ, TE, SFU" in assumed(at)

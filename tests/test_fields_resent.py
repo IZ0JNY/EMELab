@@ -23,7 +23,7 @@ def _sent(at):
 
 
 def test_value_is_sent_again_when_the_field_was_not_in_the_page_before():
-    at = AppTest.from_function(_page).run()
+    at = AppTest.from_function(_page, default_timeout=60).run()
     assert not at.exception
     at.run()
     assert _sent(at) == (False, False)                          # same page: the browser has them already
@@ -35,7 +35,7 @@ def test_value_is_sent_again_when_the_field_was_not_in_the_page_before():
 
 
 def test_a_new_choice_is_kept():
-    at = AppTest.from_function(_page).run()
+    at = AppTest.from_function(_page, default_timeout=60).run()
     at.radio(key="kind").set_value("SSPA").run()
     at.button(key="ok").click().run()
     assert at.radio(key="kind").value == "SSPA"

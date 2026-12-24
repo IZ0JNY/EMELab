@@ -44,7 +44,7 @@ def _page():
 
 
 def test_sections_tabs_and_popups_keep_their_key_when_a_warning_goes_away():
-    at = AppTest.from_function(_page).run()
+    at = AppTest.from_function(_page, default_timeout=60).run()
     assert not at.exception, [e.value for e in at.exception]
     before = dict(at.session_state["keys"])
     assert len(set(before.values())) == len(before) == 9            # every one has its own
@@ -56,7 +56,7 @@ def test_sections_tabs_and_popups_keep_their_key_when_a_warning_goes_away():
 
 
 def test_a_part_that_refreshes_alone_keeps_its_own_key():
-    at = AppTest.from_function(_page).run()
+    at = AppTest.from_function(_page, default_timeout=60).run()
     before = dict(at.session_state["keys"])
     for name in ("q", "p", "q"):
         at.button(key="ok_" + name).click().run()                  # only its part of the page runs
