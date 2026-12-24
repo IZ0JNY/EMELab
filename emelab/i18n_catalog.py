@@ -2959,6 +2959,8 @@ ENTRIES = [
     ('Buchi neri', 'Black holes'),
     ('parabola 2,4 m η 65 % (nessuna configurazione per questa banda)', 'dish 2.4 m η 65 % (no setup for this band)'),
     ('atmosfera standard 15 °C, 60 %', 'standard atmosphere 15 °C, 60 %'),
+    ('dal giorno', 'from'),
+    ('oltre le previsioni', 'beyond the forecast'),
     ('su Tsys', 'on Tsys'),
     ('Nessun corpo rumoroso vicino al fascio: meno di 1 K in tutto.', 'No noisy body near the beam: less than 1 K in all.'),
     ('vicino a corpi rumorosi', 'near noisy bodies'),

@@ -1101,13 +1101,13 @@ def _planner(D, stn, setup, pcall, ploc, use_fc):
         series = None
         if use_fc:
             try:
-                series = weather.open_meteo_series(stn["lat"], stn["lon"], datetime.now(timezone.utc), min(int(days), 16))
+                series = weather.open_meteo_series(stn["lat"], stn["lon"], datetime.now(timezone.utc), min(int(days) + 2, 16))
             except Exception as e:
                 st.warning(i18n.tr("Previsioni non disponibili") + ": " + i18n.tr(autofill._why(e)))
         series_dx = None
         if use_fc and partner:
             try:
-                series_dx = weather.open_meteo_series(partner[0], partner[1], datetime.now(timezone.utc), min(int(days), 16))
+                series_dx = weather.open_meteo_series(partner[0], partner[1], datetime.now(timezone.utc), min(int(days) + 2, 16))
             except Exception as e:
                 st.warning(i18n.tr("Previsioni non disponibili") + ": " + i18n.tr(autofill._why(e)))
         with st.spinner("Calcolo delle finestre…"):
@@ -1158,8 +1158,11 @@ def _planner(D, stn, setup, pcall, ploc, use_fc):
                        "«Chi posso collegare», con la correzione appresa dai tuoi QSO). «Momento migliore (UTC)» resta "
                        "quello delle tue eco.")
             _assumed_line([*(dx_shown.get("assumed") or []), STD_AIR])       # the QSO probability of a pass never uses the forecast
-        elif any(x.get("rh") is None for x in smp):
-            _assumed_line([STD_AIR])
+        else:
+            no_fc = [x["utc"] for x in smp if x.get("rh") is None]
+            if no_fc:                                 # all of it, or only the passes after the end of the forecast
+                _assumed_line([i18n.tr(STD_AIR) + ("" if len(no_fc) == len(smp) else
+                                                   " (" + i18n.tr("dal giorno") + f" {no_fc[0]:%d/%m}, " + i18n.tr("oltre le previsioni") + ")")])
         if any(r.get("wx") for r in rows):
             st.caption("Meteo: ✅ buone, ⚠️ discrete, ❌ sconsigliate — probabilità di pioggia, raffiche di vento (puntamento) "
                        "e attenuazione atmosferica ai due capi all'ora migliore, dalle previsioni Open-Meteo.")
@@ -3345,7 +3348,7 @@ def _signal_view(D, stn, setup, band, q65, dxs, use_fc):
     if not b["spread_ok"]:
         st.warning(f"Il mutual spread ({b['spread_hz']:.0f} Hz) supera quello che Q65-{q65} tollera "
                    f"({dx.Q65_SPREAD_MAX[q65]:.0f} Hz): la soglia è estrapolata e il margine penalizzato.")
-    _assumed_line([*other["assumed"], *([STD_AIR] if no_wx else [])])
+    _assumed_line([*other["assumed"], *([i18n.tr(STD_AIR) + (" (DX)" if wx_me and not wx_dx else "")] if no_wx else [])])
     if table:
         import pandas as pd
         st.markdown("#### 🔎 " + i18n.tr("La giornata ogni 30 minuti"))
@@ -3365,7 +3368,7 @@ def _signal_view(D, stn, setup, band, q65, dxs, use_fc):
         st.caption(i18n.tr("Solo i momenti con la Luna sopra il tuo orizzonte libero e visibile dalla stazione corrispondente. "
                            "Righe verdi: entro 1 dB dal margine migliore della giornata.")
                    + (" " + i18n.tr("Il meteo (Open-Meteo, dal locator) entra nel calcolo: umidità e pressione cambiano "
-                                    "l'attenuazione e il rumore di cielo ai due capi.") if wx_me or wx_dx else ""))
+                                    "l'attenuazione e il rumore di cielo ai due capi.") if wx_me and wx_dx else ""))
 
 
 WX_HELP = ("previsione Open-Meteo per quell'ora: temperatura, umidità relativa, probabilità di pioggia (☔), pioggia "
