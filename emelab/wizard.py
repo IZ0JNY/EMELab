@@ -106,7 +106,7 @@ def _close(cur, bands, at):
     geo = astro.moon_geocentric_km(tb)
     spreads = {f: (min(s.spread_hz_per_ghz for _, s in sm) * f, max(s.spread_hz_per_ghz for _, s in sm) * f) for f in bands}
     return {"start": sm[0][0], "end": sm[-1][0], "hours": (sm[-1][0] - sm[0][0]).total_seconds() / 3600,
-            "best_utc": tb, "best_el": sb.moon.el, "best_az": sb.moon.az, "dist_km": geo,
+            "best_utc": tb, "best_el": sb.moon.el, "best_az": sb.moon.az, "dist_km": sb.moon.dist_km,
             "perigee_db": -40 * math.log10(geo / PERIGEE_KM), "spread": spreads,
             "sun_moon_min": min(s.sun_moon_deg for _, s in sm), "phase_deg": sb.moon_phase_deg}
 
@@ -152,7 +152,7 @@ def sky_now_text(lat, lon, h_m, horizon, bands=(10.3682, 24.0482, 47.0882, 76.03
     s = astro.sky(now, lat, lon, h_m)
     geo = astro.moon_geocentric_km(now)
     return {"now": now, "moon_az": s.moon.az, "moon_el": s.moon.el, "visible": visible(horizon, s.moon.az, s.moon.el),
-            "dist_km": geo, "perigee_db": -40 * math.log10(geo / PERIGEE_KM), "illum": s.moon_illum,
+            "dist_km": s.moon.dist_km, "perigee_db": -40 * math.log10(geo / PERIGEE_KM), "illum": s.moon_illum,
             "sun_el": s.sun.el, "sun_az": s.sun.az, "sun_moon": s.sun_moon_deg,
             "spread": {f: s.spread_hz_per_ghz * f for f in bands}, "doppler": {f: s.doppler_hz_per_ghz * f for f in bands}}
 

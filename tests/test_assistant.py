@@ -47,3 +47,15 @@ def test_every_goal_of_the_assistant_opens(tmp_path, monkeypatch):
     mine, yours = map(float, re.search(r"about (-?\d+) dB at my end and (-?\d+) dB at yours", text).groups())
     assert abs(mine - row["Lo ricevi a (dB)"]) < 0.6 and abs(yours - row["Ti riceve a (dB)"]) < 0.6, text
     assert abs(row["Margine (dB)"] - margin_of(row)) < 0.15, row
+
+
+def test_the_moon_distance_is_from_the_station_like_in_the_other_tabs():
+    """The Assistant gave it from the centre of the Earth: up to 6,400 km more than Live and Planner at the same moment."""
+    from datetime import datetime, timezone
+
+    from emelab import astro, wizard
+    at = (41.525, 13.274, 200.0)
+    now = wizard.sky_now_text(*at, [])
+    assert abs(now["dist_km"] - astro.sky(now["now"], *at).moon.dist_km) < 0.01
+    w = wizard.moon_windows(*at, [], datetime(2026, 12, 24, tzinfo=timezone.utc), 2)[0]
+    assert abs(w["dist_km"] - astro.sky(w["best_utc"], *at).moon.dist_km) < 0.01
