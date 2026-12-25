@@ -5,12 +5,11 @@ Run with  streamlit run emelab_main.py.  Same look as FeedLab: sidebar with titl
 from __future__ import annotations
 
 import os
-import sys
 
 import streamlit as _st
 
 import emelab
-from emelab import clicks, coach, i18n, nav, tab_order, ui, ui_backup, ui_camera, ui_chain, ui_cw, ui_freqerr, ui_gpsdo, ui_dish, ui_dpol, ui_eve, ui_live, ui_lna_market, ui_horizon, ui_meteo, ui_moon, ui_mycat, ui_nanoham, ui_noise, ui_q65lab, ui_radio, ui_skydome, ui_wsjtx_panel, wsjtx_update
+from emelab import clicks, coach, i18n, nav, tab_order, ui, ui_backup, ui_camera, ui_chain, ui_cw, ui_freqerr, ui_gpsdo, ui_dish, ui_dpol, ui_eve, ui_live, ui_lna_market, ui_horizon, ui_meteo, ui_moon, ui_mycat, ui_nanoham, ui_noise, ui_q65lab, ui_skydome, ui_wsjtx_panel, wsjtx_update
 from emelab import settings as openems_local
 from emelab import charts, dismiss, parent, session, stallwatch, windows, wsqueue
 
@@ -31,7 +30,6 @@ clicks.page_starts(S)
 windows.begin()
 _extra = bool(windows.number())              # an extra window on another monitor: no pop-ups, sidebar closed
 i18n.set_lang(S.lang)
-ui_radio.wsjtx_by_default()
 st.set_page_config(page_title="EMELab — Laboratorio di misure e pianificazione EME", page_icon="🌕", layout="wide",
                    initial_sidebar_state="collapsed" if _extra else "auto")
 
@@ -171,7 +169,7 @@ with st.sidebar:
 
 TABS = [  # key, label, function — "wizard" and "station" are always shown
     ("wizard", "🧭 Assistente", ui._wizard), ("station", "🏠 Stazione", None), ("live", "🔴 Live", ui_live.tab), ("moon", "🌙 Luna", ui_moon.tab), ("horizon", "🏔️ Orizzonte", ui_horizon.tab), ("skydome", "🌌 Volta celeste", ui_skydome.tab), ("dpol", "🌐 Dpol", ui_dpol.tab), ("eve", "🟡 EVE", ui_eve.tab), ("setups", "🛰️ Configurazioni", ui._setups),
-    ("planner", "🗓️ Pianificatore", ui._planner_tab), ("meteo", "🌧️ Meteo e pioggia", ui_meteo.tab), ("log", "📡 Log QSO", ui._logbook_tab), ("wsjtx", "📻 WSJT-X", ui._wsjtx_tab), ("radio", "📟 Radio", ui_radio.tab), ("cw", "⌨️ CW", ui_cw.tab), ("q65lab", "🧪 Q65 Lab", ui_q65lab.tab), ("gpsdo", "🛰️ GPSDO", ui_gpsdo.tab), ("freqerr", "📐 Errore di frequenza", ui_freqerr.tab), ("noise", "☀️ Sun/Moon Noise", ui_noise.tab), ("nanoham", ":material/developer_board: nanoHam", ui_nanoham.tab), ("stations", "👥 Stazioni EME", ui._stations_tab),
+    ("planner", "🗓️ Pianificatore", ui._planner_tab), ("meteo", "🌧️ Meteo e pioggia", ui_meteo.tab), ("log", "📡 Log QSO", ui._logbook_tab), ("wsjtx", "📻 WSJT-X", ui._wsjtx_tab), ("cw", "⌨️ CW", ui_cw.tab), ("q65lab", "🧪 Q65 Lab", ui_q65lab.tab), ("gpsdo", "🛰️ GPSDO", ui_gpsdo.tab), ("freqerr", "📐 Errore di frequenza", ui_freqerr.tab), ("noise", "☀️ Sun/Moon Noise", ui_noise.tab), ("nanoham", ":material/developer_board: nanoHam", ui_nanoham.tab), ("stations", "👥 Stazioni EME", ui._stations_tab),
     ("new", "➕ Nuova misura", ui._new), ("diary", "📒 Diario misure", ui._log), ("analysis", "📊 Analisi", ui._analysis),
     ("charts", "📈 Grafici", ui._charts_tab), ("stats", "📉 Statistiche QSO", ui._qso_stats_tab),
     ("pointing", "🎯 Tracking", ui._pointing_tab), ("camera", "📷 Telecamera Astronomica", ui_camera.tab), ("lna", "▷ LNA", ui._lna_tab), ("power", "⚡ RF Power", ui._power_tab), ("market", "🛒 Mercato componenti", ui_lna_market.tab),
@@ -187,7 +185,7 @@ if "tabs_on" not in S and _saved is not None and not openems_local.load_settings
     _saved = [k for k in DEFAULT_ON if k != "station"]               # once: the new defaults also on PCs already set up
     openems_local.save_settings(tabs=_saved, tabs_order=DEFAULT_ORDER, tabs_defaults_0110=True,
                                 tabs_gpsdo_offered=True, tabs_moon_offered=True, tabs_q65lab_offered=True,
-                                tabs_nanoham_offered=True, tabs_radio_offered=True, tabs_horizon_offered=True,
+                                tabs_nanoham_offered=True, tabs_horizon_offered=True,
                                 tabs_skydome_offered=True, tabs_mycat_offered=True, tabs_market_offered=True,
                                 tabs_dpol_offered=True, tabs_freqerr_offered=True, tabs_meteo_offered=True, tabs_noise_offered=True, tabs_cw_offered=True, tabs_eve_offered=True)
 if "tabs_on" not in S:
@@ -207,9 +205,6 @@ if "tabs_on" not in S:
     if _saved is not None and "nanoham" not in _saved and not openems_local.load_settings().get("tabs_nanoham_offered"):
         _saved = list(_saved) + ["nanoham"]                           # 0.1.20: new nanoHam tab shown once (Ivan asked for it)
         openems_local.save_settings(tabs=_saved, tabs_nanoham_offered=True)
-    if _saved is not None and "radio" not in _saved and not openems_local.load_settings().get("tabs_radio_offered"):
-        _saved = list(_saved) + ["radio"]                             # 0.1.20: new Radio tab shown once (Ivan asked for it)
-        openems_local.save_settings(tabs=_saved, tabs_radio_offered=True)
     for _k in ("horizon", "skydome", "mycat", "market", "dpol", "freqerr", "meteo", "noise", "cw", "eve"):      # 0.1.23 / 0.1.29 / 0.1.31 / CW 2/12: new tabs shown once (Ivan asked for them)
         if _saved is not None and _k not in _saved and not openems_local.load_settings().get(f"tabs_{_k}_offered"):
             _saved = list(_saved) + [_k]
@@ -228,7 +223,7 @@ def _save_tabs():
         openems_local.save_settings(tabs=S["tabs_on"], tabs_order=S["tabs_order"], tabs_defaults_0110=True,
                                     tabs_gpsdo_offered=True, tabs_moon_offered=True,
                                     tabs_q65lab_offered=True, tabs_nanoham_offered=True,
-                                    tabs_radio_offered=True, tabs_horizon_offered=True,
+                                    tabs_horizon_offered=True,
                                     tabs_skydome_offered=True, tabs_mycat_offered=True, tabs_market_offered=True,
                                     tabs_dpol_offered=True, tabs_freqerr_offered=True, tabs_meteo_offered=True, tabs_noise_offered=True, tabs_cw_offered=True, tabs_eve_offered=True)  # a choice: no more offers
     except Exception:
@@ -373,9 +368,6 @@ with _st.container() if _extra else _win_slot:
 if _active != "new" and S.get("em_af_was_open"):
     S["em_af_was_open"] = False                     # ➕ Nuova misura reads the instruments again when it is reopened
 _all = os.environ.get("EMELAB_RENDER") == "all"     # tests: every tab drawn one under the other, as the old tab bar did
-if (_active != "radio" and not _all and "emelab.radio_scope" in sys.modules
-        and not windows.shown_elsewhere("radio")):
-    sys.modules["emelab.radio_scope"].stop()        # the Radio scope lets go of the IC-9700 audio once you leave the tab
 # Two places for the page, used in turn at each change of tab. The one left is emptied outright: at times the browser
 # skips Streamlit's own clean-up (a part that refreshes by itself has already started) and a button of the tab just
 # left stayed inside the new one.

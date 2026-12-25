@@ -175,3 +175,38 @@ def test_cw_tab_renders_with_a_card(tmp_path, monkeypatch):
         assert cw_live.engine() is not None
     finally:
         cw_live.stop()
+
+
+def test_cw_link_is_chosen_in_the_cw_tab(tmp_path, monkeypatch):
+    """The Radio tab is gone: the CW tab holds the link to the radio; without one the commands stay disabled."""
+    monkeypatch.setenv("EMELAB_CONFIG", str(tmp_path))
+    from emelab import icom, q65lab, settings
+    monkeypatch.setattr(q65lab, "input_devices", lambda: [])
+    monkeypatch.setattr(icom, "rigctld_alive", lambda *a: False)
+    settings.save_settings(radio_source="lan")                    # left by a version with the Radio tab
+    from streamlit.testing.v1 import AppTest
+
+    def page():
+        from emelab import ui_cw
+        ui_cw.tab()
+    at = AppTest.from_function(page, default_timeout=60).run()
+    assert not at.exception and at.radio(key="cw_link").value == "" and at.toggle(key="cw_cmd").disabled
+    for src in ("serial", "rigctld"):
+        at.radio(key="cw_link").set_value(src).run()
+        assert not at.exception, [e.value for e in at.exception]
+        assert settings.load_settings()["radio_source"] == src and not at.toggle(key="cw_cmd").disabled
+    at.number_input(key="cw_link_tcp").set_value(4533).run()
+    assert settings.load_settings()["radio_rport"] == 4533
+    at.radio(key="cw_link").set_value("").run()
+    assert at.toggle(key="cw_cmd").disabled
+
+
+def test_transverters_in_the_station_tab(tmp_path, monkeypatch):
+    monkeypatch.setenv("EMELAB_CONFIG", str(tmp_path))
+    from streamlit.testing.v1 import AppTest
+
+    def page():
+        from emelab import ui_transverters
+        ui_transverters.box()
+    at = AppTest.from_function(page, default_timeout=60).run()
+    assert not at.exception and list(at.dataframe[0].value["rf_mhz"]) == [10368.0, 24048.0, 47088.0]

@@ -95,17 +95,6 @@ def _session() -> str:
     return c.session_id if c else ""
 
 
-def shown_elsewhere(tab: str) -> bool:
-    """True when another open window shows this tab (what it uses must not be stopped)."""
-    from streamlit import runtime
-    if not runtime.exists():
-        return False
-    r, me = runtime.get_instance(), _session()
-    for s in [s for s in _tabs if s != me and not r.is_active_session(s)]:
-        _tabs.pop(s, None)
-    return any(t == tab for s, t in list(_tabs.items()) if s != me)
-
-
 # ------------------------------------------------------------------ opening another one
 def native() -> bool:
     return os.environ.get("EMELAB_DESKTOP") == "window"
