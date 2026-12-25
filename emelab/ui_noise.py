@@ -327,7 +327,7 @@ def _params(D, cfg):
 
 # ---------------------------------------------------------------- IF → RF with the transverter of the setup in use
 def transverter_for(f_ghz: float | None, trvs: list[dict]) -> dict | None:
-    """The transverter (Radio tab list) of the band of the setup in use: the one whose RF is nearest, within 10 %."""
+    """The transverter (list in the 🏠 Stazione tab) of the band of the setup in use: the one whose RF is nearest, within 10 %."""
     if not f_ghz:
         return None
     on = [t for t in trvs if t.get("on", True) and t.get("rf_mhz")]

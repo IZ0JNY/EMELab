@@ -6,8 +6,8 @@ Phase 2 (3/12/2026): keyer of the IC-9700 with the sked macros F1–F8 (+ Shift)
 radio (cw_keyer). Everything that writes to the radio is behind «Comandi CW verso la radio» (off at every start) and
 happens only from a key, a button or the «Correzione Doppler ON» switch.
 
-Phase 1 (2/12/2026): receive. The IC-9700's receive audio (USB Audio CODEC, shared with WSJT-X as the Radio
-scope does) goes to DeepCW in a background thread; waterfall and text arrive in the page live (cw_live). The
+Phase 1 (2/12/2026): receive. The IC-9700's receive audio (USB Audio CODEC, shared with WSJT-X in shared
+mode) goes to DeepCW in a background thread; waterfall and text arrive in the page live (cw_live). The
 correspondent box computes the Doppler corrections of the mode he asks for (WSJT-X formulas, cw_doppler) and only
 shows them: nothing is sent to the radio. Keyer, macros and Doppler written to the radio come in phase 2, each one
 only from a button (Ivan's rule)."""
@@ -86,7 +86,7 @@ def tab(D=None):
                "keyer con le macro da sked e Doppler verso la radio solo con «Comandi CW verso la radio» acceso.")
     me = _station(D)
     kmac, kshift = _macros(sets)
-    wsjtx_src = sets.get("radio_source", "wsjtx") == "wsjtx"
+    linked = icom.linked(sets)
     per = int(sets.get("cw_period", 60))
     first = bool(sets.get("cw_first", True))
     dx_call = S.get("cw_dx_call", sets.get("cw_dx_call", ""))
@@ -117,12 +117,11 @@ def tab(D=None):
         listen = c[0].toggle("🎧 Ascolto CW", value=bool(sets.get("cw_listen", True)), key="cw_listen_t",
                              help="legge l'audio dell'IC-9700 e lo decodifica con DeepCW anche quando cambi scheda; "
                                   "spento libera la scheda audio")
-        cmd_on = c[0].toggle("📟 Comandi CW verso la radio", value=False, key="cw_cmd", disabled=wsjtx_src,
+        cmd_on = c[0].toggle("📟 Comandi CW verso la radio", value=False, key="cw_cmd", disabled=not linked,
                              help="acceso: le macro F1–F8, il testo libero, «Prepara la radio» e la correzione Doppler "
-                                  "scrivono sull'IC-9700. Si spegne a ogni avvio di EMELab.") and not wsjtx_src
-        if wsjtx_src:
-            c[0].caption("Per trasmettere serve il collegamento diretto con la radio: nella scheda 📟 Radio scegli "
-                         "rigctld, rete (LAN) o porta seriale.")
+                                  "scrivono sull'IC-9700. Si spegne a ogni avvio di EMELab.") and linked
+        if not linked:
+            c[0].caption("Per trasmettere scegli come collegare la radio in «🔌 Collegamento con la radio».")
         pitch = c[1].number_input("Pitch (Hz)", 200, 1500, int(sets.get("cw_pitch", 700)), 10, key="cw_pitch_i",
                                   help="la nota del CW nell'audio della radio: la cascata è centrata qui e DeepCW "
                                        "si aggancia al segnale più vicino")
@@ -160,6 +159,7 @@ def tab(D=None):
     with right:
         call, loc, mode, fmhz = _partner(D, sets, band, f_ghz, moon, dx_call, dx, dx_loc, me, cmd_on)
         _keyer(sets, me, call, loc, kmac, kshift, cmd_on)
+        _link(sets)
 
 
 def _partner(D, sets, band, f_ghz, moon, dx_call, dx, dx_loc, me=None, on=False):
@@ -317,3 +317,65 @@ def _keyer(sets, me, call, loc, kmac, kshift, on):
                     S.pop(f"{key}_l{i}", None)
                     S.pop(f"{key}_t{i}", None)
             st.rerun()
+
+
+LINKS = {"": "Nessuno: solo ricezione", "rigctld": "rigctld condiviso con WSJT-X (Hamlib NET rigctl)",
+         "serial": "CI-V diretto su porta COM (WSJT-X chiuso o presa REMOTE)"}
+BAUDS = [115200, 57600, 38400, 19200, 9600]
+
+
+def _pick_link():
+    openems_local.save_settings(radio_source=S["cw_link"])
+
+
+def _link(sets):
+    """How the CW tab reaches the radio to transmit. Nothing is opened here: icom.write connects at each command."""
+    with st.expander("🔌 " + i18n.tr("Collegamento con la radio")):
+        S["cw_link"] = sets.get("radio_source") if icom.linked(sets) else ""      # also when changed in another window
+        src = st.radio("Collegamento", list(LINKS), format_func=lambda k: i18n.tr(LINKS[k]), key="cw_link",
+                       on_change=_pick_link)
+        if not src:
+            return
+        from emelab import gpsdo
+        try:
+            ports = [p for p, _ in gpsdo.serial_ports()]
+        except Exception:
+            ports = []
+        ports = list(dict.fromkeys(ports + [sets.get("radio_port") or "COM3"]))
+        c = st.columns(2)
+        port = c[0].selectbox("Porta COM della radio", ports, index=ports.index(sets.get("radio_port") or "COM3"),
+                              key="cw_link_com")
+        baud = c[1].selectbox("Velocità", BAUDS, index=BAUDS.index(int(sets.get("radio_baud", 115200))), key="cw_link_baud")
+        new = dict(radio_port=port, radio_baud=int(baud))
+        if src == "serial":
+            addr = c[0].text_input("Indirizzo CI-V", f"{int(sets.get('radio_addr', icom.DEFAULT_ADDR)):02X}h",
+                                   key="cw_link_addr")
+            try:
+                new["radio_addr"] = int(addr.strip().rstrip("hH") or "A2", 16)
+            except ValueError:
+                st.error("Indirizzo CI-V non valido: due cifre esadecimali, es. A2h.")
+            st.caption("Con WSJT-X aperto la porta USB è occupata: usa la presa REMOTE con un cavo CI-V "
+                       "(menu SET › Connectors › CI-V › CI-V USB Port = Link to [REMOTE]) oppure rigctld.")
+        else:
+            host = c[0].text_input("Host", sets.get("radio_host", "127.0.0.1"), key="cw_link_host").strip()
+            tcp = int(c[1].number_input("Porta TCP", 1, 65535, int(sets.get("radio_rport", 4532)), key="cw_link_tcp"))
+            new.update(radio_host=host, radio_rport=tcp)
+            exe = icom.find_rigctld([sets.get("wsjtx_bin_dir") or ""])
+            alive = icom.rigctld_alive(host, tcp)
+            if st.button("▶️ Avvia rigctld", key="cw_link_start", disabled=alive or not exe,
+                         help="avvia rigctld-wsjtx.exe della cartella di WSJT-X per l'IC-9700"):
+                ok, msg = icom.start_rigctld(exe, port, int(baud), tcp)
+                alive = icom.rigctld_alive(host, tcp)
+                if not ok:
+                    st.error(i18n.tr(msg))
+            if alive:
+                st.success(i18n.tr("rigctld in ascolto su") + f" {host}:{tcp}")
+            elif not exe:
+                st.warning("rigctld-wsjtx.exe non trovato: è nella cartella bin di WSJT-X.")
+            else:
+                st.info("rigctld non è avviato")
+            st.caption("Porta COM e velocità servono solo ad «Avvia rigctld», da premere con WSJT-X chiuso. Poi in "
+                       "WSJT-X › Settings › Radio scegli «Hamlib NET rigctl» con lo stesso indirizzo: EMELab non "
+                       "cambia le impostazioni di WSJT-X.")
+        if any(sets.get(k) != v for k, v in new.items()):
+            openems_local.save_settings(**new)

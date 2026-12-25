@@ -109,7 +109,7 @@ def chunks(text: str, n: int = icom.CW_MAX) -> list[str]:
 
 
 class Keyer:
-    """Sends one message at a time through «send(key, value) -> (ok, msg)» (icom.write with the Radio tab's source)."""
+    """Sends one message at a time through «send(key, value) -> (ok, msg)» (icom.write with the link chosen in the CW tab)."""
 
     def __init__(self, send=None, publish=None, clock=time.time, sleep=None):
         self.send = send or (lambda k, v: (False, "nessuna radio"))
@@ -347,7 +347,7 @@ _lock = threading.Lock()
 
 
 def radio_send(key: str, value):
-    """icom.write with the connection chosen in the 📟 Radio tab (read again at every command)."""
+    """icom.write with the link chosen in the CW tab (read again at every command)."""
     from emelab import settings
     return icom.write(settings.load_settings(), key, value)
 

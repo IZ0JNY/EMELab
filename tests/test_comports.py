@@ -87,8 +87,8 @@ def test_port_held_by_the_dish_is_not_opened_by_the_other_tabs():
     assert nh.reader("com6") is None and comports.is_dish("com6") and not comports.is_dish("COM7")
     assert gpsdo.read_serial("COM6", 0.1)["error"] == comports.RESERVED
     assert icom.start_rigctld("none", "COM6", tcp=1)[1] == comports.RESERVED
-    st = icom.read({"radio_source": "serial", "radio_port": "COM6"})
-    assert st["error"] == comports.RESERVED              # an error to show, not an exception
+    ok, msg = icom.write({"radio_source": "serial", "radio_port": "COM6"}, "cw_stop", True)
+    assert not ok and msg == comports.RESERVED           # an error to show, not an exception
 
 
 def test_busy_message_names_the_program(monkeypatch):
