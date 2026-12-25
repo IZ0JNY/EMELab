@@ -74,7 +74,7 @@ TEXTS = {
     "@SUB@": "Laboratorio EME a microonde · 10–134 GHz",
     "@V1@": "Luna · finestre · Dpol",
     "@V2@": "Sun/Moon noise · eco · catena",
-    "@V3@": "Live · Q65 · CW · tracking",
+    "@V3@": "Live · Q65 · tracking",
     "@FOOT@": "Software progettato da",
 }
 

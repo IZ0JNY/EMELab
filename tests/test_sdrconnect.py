@@ -362,8 +362,8 @@ def test_page_sets_band_and_notches():
 
 
 def test_if_to_rf_with_the_transverter_of_the_setup_in_use():
-    from emelab import icom
-    trvs = icom.DEFAULT_TRANSVERTERS
+    from emelab import transverters
+    trvs = transverters.DEFAULT_TRANSVERTERS
     assert ui_noise.transverter_for(24.048, trvs)["name"] == "24GHz"
     assert ui_noise.transverter_for(47.088, trvs)["name"] == "47GHz"
     assert ui_noise.transverter_for(76.032, trvs) is None

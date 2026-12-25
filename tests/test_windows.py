@@ -147,8 +147,8 @@ def test_windows_come_back_unless_closed_by_hand(tmp_path, monkeypatch):
     for tab in ("live", "moon"):
         windows.write_json(tmp_path / f"open-{tab}.json", {"tab": tab})
         _wait(lambda: any(tab in m.url for m in made))
-    windows.write_json(tmp_path / "tab-2.json", {"tab": "cw", "title": "⌨️ CW"})     # another tab chosen there
-    _wait(lambda: made[0].title == "⌨️ CW — EMELab")
+    windows.write_json(tmp_path / "tab-2.json", {"tab": "log", "title": "📡 Log QSO"})     # another tab chosen there
+    _wait(lambda: made[0].title == "📡 Log QSO — EMELab")
     made[1].destroy()                                            # closed by hand: the rest goes on
     assert t.is_alive() and list(w.open) == ["2"]
     w.main.destroy()                                             # the main one: everything closes
@@ -157,7 +157,7 @@ def test_windows_come_back_unless_closed_by_hand(tmp_path, monkeypatch):
     w, made, t = start()
     _wait(lambda: made)
     time.sleep(0.3)
-    assert [m.url for m in made] == ["http://x/?w=2&tab=cw"]
+    assert [m.url for m in made] == ["http://x/?w=2&tab=log"]
     w.main.destroy()
     t.join(5)
 

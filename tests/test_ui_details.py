@@ -25,7 +25,7 @@ def test_menu_height_is_set_in_one_place():
 
 
 def test_no_rule_hides_the_frames():
-    """The Sun/Moon Noise chart and the CW panel are frames like the 1-pixel scripts: a rule on all of them hid both."""
+    """The Sun/Moon Noise chart is a frame like the 1-pixel scripts: a rule on all of them hid it."""
     css = (SRC / "app.py").read_text(encoding="utf-8")
     assert not re.search(r"(stIFrame|iframe)[^{}]*\{[^}]*(opacity|display|visibility)", css)
 

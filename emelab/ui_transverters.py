@@ -1,13 +1,13 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Ivan De Cesaris, IZ0JNY
-"""🔁 Transverters (IF → RF offset), in the 🏠 Stazione tab: used by the CW, Dpol and Sun/Moon Noise tabs."""
+"""🔁 Transverters (IF → RF offset), in the 🏠 Stazione tab: used by the Dpol and Sun/Moon Noise tabs."""
 from __future__ import annotations
 
 import html
 
 import streamlit as _st
 
-from emelab import i18n, icom
+from emelab import i18n, transverters
 from emelab import settings as openems_local
 
 st = i18n.wrap(_st)
@@ -17,12 +17,12 @@ ASSUMED = "#e8590c"
 def box():
     """The user's transverters: RF, IF on the radio and offset (e.g. 10368 − 144 MHz)."""
     sets = openems_local.load_settings()
-    trvs = sets.get("radio_trvs") or icom.DEFAULT_TRANSVERTERS
+    trvs = sets.get("radio_trvs") or transverters.DEFAULT_TRANSVERTERS
     with st.expander("🔁 Transverter (offset IF → RF)"):
         st.caption("Per ogni transverter la frequenza RF e la IF sulla radio. L'offset (RF − IF) serve alle schede "
-                   "⌨️ CW, 🌐 Dpol e ☀️ Sun/Moon Noise per passare dalla IF alla frequenza vera.")
+                   "🌐 Dpol e ☀️ Sun/Moon Noise per passare dalla IF alla frequenza vera.")
         import pandas as pd
-        models = [""] + [icom.catalog_label(c) for c in icom.TRANSVERTER_CATALOG]
+        models = [""] + [transverters.catalog_label(c) for c in transverters.TRANSVERTER_CATALOG]
         df = pd.DataFrame([{"on": bool(x.get("on", True)), "name": x["name"], "model": x.get("model") or "",
                             "rf_mhz": float(x["rf_mhz"]), "if_mhz": float(x["if_mhz"])} for x in trvs])
         df["lo_mhz"] = df["rf_mhz"] - df["if_mhz"]
@@ -49,9 +49,9 @@ def _catalog_table():
     h = ('<table style="width:100%;border-collapse:collapse;font-size:13px"><tr>'
          + "".join(f'<th style="text-align:left;padding:2px 6px;border-bottom:1px solid #ccc">{html.escape(i18n.tr(x))}</th>'
                    for x in head) + "</tr>")
-    for c in icom.TRANSVERTER_CATALOG:
+    for c in transverters.TRANSVERTER_CATALOG:
         col = "" if c.get("verified") else f"color:{ASSUMED};"
-        name = html.escape(icom.catalog_label(c))
+        name = html.escape(transverters.catalog_label(c))
         if c.get("url"):
             name = f'<a href="{html.escape(c["url"])}" target="_blank">{name}</a>'
         name += " ✅" if c.get("verified") else ""

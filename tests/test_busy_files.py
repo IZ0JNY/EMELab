@@ -70,7 +70,7 @@ def test_the_check_every_second_and_a_closed_window_write_one_after_the_other(tm
         inside.pop()
     monkeypatch.setattr(settings, "put", slow)
     w = desktop.Windows(view, _Window(), "http://x", tmp_path)
-    for tab in ("live", "moon", "cw"):
+    for tab in ("live", "moon", "log"):
         w.add(tab)
     ts = [threading.Thread(target=w.save), *(threading.Thread(target=w.open[k]["window"].destroy) for k in ("3", "4"))]
     for t in ts:

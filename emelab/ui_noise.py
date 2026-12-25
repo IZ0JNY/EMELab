@@ -145,15 +145,15 @@ def _limit_to_if(D, rad):
 def fit_to_if(D, rad):
     """The measurement band may only lie in the received span AND in the transverter's IF (144–146 MHz): the
     reader gets the IF band of the setup in use, and a band left outside is moved inside (and saved)."""
-    from emelab import icom
+    from emelab import transverters
     trv = None
     try:
         setup = active.setup(D)
-        trvs = openems_local.load_settings().get("radio_trvs") or icom.DEFAULT_TRANSVERTERS
+        trvs = openems_local.load_settings().get("radio_trvs") or transverters.DEFAULT_TRANSVERTERS
         trv = transverter_for(float(setup["band_ghz"]) if setup else None, trvs)
     except Exception:
         pass
-    rad.if_band = ((float(trv["if_mhz"]) * 1e6, (float(trv["if_mhz"]) + icom.IF_SPAN_MHZ) * 1e6)
+    rad.if_band = ((float(trv["if_mhz"]) * 1e6, (float(trv["if_mhz"]) + transverters.IF_SPAN_MHZ) * 1e6)
                    if trv and trv.get("if_mhz") else None)
     if rad.if_band and not rad.demo:
         rad.want_fc = (rad.if_band[0] + rad.if_band[1]) / 2       # SDRconnect is centred there by the reader
@@ -341,20 +341,20 @@ def rf_info(if_center_hz, p: sc.Params, trv: dict | None) -> dict | None:
     """RF frequencies of the measurement band: IF centre + offset ± bw/2, plus the transverter LO (RF − IF)."""
     if not trv or not if_center_hz:
         return None
-    from emelab import icom
-    lo = icom.lo_hz(trv)
+    from emelab import transverters
+    lo = transverters.lo_hz(trv)
     if_c = float(if_center_hz) + p.offset_hz
-    if_lo, if_hi = float(trv["if_mhz"]) * 1e6, (float(trv["if_mhz"]) + icom.IF_SPAN_MHZ) * 1e6
+    if_lo, if_hi = float(trv["if_mhz"]) * 1e6, (float(trv["if_mhz"]) + transverters.IF_SPAN_MHZ) * 1e6
     return {"name": trv.get("name"), "model": trv.get("model", ""), "lo_hz": lo, "if_hz": if_c, "rf_hz": if_c + lo,
             "rf_lo_hz": if_c + lo - p.bw_hz / 2, "rf_hi_hz": if_c + lo + p.bw_hz / 2,
             "in_if_band": if_lo - p.bw_hz / 2 <= if_c <= if_hi + p.bw_hz / 2}
 
 
 def _rf_now(D, rad) -> dict | None:
-    from emelab import icom
+    from emelab import transverters
     try:
         setup = active.setup(D)
-        trvs = openems_local.load_settings().get("radio_trvs") or icom.DEFAULT_TRANSVERTERS
+        trvs = openems_local.load_settings().get("radio_trvs") or transverters.DEFAULT_TRANSVERTERS
         return rf_info(rad.props.get("device_center_frequency"), rad.params,
                        transverter_for(float(setup["band_ghz"]) if setup else None, trvs))
     except Exception:
