@@ -3,7 +3,7 @@ import time
 
 import pytest
 
-from emelab import comports, dish, gpsdo, icom, nanoham as nh
+from emelab import comports, dish, gpsdo, nanoham as nh
 from tests.fake_dish import FakeController
 
 
@@ -86,9 +86,6 @@ def test_port_held_by_the_dish_is_not_opened_by_the_other_tabs():
     comports.dish_takes("COM6")
     assert nh.reader("com6") is None and comports.is_dish("com6") and not comports.is_dish("COM7")
     assert gpsdo.read_serial("COM6", 0.1)["error"] == comports.RESERVED
-    assert icom.start_rigctld("none", "COM6", tcp=1)[1] == comports.RESERVED
-    ok, msg = icom.write({"radio_source": "serial", "radio_port": "COM6"}, "cw_stop", True)
-    assert not ok and msg == comports.RESERVED           # an error to show, not an exception
 
 
 def test_busy_message_names_the_program(monkeypatch):

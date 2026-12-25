@@ -19,7 +19,7 @@ import numpy as np
 import plotly.graph_objects as go
 import streamlit as _st
 
-from emelab import active, astro, dpol, dx, i18n, icom, stations
+from emelab import active, astro, dpol, dx, i18n, stations, transverters
 from emelab import settings as openems_local
 
 st = i18n.wrap(_st)
@@ -67,7 +67,7 @@ def _wsjtx_dial():
 
 def _freq(D) -> tuple[float, str]:
     """(MHz, text saying where it comes from)."""
-    trvs = openems_local.load_settings().get("radio_trvs") or icom.DEFAULT_TRANSVERTERS
+    trvs = openems_local.load_settings().get("radio_trvs") or transverters.DEFAULT_TRANSVERTERS
     mhz, src, trv = dpol.real_freq(_wsjtx_dial(), trvs, active.band_ghz(D))
     if src == "wsjtx":
         return mhz, "WSJT-X"
