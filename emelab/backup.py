@@ -33,8 +33,8 @@ PREFIX = "EMELab-backup-"
 SAFETY_DIR = "backups"
 SAFETY_KEEP = 5
 # folders and files of the settings folder that are caches or temporary, never backed up nor touched by a restore
-EXCLUDE_DIRS = {"webview", "windows", "terrain", SAFETY_DIR, "__pycache__"}
-EXCLUDE_FILES = {"server.log"}
+EXCLUDE_DIRS = {"webview", "windows", "terrain", SAFETY_DIR, "log", "__pycache__"}
+EXCLUDE_FILES = {"server.log", "log-tecnico.log", "log-tecnico.1.log"}
 EXCLUDE_SUFFIX = ("-wal", "-shm", "-journal", ".tmp", ".lock")
 Q65_DIR = "q65lab"
 # what the user is shown, by first path component (anything else: «Altri file»)

@@ -11,7 +11,7 @@ import streamlit as _st
 import emelab
 from emelab import clicks, coach, i18n, nav, tab_order, ui, ui_backup, ui_camera, ui_chain, ui_freqerr, ui_gpsdo, ui_dish, ui_dpol, ui_eve, ui_live, ui_lna_market, ui_horizon, ui_meteo, ui_moon, ui_mycat, ui_nanoham, ui_noise, ui_q65lab, ui_skydome, ui_wsjtx_panel, wsjtx_update
 from emelab import settings as openems_local
-from emelab import charts, dismiss, parent, session, stallwatch, windows, wsqueue
+from emelab import charts, connlog, dismiss, parent, session, stallwatch, windows, wsqueue
 
 charts.install()                             # wheel zoom on every Plotly chart, kept across refreshes
 wsqueue.lift()                               # Streamlit drops sessions whose send queue passes 500 messages
@@ -57,6 +57,8 @@ def _biblio_dialog():
 parent.watch()
 D = ui._db()
 ui._wsjtx_autostart()                # keeps listening to WSJT-X in the background if it was switched on
+if not os.environ.get("PYTEST_CURRENT_TEST"):
+    connlog.start(ui._wsjtx_service())           # technical log of the links, written while EMELab is open
 _own_notice = False                                # EMELab's own new-version pop-up is opening in this run
 if _extra:
     pass                                           # said once, in the main window
@@ -307,6 +309,34 @@ def _tabs_list():
         st.rerun()
 
 
+def _technical_log():
+    """In the Assistant: one press makes the file for Ivan and shows it, in its folder (to be attached to an email) and here."""
+    c = st.columns([1, 3], vertical_alignment="center")
+    if c[0].button("🩺 Log tecnico", key="techlog_go", width="stretch"):
+        stn = D.station()
+        try:
+            with st.spinner("Preparo il file…"):
+                p, text = connlog.export(stn.get("callsign"), stn.get("locator"))
+            S["_techlog"] = (str(p), text, connlog.show(p))
+        except OSError as e:
+            S.pop("_techlog", None)
+            st.error(i18n.tr("Il file non si può scrivere") + f": {e}")
+    c[1].caption("Un file con le versioni di firmware e programmi e i problemi di collegamento con parabola, WSJT-X, nanoHam, "
+                 "SDRconnect, GPSDO e gli altri: allegalo a un'email per farti aiutare. EMELab non lo spedisce da solo.")
+    if S.get("_techlog"):
+        path, text, opened = S["_techlog"]
+        name = os.path.basename(path)
+        with st.container(border=True):
+            c = st.columns([5, 1], vertical_alignment="center")
+            c[0].markdown(f"**{name}**  \n" + i18n.tr("La cartella si è aperta col file già scelto: trascinalo nell'email."
+                                                     if opened else "Il file è in questa cartella:")
+                          + f" `{os.path.dirname(path)}`")
+            if c[1].button("Chiudi", key="techlog_close", width="stretch"):
+                del S["_techlog"]
+                st.rerun()
+            _st.code(text, language=None, height=360)
+
+
 _frag_tabs_list = getattr(_st, "fragment", lambda f: f)(_tabs_list)
 
 if not openems_local.load_settings().get("cam_enabled"):
@@ -388,6 +418,7 @@ def _draw(k, fn):
         _tabs_settings()
         with st.expander("💾 Backup e ripristino dei dati · " + ui_backup.status_text()):
             ui_backup.panel(D, "wzbk")             # not «wz»: its «wz_go» is the search of the Moon windows
+        _technical_log()
         fn(D)
     elif k == "guide":
         ui._guide()

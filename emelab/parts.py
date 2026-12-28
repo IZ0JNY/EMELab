@@ -12,6 +12,8 @@ from __future__ import annotations
 import json
 import urllib.request
 
+from emelab import net
+
 TYPES = {"lna": "LNA", "pa": "SSPA / PA", "twt": "TWT", "driver": "Driver", "predriver": "Pre-driver",
          "mixer": "Mixer / transverter", "passive": "Guida, cavo, relè", "isolator": "Circolatore / isolatore",
          "filter": "Filtro", "other": "Altro"}
@@ -148,7 +150,7 @@ def mouser_search(api_key: str, keyword: str, records: int = 25, timeout: float 
     for _, ctx in _contexts():
         try:
             req = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json", "Accept": "application/json"})
-            with urllib.request.urlopen(req, timeout=timeout, context=ctx) as r:
+            with net.urlopen(req, timeout=timeout, context=ctx) as r:
                 js = json.loads(r.read())
             break
         except Exception as e:

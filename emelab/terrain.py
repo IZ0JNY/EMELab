@@ -19,6 +19,8 @@ from pathlib import Path
 
 import numpy as np
 
+from emelab import net
+
 TILE_URL = "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png"
 SOURCE = ("Terrarium tiles, AWS Open Data «Terrain Tiles» (Mapzen): SRTM 1″ in Europe, plus ETOPO1, GMTED2010, "
           "national DEMs")
@@ -120,7 +122,7 @@ def _http_range(url: str, start: int, end: int) -> bytes:
         try:
             req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (compatible; EMELab)",
                                                        "Range": f"bytes={start}-{end}"})
-            with urllib.request.urlopen(req, timeout=40, context=ctx) as r:
+            with net.urlopen(req, timeout=40, context=ctx) as r:
                 return r.read()
         except urllib.error.HTTPError as e:            # 403/404: no file there (sea): no point in other contexts
             raise FileNotFoundError(url) from e
@@ -472,7 +474,7 @@ def fetch_peaks(lat: float, lon: float, radius_km: float = 60.0) -> list[dict]:
         for _, ctx in _contexts():
             try:
                 req = urllib.request.Request(url, data=body, headers={"User-Agent": "EMELab (EME station tool)"})
-                with urllib.request.urlopen(req, timeout=30, context=ctx) as r:
+                with net.urlopen(req, timeout=30, context=ctx) as r:
                     peaks = parse_peaks(json.loads(r.read().decode("utf-8")))
                 f.write_text(json.dumps(peaks), encoding="utf-8")
                 return peaks

@@ -12,6 +12,8 @@ import os
 import re
 import urllib.request
 
+from emelab import net
+
 API_URL = "https://api.github.com/repos/IZ0JNY/EMELab/releases/latest"
 RELEASES_URL = "https://github.com/IZ0JNY/EMELab/releases"
 
@@ -102,7 +104,7 @@ def latest_release(timeout: float = 6.0) -> dict | None:
     data = None
     for name, ctx in _contexts():
         try:
-            with urllib.request.urlopen(req, timeout=timeout, context=ctx) as r:
+            with net.urlopen(req, timeout=timeout, context=ctx) as r:
                 data = json.loads(r.read().decode("utf-8"))
             break
         except Exception as ex:

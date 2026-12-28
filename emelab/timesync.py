@@ -14,6 +14,8 @@ import struct
 import subprocess
 import time
 
+from emelab import connlog
+
 NTP_SERVER = "pool.ntp.org"
 WARN_S = 0.5                     # |offset| above this: warning
 BAD_S = 1.0                      # |offset| above this: decodes drop
@@ -73,10 +75,13 @@ def ntp_offset(server: str = NTP_SERVER, timeout: float = 2.0) -> dict:
             s.sendto(pkt, (server, 123))
             data, _ = s.recvfrom(512)
             t4 = time.time()
+        connlog.ntp(server)
         return {**offset_from_packet(data, t1, t4), "server": server}
     except socket.timeout:
+        connlog.ntp(server, "nessuna risposta")
         return {"error": "nessuna risposta dal server NTP", "server": server}
     except Exception as e:                   # DNS, network, bad packet
+        connlog.ntp(server, e)
         return {"error": str(e) or e.__class__.__name__, "server": server}
 
 

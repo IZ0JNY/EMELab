@@ -13,7 +13,7 @@ import numpy as np
 import plotly.graph_objects as go
 import streamlit as _st
 
-from emelab import active, autofill, analysis, astro, atmos, bridge, db as edb, i18n, planner, weather
+from emelab import active, autofill, analysis, astro, atmos, bridge, connlog, db as edb, i18n, planner, weather
 from emelab.stations import sig
 from emelab import settings as openems_local   # same interface: load_settings / save_settings
 
@@ -4279,6 +4279,7 @@ def _wsjtx_autostart():
             svc.start(sets.get("wsjtx_host", "127.0.0.1"), int(sets.get("wsjtx_port", 2237)), sets.get("wsjtx_mcast") or None)
         except OSError as e:
             svc.errors.append(f"avvio: {e}")
+            connlog.state("WSJT-X (UDP)", False, f"porta UDP {sets.get('wsjtx_port', 2237)} non disponibile: {e}")
     if sets.get("wsjtx_file_on") and not svc.file_running and sets.get("wsjtx_file"):
         pos = sets.get("wsjtx_file_pos") or {}
         svc.on_tail_pos = _wsjtx_save_pos
@@ -4409,6 +4410,7 @@ def _wsjtx_tab(D):
                                             wsjtx_mcast=mcast.strip(), wsjtx_autolog=auto)
                 st.rerun()
             except OSError as e:
+                connlog.state("WSJT-X (UDP)", False, f"porta UDP {int(port)} non disponibile: {e}")
                 st.error(i18n.tr("Porta non disponibile (forse un altro programma la usa)") + f": {e}")
     elif c[3].button("⏹️ Scollega", key="wj_stop"):
         svc.stop()

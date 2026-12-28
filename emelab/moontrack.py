@@ -18,6 +18,8 @@ from pathlib import Path
 
 import numpy as np
 
+from emelab import connlog
+
 DLL = "ASICamera2.dll" if os.name == "nt" else "libASICamera2.so"
 MOON_DIAM_DEG = 0.518                    # mean apparent diameter, used when the optics are unknown
 # Ivan's camera and lens: ZWO ASI120MM Mini (3.75 µm) + ZWO 30F4 mini guide scope (f = 120 mm)
@@ -93,6 +95,8 @@ def list_cameras(user_path: str = "") -> tuple[list[dict], str | None]:
             p = asi._get_camera_property(i)
             cams.append({"index": i, "name": p["Name"], "width": p["MaxWidth"], "height": p["MaxHeight"],
                          "pixel_um": p["PixelSize"], "color": bool(p["IsColorCam"]), "usb3": bool(p["IsUSB3Camera"])})
+        if not cams:
+            connlog.state("Telecamera", False, "nessuna telecamera ZWO collegata")
         return cams, (None if cams else "nessuna telecamera ZWO collegata (controlla il cavo USB e chiudi ASICap)")
     except Exception as e:
         return [], f"errore della libreria ZWO: {e}"

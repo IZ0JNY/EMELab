@@ -9,6 +9,8 @@ import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
 
+from emelab import net
+
 URL = "https://xmldata.qrz.com/xml/current/"
 AGENT = "EMELab"
 
@@ -18,7 +20,7 @@ def _get(params: dict, timeout: float = 15.0) -> ET.Element:
     err = None
     for _, ctx in _contexts():
         try:
-            with urllib.request.urlopen(URL + "?" + urllib.parse.urlencode(params), timeout=timeout, context=ctx) as r:
+            with net.urlopen(URL + "?" + urllib.parse.urlencode(params), timeout=timeout, context=ctx) as r:
                 return ET.fromstring(r.read())
         except Exception as e:
             err = e
