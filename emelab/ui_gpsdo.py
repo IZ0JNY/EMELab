@@ -8,7 +8,7 @@ import html
 
 import streamlit as _st
 
-from emelab import gpsdo, i18n, stations
+from emelab import connlog, gpsdo, i18n, stations
 from emelab import settings as openems_local
 
 st = i18n.wrap(_st)
@@ -41,6 +41,7 @@ def _status_box(sets):
                         "non cambia. Chiudi prima il programma di configurazione del costruttore."):
         with st.spinner(i18n.tr("Lettura dal GPSDO…")):
             _st.session_state["gp_state"] = gpsdo.read_leo_bodnar()
+            connlog.gpsdo(_st.session_state["gp_state"])
     r = _st.session_state.get("gp_state")
     if r:
         if r.get("error"):
@@ -71,6 +72,7 @@ def _status_box(sets):
         baud = c[1].selectbox("Baud", [9600, 4800, 19200, 38400, 115200], key="gp_baud")
         if c[2].button("📥 Leggi", key="gp_nmea_go", disabled=not ports):
             _st.session_state["gp_nmea"] = gpsdo.read_serial(port, 3.0, int(baud))
+            connlog.gpsdo({"port": port, **_st.session_state["gp_nmea"]})
         n = _st.session_state.get("gp_nmea")
         if n:
             if n.get("error"):

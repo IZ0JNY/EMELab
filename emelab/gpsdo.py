@@ -433,7 +433,7 @@ def read_leo_bodnar(seconds: float = 4.0, satellites: bool = True) -> dict:
     if not status:
         return {"error": "nessun report di stato ricevuto dal GPSDO"}
     out = dict(status)
-    out.update(model=LB_PIDS[d0["product_id"]], serial=d0.get("serial_number") or "", config=cfg,
+    out.update(model=LB_PIDS[d0["product_id"]], serial=d0.get("serial_number") or "", usb_release=d0.get("release_number"), config=cfg,
                utc=datetime.now(timezone.utc).strftime("%H:%M:%S"), pvt=parse_ubx_pvt(stream) if satellites else None)
     return out
 

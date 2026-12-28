@@ -17,3 +17,18 @@ def _contexts():
         yield "certifi", ssl.create_default_context(cafile=certifi.where())
     except Exception:
         return
+
+
+def urlopen(req, **kw):
+    """urllib's urlopen; how it went goes into the technical log."""
+    import urllib.request
+
+    from emelab import connlog
+    url = req if isinstance(req, str) else req.full_url
+    try:
+        r = urllib.request.urlopen(req, **kw)
+    except Exception as e:
+        connlog.internet(url, e)
+        raise
+    connlog.internet(url, None)
+    return r

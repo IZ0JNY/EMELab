@@ -15,7 +15,7 @@ from datetime import datetime, timedelta, timezone
 
 import streamlit as _st
 
-from emelab import i18n, moontrack as mt, session, stations, timesync, ui_camera, wsjtx_check
+from emelab import connlog, i18n, moontrack as mt, session, stations, timesync, ui_camera, wsjtx_check
 from emelab import settings as openems_local
 
 st = i18n.wrap(_st)
@@ -79,6 +79,8 @@ def gpsdo_state() -> dict | None:
             try:
                 from emelab import gpsdo
                 r = gpsdo.read_leo_bodnar(seconds=2.5, satellites=True)    # the fix: the lock bit stays on in holdover
+                if sets.get("gpsdo_ok_utc"):                               # a GPSDO that has been seen working
+                    connlog.gpsdo(r)
                 _GPSDO["loss"], _GPSDO["loss_utc"] = note_loss(_GPSDO["loss"], _GPSDO["loss_utc"], r)
                 _GPSDO["last"] = {**r, "loss_utc": _GPSDO["loss_utc"]} if isinstance(r, dict) else r
             except Exception as e:

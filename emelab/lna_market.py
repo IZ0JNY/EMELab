@@ -12,7 +12,7 @@ import json
 from datetime import date
 from pathlib import Path
 
-from . import analysis
+from . import analysis, net
 
 PATH = Path(__file__).parent / "data" / "lna_market.json"
 OLD_DAYS = 21                       # after this the survey is shown as old (the research runs every week)
@@ -110,7 +110,7 @@ def _get_json(url: str, timeout: float):
     req = urllib.request.Request(url, headers={"User-Agent": "EMELab-market-survey"})
     for _, ctx in updates._contexts():
         try:
-            with urllib.request.urlopen(req, timeout=timeout, context=ctx) as r:
+            with net.urlopen(req, timeout=timeout, context=ctx) as r:
                 return json.loads(r.read().decode("utf-8"))
         except Exception:
             continue

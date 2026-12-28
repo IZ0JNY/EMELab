@@ -31,6 +31,8 @@ from pathlib import Path
 
 import numpy as np
 
+from emelab import connlog
+
 FS = 12000                                   # sample rate of the decoder (WSJT-X)
 SUBMODES = "ABCDE"
 TR_OK = (15, 30, 60, 120, 300)
@@ -468,6 +470,7 @@ class Capture:
             if not shared_api(api):          # an old saved choice: refuse rather than take the card from WSJT-X
                 from emelab import i18n
                 self.error = i18n.tr("audio esclusivo, toglierebbe la scheda a WSJT-X") + f" ({api})"
+                connlog.audio(self.error)
                 raise RuntimeError(self.error)
             if "WASAPI" in api:
                 extra = sd.WasapiSettings(exclusive=False)
@@ -490,8 +493,10 @@ class Capture:
             self.stream = sd.InputStream(device=self.device, channels=ch, samplerate=self.rate, dtype="float32",
                                          blocksize=int(self.rate * 0.1), callback=cb, extra_settings=extra)
             self.stream.start()
+            connlog.audio()
         except Exception as e:
             self.error = str(e)
+            connlog.audio(self.error)
             raise
         return self
 

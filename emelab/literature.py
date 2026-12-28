@@ -14,6 +14,8 @@ import re
 from html import unescape
 from pathlib import Path
 
+from emelab import net
+
 PATH = Path(__file__).parent / "data" / "literature.json"
 BANDS = (10, 24, 47, 76, 122, 134)          # nominal GHz, as in the entries' "bands"
 TOPICS = ("lna", "pa", "eme", "book")
@@ -164,7 +166,7 @@ def _get(url: str, timeout: float = 20.0, accept: str = "text/html,application/x
     for _, ctx in _contexts():
         try:
             req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (EMELab)", "Accept": accept})
-            with urllib.request.urlopen(req, timeout=timeout, context=ctx) as r:
+            with net.urlopen(req, timeout=timeout, context=ctx) as r:
                 return r.read(3_000_000)
         except Exception as e:
             err = e
