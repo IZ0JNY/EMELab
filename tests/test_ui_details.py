@@ -53,12 +53,16 @@ def test_names_on_the_moon_map_never_cover_each_other():
     n = 640
     for h in range(0, 24 * 28, 31):
         t = datetime(2026, 12, 1, tzinfo=timezone.utc) + timedelta(hours=h)
-        feats = moon_map.render(t, 41.525, 13.274, 100.0, size=n)[1]["features"]
-        box = []
-        for f, s in zip(feats, ui_moon._name_sides(feats, n)):
+        info = moon_map.render(t, 41.525, 13.274, 100.0, size=n, up="north" if h % 2 else "zenith")[1]
+        feats, (xp, yp, vis) = info["features"], info["north"]
+        up = ui_moon._north_side(yp, n) == "top center"
+        assert not vis or not up or yp > 23
+        box = [("N", xp - 5, yp - 19 if up else yp + 4, 10)] if vis else []
+        for f, s in zip(feats, ui_moon._name_sides(feats, n, info["north"])):
             w, x, y = 6.2 * len(f["name"]), f["x"], f["y"]
             x0 = x - w / 2 if s.endswith("center") else x if s.endswith("right") else x - w
             y0 = y - 19 if s.startswith("top") else y + 4 if s.startswith("bottom") else y - 7
+            assert x0 >= -1 and x0 + w <= n + 1 and y0 >= -1 and y0 + 13 <= n + 1, (t, f["name"], s)     # not cut by the edge
             for name, bx, by, bw in box:
                 ox, oy = min(x0 + w, bx + bw) - max(x0, bx), min(y0 + 13, by + 13) - max(y0, by)
                 assert ox <= 2 or oy <= 4, (t, f["name"], name)

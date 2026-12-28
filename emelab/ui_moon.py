@@ -310,11 +310,21 @@ def _live(D, stn):
     _map_box(t, lat, lon, h, n)
 
 
-def _name_sides(feats, n) -> list:
-    """Where each name goes so that none covers another: above its point, or the first free side. The Moon turns with
-    the hour, so no fixed choice is right for long. A letter is about 6.2 × 15 pixels on a map 640 pixels high."""
+def _north_side(y, n) -> str:
+    """The N of the pole: under its point when that is so high that the edge of the map would cut the letter."""
+    return "bottom center" if y < 24 * n / 640.0 else "top center"
+
+
+def _name_sides(feats, n, north=None) -> list:
+    """Where each name goes so that none covers another, nor the N of the pole, and the edge of the map cuts none: above
+    its point, or the first free side. The Moon turns with the hour, so no fixed choice is right for long. A letter is
+    about 6.2 × 15 pixels on a map 640 pixels high."""
     k = n / 640.0
     boxes, out = [(f["x"] - 4 * k, f["y"] - 4 * k, 8 * k, 8 * k) for f in feats], []
+    if north and north[2]:
+        x, y = north[:2]
+        top = y - 22 * k if _north_side(y, n).startswith("top") else y - 4 * k
+        boxes.append((x - 7 * k, top, 14 * k, 26 * k))
     for i, f in enumerate(feats):
         w, h, x, y = (6.2 * len(f["name"]) + 4) * k, 15 * k, f["x"], f["y"]
         sides = {"top center": (x - w / 2, y - 4 * k - h), "bottom center": (x - w / 2, y + 4 * k),
@@ -325,7 +335,10 @@ def _name_sides(feats, n) -> list:
         def covered(p):
             return sum(max(0.0, min(p[0] + w, b[0] + b[2]) - max(p[0], b[0])) * max(0.0, min(p[1] + h, b[1] + b[3]) - max(p[1], b[1]))
                        for j, b in enumerate(boxes) if j != i)
-        side = min(sides, key=lambda s: covered(sides[s]))          # the first free one, else the least covered
+
+        def cut(p):
+            return h * (max(0.0, -p[0]) + max(0.0, p[0] + w - n)) + w * (max(0.0, -p[1]) + max(0.0, p[1] + h - n))
+        side = min(sides, key=lambda s: covered(sides[s]) + 10 * cut(sides[s]))     # the first free one, else the least covered
         boxes.append((*sides[side], w, h))
         out.append(side)
     return out
@@ -337,7 +350,7 @@ def _map_fig(img, info):
     feats = info["features"]
     if feats:
         fig.add_trace(go.Scatter(x=[f["x"] for f in feats], y=[f["y"] for f in feats], mode="markers+text",
-                                 text=[f["name"] for f in feats], textposition=_name_sides(feats, n),
+                                 text=[f["name"] for f in feats], textposition=_name_sides(feats, n, info["north"]),
                                  textfont=dict(size=11, shadow="0 0 2px #000, 0 0 3px #000, 0 0 4px #000",      # also on the bright limb
                                                color=["#ffe08a" if f["lit"] else "#9fb3c8" for f in feats]),
                                  marker=dict(size=4, color=["#ffe08a" if f["lit"] else "#9fb3c8" for f in feats]),
@@ -350,7 +363,7 @@ def _map_fig(img, info):
                              hovertemplate=i18n.tr("Centro visto da te (librazione)") + "<extra></extra>"))
     xp, yp, vis = info["north"]
     if vis:
-        fig.add_trace(go.Scatter(x=[xp], y=[yp], mode="markers+text", text=["N"], textposition="top center",
+        fig.add_trace(go.Scatter(x=[xp], y=[yp], mode="markers+text", text=["N"], textposition=_north_side(yp, n),
                                  textfont=dict(color="#e8590c", size=14), marker=dict(size=7, color="#e8590c"),
                                  name=i18n.tr("Polo nord lunare"), hovertemplate=i18n.tr("Polo nord lunare") + "<extra></extra>"))
     fig.update_xaxes(visible=False, range=[0, n])

@@ -1106,18 +1106,20 @@ def _planner(D, stn, setup, pcall, ploc, use_fc):
                 st.warning("Locator non valido.")
         _st.session_state["em_plan_dx"] = ({"call": pcall, "locator": ploc.strip().upper(), "loc": partner}
                                            if partner else None)
-        series = None
+        series, why = None, None
         if use_fc:
             try:
                 series = weather.open_meteo_series(stn["lat"], stn["lon"], datetime.now(timezone.utc), min(int(days) + 2, 16))
             except Exception as e:
-                st.warning(i18n.tr("Previsioni non disponibili") + ": " + i18n.tr(autofill._why(e)))
+                why = i18n.tr(autofill._why(e))
+                st.warning(i18n.tr("Previsioni non disponibili") + ": " + why)
         series_dx = None
         if use_fc and partner:
             try:
                 series_dx = weather.open_meteo_series(partner[0], partner[1], datetime.now(timezone.utc), min(int(days) + 2, 16))
             except Exception as e:
-                st.warning(i18n.tr("Previsioni non disponibili") + ": " + i18n.tr(autofill._why(e)))
+                if i18n.tr(autofill._why(e)) != why:              # the same reason is not said twice
+                    st.warning(i18n.tr("Previsioni non disponibili") + ": " + i18n.tr(autofill._why(e)))
         with st.spinner("Calcolo delle finestre…"):
             smp = planner.windows(stn, setup, datetime.now(timezone.utc).replace(minute=0, second=0, microsecond=0),
                                   int(days), 15, min_el, partner, series, horizon=_my_horizon())
@@ -1569,7 +1571,8 @@ def world_fig(paths: list[tuple], points: list[tuple] = (), sublunar: tuple | No
         lat, lon = report.great_circle_points((la, lo), (lb, lob))
         fig.add_trace(go.Scatter(x=lon, y=lat, mode="lines", line=dict(color=col, width=2), name=lab, hoverinfo="name"))
     for la, lo, txt, col in points:
-        fig.add_trace(go.Scatter(x=[lo], y=[la], mode="markers+text", text=[txt], textposition="top center",
+        fig.add_trace(go.Scatter(x=[lo], y=[la], mode="markers+text", text=[txt],      # inwards near an edge: the frame would cut it
+                                 textposition=("bottom" if la > 78 else "top") + (" left" if lo > 160 else " right" if lo < -160 else " center"),
                                  marker=dict(size=8, color=col), showlegend=False))
     if sublunar:
         fig.add_trace(go.Scatter(x=[sublunar[1]], y=[sublunar[0]], mode="markers+text", text=["🌕"],

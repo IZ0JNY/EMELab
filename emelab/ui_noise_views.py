@@ -184,12 +184,14 @@ def ground(D):
         z = viewctl.zoom_bar("sv_gnd")
         fig = go.Figure(go.Bar(x=hz["az"], y=hz["el"], width=1.02, offset=0, marker=dict(color="#6b8e4e", line=dict(width=0)),
                                hovertemplate="AZ %{x:.0f}° · %{y:.1f}°<extra></extra>", name=i18n.tr("Terreno")))
+        lo, hi = viewctl.zoom_range(0, 360, z, az)
+        part = (az - lo) / (hi - lo)                         # near an edge the name goes inwards: the frame would cut it
         fig.add_trace(go.Scatter(x=[az], y=[el], mode="markers+text", text=["🎯 " + i18n.tr("Parabola")],
-                                 textposition="top center", marker=dict(size=14, color="#e03131", symbol="x"),
+                                 textposition="top right" if part < 0.05 else "top left" if part > 0.95 else "top center", marker=dict(size=14, color="#e03131", symbol="x"),
                                  hovertemplate="AZ %{x:.1f}° · EL %{y:.1f}°<extra></extra>", name=i18n.tr("Parabola")))
         top = max(max(hz["el"]) + 2, el + 3, 5.0)
         fig.update_layout(height=300, margin=dict(l=50, r=10, t=10, b=40), showlegend=False, plot_bgcolor="#dbe9f6",
-                          xaxis=dict(title="AZ (°)", range=viewctl.zoom_range(0, 360, z, az), dtick=30 if z < 2 else 5),
+                          xaxis=dict(title="AZ (°)", range=[lo, hi], dtick=30 if z < 2 else 5),
                           yaxis=dict(title="EL (°)", range=[min(-5.0, el - 2), top]), uirevision=f"sv_gnd{z}")
         st.plotly_chart(fig, width="stretch", key="sv_gnd_fig", theme=None, config=viewctl.CONFIG_NO_WHEEL)
         i = int(round(az)) % len(hz["az"])
