@@ -253,6 +253,18 @@ def _reset_tab_order():
 _MENU_CSS = """<style>
 /* the menu is at the same point in every tab: same space above, room for the scroll bar (10 px) always kept */
 .stMainBlockContainer{padding-top:2.1rem!important;padding-right:calc(5rem - 10px)!important}
+/* windows narrower than a full-HD screen: less margin, and names and numbers go on a second line instead of being cut */
+@media (max-width:1700px){.stMainBlockContainer{padding-left:1.5rem!important;padding-right:calc(1.5rem - 10px)!important}
+[data-testid=stMain] [data-testid=stMetricValue]{font-size:1.45rem}
+[data-testid=stMain] [data-testid=stMetricValue],[data-testid=stMain] [data-testid=stMetricValue] *,[data-testid=stMain] [data-testid=stMetricLabel],[data-testid=stMain] [data-testid=stMetricLabel] *{white-space:normal!important;overflow:visible!important;text-overflow:clip!important}
+[data-testid=stMain] .stButton button,[data-testid=stMain] .stDownloadButton button,[data-testid=stMain] .stPopover button{padding-left:.4rem;padding-right:.4rem}
+[data-testid=stMain] .stButton button p,[data-testid=stMain] .stDownloadButton button p,[data-testid=stMain] .stPopover button p,[data-testid=stMain] .stLinkButton a p{white-space:normal;overflow:visible;text-overflow:clip;line-height:1.2}
+[data-testid=stMain] .stLinkButton a{padding-left:.4rem;padding-right:.4rem}[data-testid=stMain] .stButton button:has([data-testid=stIconMaterial]){padding-left:0;padding-right:0}
+[data-testid=stMain] [data-testid=stCheckbox] label *{white-space:normal!important;overflow:visible!important;text-overflow:clip!important;overflow-wrap:normal!important;word-break:normal!important}
+[data-testid=stMain] [data-testid=stCheckbox] label>div:last-child,[data-testid=stMain] [data-testid=stCheckbox] [data-testid=stWidgetLabel]{min-width:min-content}
+[data-testid=stMain] [data-testid=stHorizontalBlock]:has(>[data-testid=stColumn] .st-key-lv_cam_on):not(:has([data-testid=stHorizontalBlock] .st-key-lv_cam_on)){flex-wrap:nowrap}
+[data-testid=stMain] [data-testid=stColumn]:has(.st-key-lv_cam_on):not(:has([data-testid=stColumn])){min-width:128px}
+[data-testid=stMain] [data-testid=stMarkdownContainer] table th,[data-testid=stMain] [data-testid=stMarkdownContainer] table td{padding-left:5px!important;padding-right:5px!important}}
 [data-testid=stMain]{scrollbar-gutter:stable}
 [data-testid=stHeader]{background:transparent!important}[data-testid=stHeader],[data-testid=stHeader] *{pointer-events:none}[data-testid=stHeader] button,[data-testid=stHeader] button *{pointer-events:auto}
 /* the chosen items of a list go on more rows instead of being cut at the right edge */

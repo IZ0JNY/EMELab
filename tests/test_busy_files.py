@@ -101,7 +101,8 @@ def test_the_dish_is_stopped_at_closing_even_if_the_flag_is_busy(tmp_path, monke
         raise PermissionError(13, "Access is denied", str(self))
     monkeypatch.setattr(Path, "unlink", refused)
     why = []
-    d = SimpleNamespace(_t_loop=None, _skew=0.0, _clock=lambda: datetime.now(timezone.utc), motion={"kind": "track"})
+    d = SimpleNamespace(_t_loop=None, _skew=0.0, _clock=lambda: datetime.now(timezone.utc), motion={"kind": "track", "t0": time.monotonic()},
+                        bus=None, _spent=0.0)
 
     def stop(reason):
         why.append(reason)

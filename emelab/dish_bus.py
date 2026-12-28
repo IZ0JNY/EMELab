@@ -75,6 +75,7 @@ class Bus:
         self._ser = self._sock = None
         self._tid = 0
         self._single: set = set()
+        self.spent = 0.0                         # seconds passed waiting for answers
         self.urgent = threading.Event()          # a STOP is waiting: the other requests let it go first
 
     # -- link
@@ -128,12 +129,15 @@ class Bus:
         with self.lock:
             if self._ser is None and self._sock is None:
                 raise BusError("Controller non collegato")
+            t0 = time.monotonic()
             try:
                 return self._tcp(unit, pdu) if self._sock is not None else self._rtu(unit, pdu)
             except BusError:
                 raise
             except (OSError, ValueError) as e:                # pyserial errors are OSError
                 raise BusError(str(e) or "il Controller non risponde") from e
+            finally:
+                self.spent += time.monotonic() - t0
 
     def _rtu(self, unit, pdu):
         s = self._ser
@@ -189,15 +193,22 @@ class Bus:
         self.transact(unit, struct.pack(">BHHB", 16, addr, 2, 4) + encode(value, kind))
 
     def read_block(self, unit: int, regs: dict) -> dict:
-        """All of `regs` in one reading; one by one where the controller refuses a block with holes in it."""
+        """All of `regs` in one reading; one by one where the controller refuses the block (older firmwares)."""
         lo = min(a for a, _, _ in regs.values())
         n = max(a for a, _, _ in regs.values()) + 2 - lo
-        if (unit, lo) not in self._single:
+        if not self.one_by_one(unit, regs):
             try:
                 w = self.read_regs(unit, lo, n)
                 return {k: decode(w[a - lo:a - lo + 2], kind) for k, (a, kind, _) in regs.items()}
             except Refused:
                 pass
-        out = {k: decode(self.read_regs(unit, a, 2), kind) for k, (a, kind, _) in regs.items()}
+        out = self.read_each(unit, regs)
         self._single.add((unit, lo))
         return out
+
+    def one_by_one(self, unit: int, regs: dict) -> bool:
+        """The controller has refused this block: each value costs a request and an answer."""
+        return (unit, min(a for a, _, _ in regs.values())) in self._single
+
+    def read_each(self, unit: int, names) -> dict:
+        return {k: decode(self.read_regs(unit, ALL_REGS[k][0], 2), ALL_REGS[k][1]) for k in names}

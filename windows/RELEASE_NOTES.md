@@ -1,3 +1,23 @@
+## EMELab 0.4 BETA TEST per Windows / for Windows
+
+**Installazione / Installation:** `EMELab-Setup-0.4.exe` (senza diritti di amministratore / no admin rights) oppure / or `EMELab-0.4-portable.zip` → `EMELab.bat`. Controllo del file scaricato / check the download: `SHA256SUMS.txt`.
+
+### 🇮🇹 Novità
+- **🎯 Tracking con i Controller dal firmware più vecchio (4.x e 5.x):** se il Controller non accetta la lettura in blocco, EMELab gli chiedeva oltre 50 valori uno alla volta a ogni giro. I giri diventavano troppo lunghi e la parabola in movimento veniva fermata con «il PC è rimasto fermo». Ora a ogni giro legge posizione, limiti e corrente, e gli altri valori a turno. La protezione resta uguale: dopo 3,5 secondi senza controllo EMELab ferma tutto, e ora dice se è in ritardo il Controller o EMELab. Col firmware 6.x non cambia niente.
+- **🖥️ Tracking sugli schermi più stretti:** scritte tagliate e sovrapposte («Confermo questi limiti», «Scollega», «Fascio e bersaglio», le Protezioni). Ora i riquadri di destra vanno sotto e si legge tutto; anche nelle altre schede numeri, pulsanti e tabelle non vengono più tagliati. Sugli schermi grandi non cambia niente.
+- **🌙 Luna, mappa:** il nome di un mare vicino al bordo poteva essere tagliato. Ora resta sempre dentro la mappa.
+- **📋 Registro tecnico dei collegamenti:** in 🧭 Assistente si crea un file con i problemi di collegamento (Controller, WSJT-X, nanoHam, SDRconnect, GPSDO, internet) e le versioni di firmware e programmi, da spedire a mano quando serve aiuto. EMELab non invia niente da solo.
+- **📟 Radio e ⌨️ CW:** le due schede non ci sono più. L'elenco dei transverter è in 🏠 Stazione.
+- **🛒 Mercato componenti:** 124 prodotti nuovi.
+
+### 🇬🇧 What's new
+- **🎯 Tracking with controllers on older firmware (4.x and 5.x):** when the controller refuses the block reading, EMELab asked it for over 50 values one at a time in every round. The rounds became too long and the moving dish was stopped with «the PC stood still». Now each round reads position, limits and current, and the other values in turn. The protection is the same: after 3.5 seconds without control EMELab stops everything, and it now says whether the controller or EMELab is late. Nothing changes with firmware 6.x.
+- **🖥️ Tracking on narrower screens:** cut and overlapping words («I confirm these limits», «Disconnect», «Beam and target», the Protections). Now the boxes on the right go below and everything can be read; in the other tabs too numbers, buttons and tables are no longer cut. Nothing changes on large screens.
+- **🌙 Moon, map:** the name of a mare near the edge could be cut. Now it always stays inside the map.
+- **📋 Technical log of the links:** 🧭 Assistant makes a file with the connection problems (controller, WSJT-X, nanoHam, SDRconnect, GPSDO, internet) and the versions of firmware and programs, to be mailed by hand when help is needed. EMELab sends nothing by itself.
+- **📟 Radio and ⌨️ CW:** the two tabs are gone. The transverter list is in 🏠 Station.
+- **🛒 Market Survey:** 124 new products.
+
 ## EMELab 0.3 BETA TEST per Windows / for Windows
 
 **Installazione / Installation:** `EMELab-Setup-0.3.exe` (senza diritti di amministratore / no admin rights) oppure / or `EMELab-0.3-portable.zip` → `EMELab.bat`. Controllo del file scaricato / check the download: `SHA256SUMS.txt`.

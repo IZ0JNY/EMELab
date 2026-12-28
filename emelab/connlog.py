@@ -98,6 +98,15 @@ def dish_failed(why: str):
     state("Controller parabola", False, "collegamento non riuscito: " + why)
 
 
+def dish_one_by_one(firmware: str):
+    note("Controller parabola", f"firmware {firmware}: rifiuta la lettura in blocco, letto un valore alla volta")
+
+
+def dish_late(controller: bool):
+    note("Controller parabola", "un giro di controllo troppo lungo con la parabola in movimento: "
+         + ("il Controller ha risposto lentamente" if controller else "EMELab è rimasto fermo"))
+
+
 def ntp(server: str, error=None):
     state("Server dell'ora (NTP)", error is None, server if error is None else f"{server}: {error}")
 
