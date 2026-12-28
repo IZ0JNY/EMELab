@@ -28,7 +28,7 @@ import threading
 import time
 from datetime import datetime, timedelta, timezone
 
-from emelab import comports
+from emelab import comports, connlog
 from emelab import dish_bus as bus
 from emelab import settings as openems_local
 
@@ -225,7 +225,9 @@ class DishControl:
             b.close()
             self.bus = None
             self._note_error(e)
-            raise DishError(_open_error(e, port or host)) from e
+            why = _open_error(e, port or host)
+            connlog.dish_failed(why)
+            raise DishError(why) from e
         self.link = host or port
         self.error = self.error_since = None
         self.message, self.armed, self._skew, self._t_loop, self._no_page = "", False, None, None, None
@@ -383,6 +385,7 @@ class DishControl:
                     self._log_rest = 0.0
                     self.log("ferma", self._where().strip(" ·"))
             except bus.BusError as e:
+                connlog.lost(e)
                 self._note_error(e)
                 if self.motion and time.monotonic() - self._t_read > LOST_S:
                     self.stop("il Controller non risponde: " + self.error)
@@ -513,7 +516,8 @@ class DishControl:
                 return fn()
             except bus.Refused:
                 raise
-            except bus.BusError:
+            except bus.BusError as e:
+                connlog.lost(e)      # in memory: no waiting here
                 n += 1
                 if n >= TRIES and time.monotonic() >= end:
                     raise

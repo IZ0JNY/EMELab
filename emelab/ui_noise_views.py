@@ -18,7 +18,7 @@ from datetime import datetime, timezone
 import plotly.graph_objects as go
 import streamlit as _st
 
-from emelab import i18n, viewctl
+from emelab import i18n, net, viewctl
 from emelab import settings as openems_local
 
 st = i18n.wrap(_st)
@@ -39,7 +39,7 @@ SDO_URL = "https://sdo.gsfc.nasa.gov/assets/img/latest/latest_1024_{}.jpg"
 @_st.cache_data(ttl=900, show_spinner=False)
 def _picture(url: str) -> bytes:
     import urllib.request
-    with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "EMELab"}), timeout=8) as r:
+    with net.urlopen(urllib.request.Request(url, headers={"User-Agent": "EMELab"}), timeout=8) as r:
         return r.read()
 
 

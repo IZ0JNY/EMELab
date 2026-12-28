@@ -15,6 +15,8 @@ import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta, timezone
 
+from emelab import net
+
 HOURLY = ["temperature_2m", "relative_humidity_2m", "surface_pressure", "dew_point_2m", "cloud_cover",
           "precipitation", "wind_speed_10m", "wind_gusts_10m", "total_column_integrated_water_vapour"]
 
@@ -30,7 +32,7 @@ def _get_final(url: str, timeout: float = 10.0) -> tuple[bytes, str]:
     for _, ctx in _contexts():
         try:
             req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (compatible; EMELab)"})
-            with urllib.request.urlopen(req, timeout=timeout, context=ctx) as r:
+            with net.urlopen(req, timeout=timeout, context=ctx) as r:
                 return r.read(), r.geturl()
         except Exception as e:                    # try the next TLS context
             err = e
