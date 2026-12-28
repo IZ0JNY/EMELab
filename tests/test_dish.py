@@ -377,6 +377,60 @@ def test_block_with_holes_is_read_one_by_one(rig):
     assert d.params["az"]["Parking"] == 90 and d.last["dish_az"] == pytest.approx(120)
 
 
+def slow_answers(f, seconds):
+    """Every answer comes this late; returns the list of the requests that arrive."""
+    asked, answer = [], f.answer
+
+    def late(unit, pdu):
+        asked.append((unit, bytes(pdu)))
+        time.sleep(seconds)
+        return answer(unit, pdu)
+    f.answer = late
+    return asked
+
+
+def test_old_firmware_one_value_at_a_time_is_still_watched(rig):
+    """Manuel, 28/12/2026, firmware 4.3 / 5.x: over 50 questions for each round, the dish unwatched for seconds and stopped."""
+    d, f = rig(arm=False, firmware=5)
+    d.disconnect()
+    f.holes = {40, 41}                                        # the block is refused, the single values are not
+    d.connect(host="127.0.0.1", tcp_port=f.port)
+    assert set(d.params["az"]) == {*bus.AXIS_REGS, *bus.CUSTOM_REGS}
+    asked = slow_answers(f, 0.03)
+    t = d._t_read
+    assert until(lambda: d._t_read != t)
+    del asked[:]
+    t = d._t_read
+    assert until(lambda: d._t_read != t)
+    assert len(asked) <= 16
+    f.put(2, 8, bus.encode(70.0, "f"))                        # a limit changed in the controller: seen at the next round
+    assert until(lambda: d.controller_limits()["az"][0] == 70.0, 2)
+    f.put(3, 42, bus.encode(33.0, "f"))                       # all the others in their turn
+    assert until(lambda: d.params["el"]["Parking"] == 33.0, 12)
+    assert d.write_params("el", {"Parking": 44.0})["bad"] == {} and d.params["el"]["Parking"] == 44.0
+
+
+def test_answers_too_slow_stop_the_dish_and_say_so(rig, monkeypatch):
+    d, f = rig()
+    d.goto(az=150)
+    monkeypatch.setattr(dish, "LOST_S", -0.8)                 # a round over 0.2 s is late
+    slow_answers(f, 0.08)
+    assert until(lambda: "troppo lentamente" in d.message) and not d.armed and d.motion is None
+    assert any(w == "controllo in ritardo" for _, w, _ in d.events)
+
+
+def test_time_before_the_movement_is_not_time_unwatched(rig):
+    d, f = rig()
+    d.goto(az=150)
+    now = time.monotonic()
+    d._t_loop = now - 10                                      # the round before the press lasted long: nothing was moving
+    d._watch_pc(now)
+    assert d.motion and d.armed
+    d.motion["t0"], d._t_loop = now - 10, now - 10
+    d._watch_pc(now)
+    assert "EMELab è rimasto fermo" in d.message and not d.armed and d.motion is None
+
+
 def test_parameters_backup_write_readback(rig):
     d, f = rig()
     r = d.write_params("az", {"OffSet": -13.2, "PWMlowSpeed": 5000})

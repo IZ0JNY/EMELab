@@ -99,6 +99,21 @@ table.dtab td:first-child,table.dtab th:first-child{text-align:left}
 .st-key-rc_big .modebar{display:none}
 .st-key-dish_all [data-stale=true]{opacity:1!important;transition:none!important}
 .st-key-dish_all .dcard h5{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dax.az h5{margin-right:112px}.st-key-dish_all .dax h5{display:flex;flex-wrap:wrap;gap:0 4px;flex:none;height:1.5em;line-height:1.5em}
+.st-key-dish_limits [data-testid=stHorizontalBlock]{flex-wrap:nowrap}.st-key-dish_limits [data-testid=stColumn]:has(.st-key-dish_lim_ok){min-width:235px}
+[data-testid=stHorizontalBlock]:has(>[data-testid=stColumn] .st-key-dish_off){flex-wrap:nowrap}[data-testid=stColumn]:has(.st-key-dish_off){min-width:145px}
+/* a window narrower than the station's: the same blocks, but the ones on the right go below, each with the room its words need */
+.st-key-dish_all{container:dish/inline-size;width:100%}
+@container dish (max-width:1380px){
+.st-key-dish_grid1>*>[data-testid=stHorizontalBlock],.st-key-dish_grid2>*>[data-testid=stHorizontalBlock]{flex-wrap:wrap;gap:12px}
+.st-key-dish_grid1>*>[data-testid=stHorizontalBlock]>[data-testid=stColumn]:nth-child(1),.st-key-dish_grid2>*>[data-testid=stHorizontalBlock]>[data-testid=stColumn]:nth-child(1){flex:0 0 235px!important;width:235px!important;min-width:0!important}
+.st-key-dish_grid1>*>[data-testid=stHorizontalBlock]>[data-testid=stColumn]:nth-child(2),.st-key-dish_grid2>*>[data-testid=stHorizontalBlock]>[data-testid=stColumn]:nth-child(3){flex:1 1 0!important;width:auto!important;min-width:0!important}
+.st-key-dish_grid1>*>[data-testid=stHorizontalBlock]>[data-testid=stColumn]:nth-child(3),.st-key-dish_grid2>*>[data-testid=stHorizontalBlock]>[data-testid=stColumn]:nth-child(2){flex:0 0 100%!important;width:100%!important;min-width:0!important}
+.st-key-dish_grid2>*>[data-testid=stHorizontalBlock]>[data-testid=stColumn]:nth-child(2){order:3}
+.st-key-dish_right{flex-direction:row!important;align-items:stretch!important;gap:12px!important;height:var(--hb)!important;min-height:var(--hb);max-height:var(--hb)}
+.st-key-dish_right>div{flex:1 1 0!important;min-width:0;width:auto!important}
+.st-key-rc_big{left:247px;width:calc(100% - 247px)!important;top:calc(-12px - var(--h1));bottom:auto;height:var(--h1)!important}
+}
 </style>"""
 
 
@@ -293,7 +308,7 @@ def _track_page(D, d):
     if d.open:
         _limits_box(d)
     grid = [235, 866, 330]                               # one grid for the two rows: every edge falls on the same lines
-    c = st.columns(grid, gap="small")
+    c = st.container(key="dish_grid1").columns(grid, gap="small")
     with c[0], st.container(key="dish_left"):
         with st.container(key="dish_estop"):
             st.button("STOP", key="dish_estop_b", on_click=_estop)       # no help text: it would cover the status bar
@@ -318,7 +333,7 @@ def _track_page(D, d):
     with c[2], st.container(key="dish_right"):
         _frag(3)(_beam)(D)
         ui_recenter.panel(D, _target())
-    c = st.columns(grid, gap="small")
+    c = st.container(key="dish_grid2").columns(grid, gap="small")
     with c[0]:
         _frag(1)(_protection_card)(D)
     with c[1], st.container(key="dish_charts"):
@@ -385,7 +400,7 @@ def _jog(D):
 
 # protection shown → words of the message of a stop that it caused
 PROTECTIONS = (("Dentro i limiti AZ ed EL", "limiti"), ("Limiti anche nel Controller", "limiti nel Controller"),
-               ("Controller che risponde", "non risponde"), ("Encoder senza salti", "salto"),
+               ("Controller che risponde", "non risponde|troppo lentamente"), ("Encoder senza salti", "salto"),
                ("L'encoder segue il motore", "encoder non cambia"), ("Va verso il bersaglio", "si allontana"),
                ("Nessun movimento non chiesto", "senza comando"), ("Finecorsa e stow liberi", "finecorsa|stow"),
                ("Orologio e PC regolari", "orologio|fermo|aperta"))
@@ -471,10 +486,10 @@ def _dials(D):
         off = d.off[ax] if (_target() != MANUAL and not d.motion) or trk else 0.0
         e = None if v is None or t is None else t + off - v if ax == "el" else (t + off - v + 180) % 360 - 180
         head = T(ttl) + (f" <span>· {T('limiti')} {num(lim[0], 0)}°…{num(lim[1], 0)}°"
-                         + (f" · {T('margine')} {num(min(v - lim[0], lim[1] - v), 1)}°" if v is not None else "") + "</span>" if lim else "")
+                         + (f"</span> <span>· {T('margine')} {num(min(v - lim[0], lim[1] - v), 1)}°" if v is not None else "") + "</span>" if lim else "")
         cur = r.get("cur_" + ax)
         good = f" style='color:{GREEN}'" if trk and e is not None and abs(e) < .05 else ""
-        col.html(f"<div class='dcard dax'><h5>{head}</h5>{dials.dial(v, lim, ax == 'el', _compass(270), 0.0 if ax == 'el' else up)}"
+        col.html(f"<div class='dcard dax {ax}'><h5>{head}</h5>{dials.dial(v, lim, ax == 'el', _compass(270), 0.0 if ax == 'el' else up)}"
                  f"<div class='dpos'><div>{T('Parabola')}<b style='color:{BLUE}'>{num(v)}{'°' if v is not None else ''}</b></div>"
                  f"<div>{T('Bersaglio')}<b style='color:{GOLD}'><i>{icon}</i>{num(t)}{'°' if t is not None else ''}</b></div></div>"
                  f"<div class='dsub'><div>{T('Errore' if trk else 'Distanza')}<b{good}>{num(e, 3, True)}{'°' if e is not None else ''}</b></div>"
@@ -664,7 +679,7 @@ def _limits_box(d, always=False):
     if not why and not always:
         return
     c0 = d.controller_limits()
-    with st.container(border=True):
+    with st.container(border=True, key="dish_limits"):
         if why:
             st.info(why)
         if not c0["az"] or not c0["el"]:

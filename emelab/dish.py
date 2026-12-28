@@ -34,6 +34,8 @@ from emelab import settings as openems_local
 
 PERIOD_S = 0.5
 LOST_S = 2.5                     # no good reading for this long while moving → stop
+LIVE = ("Position", "PositionMin", "PositionMax", "ReadCurrent", "AxisState")      # read in every round, whatever the firmware
+AT_A_TIME = 2                    # the other parameters read in each round when the controller gives them one by one
 TRIES = 3                        # a command whose answer is lost on the cable is sent again
 STALL_S, STALL_STEP = 15.0, 0.02  # the error must shrink by this much in this time until the target is reached
 STALL_ON_S = 6.0                 # the same while the controller says that the motor is on
@@ -159,6 +161,8 @@ class DishControl:
         self.general: dict = {}
         self.coils: list[bool] = []
         self.has_custom = self.has_track = False
+        self._turn: dict = {}                # where the reading one by one has got to
+        self._n_coils, self._spent = 28, 0.0
         self.last: dict | None = None
         self.error: str | None = None
         self.error_since = None
@@ -215,12 +219,13 @@ class DishControl:
             self._open_port(b)
             self.bus = b
             self.has_custom = self.has_track = False
+            self._turn, self._n_coils, self._spent = {}, 28, 0.0
             self._again(self._probe)
             self._rest, self._settle, self._hold_stop, self._owed = {}, 0.0, False, False
             if _flag("moving").exists():                      # EMELab died while the dish was moving: only a stop
                 self._again(lambda: b.write_coil(bus.COIL_STOP, True))
                 openems_local.remove(_flag("moving"))
-            self._again(self._read)
+            self._again(lambda: self._read(whole=True))
         except (bus.BusError, OSError, ImportError) as e:
             b.close()
             self.bus = None
@@ -283,22 +288,39 @@ class DishControl:
         return fam + (f" · build {b}" if b and 0 < b < 1_000_000 else "")
 
     # ------------------------------------------------------------ reading
-    def _read(self):
+    def _read_axis(self, ax: str, unit: int, whole: bool) -> dict:
+        """The parameters of an axis. A controller that refuses the blocks (older firmwares) answers one value at a time,
+        over 50 for each round: seconds in which nobody watches the dish. Then each round asks what the protections need
+        and a few of the others in turn; whole = all of them, now."""
+        groups = [bus.AXIS_REGS] + [bus.CUSTOM_REGS] * self.has_custom + [bus.TRACK_REGS] * self.has_track
+        p, rest, old = {}, [], self.params[ax]
+        for regs in groups:
+            if whole or not old or not self.bus.one_by_one(unit, regs):
+                p.update(self.bus.read_block(unit, regs))
+            else:
+                p.update(self.bus.read_each(unit, [k for k in regs if k in LIVE]))
+                rest += [k for k in regs if k not in LIVE]
+        if rest:
+            i = self._turn.get(ax, 0) % len(rest)
+            p.update(self.bus.read_each(unit, (rest + rest)[i:i + AT_A_TIME]))
+            self._turn[ax] = i + AT_A_TIME
+        return p
+
+    def _read(self, whole: bool = False):
         """Both axes and the state bits; raises BusError. Values that cannot be true are an error, not a reading."""
         new, gen, asked, got = {}, self._written, {}, {}
         for ax, unit in AXES:
             asked[ax] = time.monotonic()
-            p = self.bus.read_block(unit, bus.AXIS_REGS)
-            if self.has_custom:
-                p.update(self.bus.read_block(unit, bus.CUSTOM_REGS))
-            if self.has_track:
-                p.update(self.bus.read_block(unit, bus.TRACK_REGS))
+            p = self._read_axis(ax, unit, whole)
             if not math.isfinite(p["Position"]) or abs(p["Position"]) > 720:
                 raise bus.BusError("posizione illeggibile")
             new[ax], got[ax] = p, time.monotonic()
         for n in (28, 23, 9):                                 # 5.0 and later, 4.x, older
+            if n > self._n_coils:
+                continue
             try:
                 coils = self.bus.read_coils(0, n)
+                self._n_coils = n
                 break
             except bus.Refused:
                 if n == 9:
@@ -309,6 +331,8 @@ class DishControl:
                 return
             old, was, before = self.params, self.coils, self._asked
             self._asked = asked
+            if not whole:                                     # joined here: old values never cover those just written
+                new = {ax: {**(self.params[ax] or {}), **p} for ax, p in new.items()}
             self.params, self.coils = new, coils
             self._t_read = now
             self.connected, self.error, self.error_since = True, None, None
@@ -678,18 +702,23 @@ class DishControl:
         return ok
 
     def _watch_pc(self, now: float):
-        """Clock steps, a PC that slept and an EMELab without pages, while something moves."""
-        gap, self._t_loop = now - (self._t_loop or now), now
+        """Clock steps, rounds of control that last too long and an EMELab without pages, while something moves."""
+        old_t, self._t_loop = self._t_loop or now, now
+        total = getattr(self.bus, "spent", 0.0)
+        spent, self._spent = total - self._spent, total
         skew = self._clock().timestamp() - now
         old, self._skew = self._skew, skew
         if _flag("close").exists():
             if self.motion:
                 self.stop("EMELab si chiude")
             openems_local.remove(_flag("close"))
-        if not self.motion:
+        m = self.motion
+        if not m:
             return
+        gap = now - max(old_t, m["t0"])             # nobody watched the moving dish for so long
         if gap > LOST_S + 1:
-            self.stop("il PC è rimasto fermo")
+            self.log("controllo in ritardo", f"{gap:.1f} s, attesa del Controller {spent:.1f} s")
+            self.stop("il Controller risponde troppo lentamente" if spent > gap / 2 else "EMELab è rimasto fermo oltre 3 secondi")
         elif old is not None and abs(skew - old) > CLOCK_S:
             self.stop("l'orologio del PC è saltato")
         elif self.pages() == 0:
@@ -849,7 +878,7 @@ class DishControl:
                     self._again(lambda k=k, v=v: self.bus.write_value(unit, k, v))
                 self._written += 1
                 time.sleep(0.05)
-                self._again(self._read, 2 * LOST_S)           # what was written must be known: else the offset would count twice
+                self._again(lambda: self._read(whole=True), 2 * LOST_S)           # what was written must be known: else the offset would count twice
             except bus.BusError as e:
                 raise DishError(f"scrittura interrotta: {e}. Copia dei valori di prima: {copy}") from e
             for k, v in values.items():

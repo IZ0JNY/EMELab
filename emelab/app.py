@@ -251,6 +251,7 @@ def _reset_tab_order():
 _MENU_CSS = """<style>
 /* the menu is at the same point in every tab: same space above, room for the scroll bar (10 px) always kept */
 .stMainBlockContainer{padding-top:2.1rem!important;padding-right:calc(5rem - 10px)!important}
+@media (max-width:1700px){.stMainBlockContainer{padding-left:1.5rem!important;padding-right:calc(1.5rem - 10px)!important}}
 [data-testid=stMain]{scrollbar-gutter:stable}
 [data-testid=stHeader]{background:transparent!important}[data-testid=stHeader],[data-testid=stHeader] *{pointer-events:none}[data-testid=stHeader] button,[data-testid=stHeader] button *{pointer-events:auto}
 /* the chosen items of a list go on more rows instead of being cut at the right edge */
