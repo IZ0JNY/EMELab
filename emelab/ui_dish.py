@@ -110,7 +110,8 @@ table.dtab td:first-child,table.dtab th:first-child{text-align:left}
 .st-key-dish_grid1>*>[data-testid=stHorizontalBlock]>[data-testid=stColumn]:nth-child(2),.st-key-dish_grid2>*>[data-testid=stHorizontalBlock]>[data-testid=stColumn]:nth-child(3){flex:1 1 0!important;width:auto!important;min-width:0!important}
 .st-key-dish_grid1>*>[data-testid=stHorizontalBlock]>[data-testid=stColumn]:nth-child(3),.st-key-dish_grid2>*>[data-testid=stHorizontalBlock]>[data-testid=stColumn]:nth-child(2){flex:0 0 100%!important;width:100%!important;min-width:0!important}
 .st-key-dish_grid2>*>[data-testid=stHorizontalBlock]>[data-testid=stColumn]:nth-child(2){order:3}
-.st-key-dish_right{flex-direction:row!important;align-items:stretch!important;gap:12px!important;height:var(--hb)!important;min-height:var(--hb);max-height:var(--hb)}
+.st-key-dish_right{flex-direction:row!important;align-items:stretch!important;gap:12px!important;height:auto!important;min-height:var(--hb);max-height:none}
+.st-key-dish_right .st-key-dish_noise{height:auto;min-height:var(--hb)}
 .st-key-dish_right>div{flex:1 1 0!important;min-width:0;width:auto!important}
 .st-key-rc_big{left:247px;width:calc(100% - 247px)!important;top:calc(-12px - var(--h1));bottom:auto;height:var(--h1)!important}
 }

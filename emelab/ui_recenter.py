@@ -401,5 +401,5 @@ def _watch(watch, rad, hp, y, kind) -> bool:
         mins = (now - watch.ref_t) / 60
         last = watch.ref_db if watch.last_db is None else watch.last_db
         st.caption("🎯 " + rc._t("Centrato {a} min fa · livello {b} dB · nuovo controllo sotto {c} dB o dopo {d} min", a=f"{mins:.0f}",
-                                 b=f"{last - watch.ref_db:+z.2f}", c=f"−{watch.drop_db:.2f}", d=f"{watch.every_s / 60:.0f}"))
+                                 b=f"{last - watch.ref_db:+z.2f}".replace("-", "−"), c=f"−{watch.drop_db:.2f}", d=f"{watch.every_s / 60:.0f}"))
     return True
