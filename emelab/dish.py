@@ -233,6 +233,8 @@ class DishControl:
             why = _open_error(e, port or host)
             connlog.dish_failed(why)
             raise DishError(why) from e
+        if b.one_by_one(bus.AZ, bus.AXIS_REGS):
+            connlog.dish_one_by_one(self.firmware)
         self.link = host or port
         self.error = self.error_since = None
         self.message, self.armed, self._skew, self._t_loop, self._no_page = "", False, None, None, None
@@ -293,11 +295,12 @@ class DishControl:
     def _read_axis(self, ax: str, unit: int, whole: bool) -> dict:
         """The parameters of an axis. A controller that refuses the blocks (older firmwares) answers one value at a time,
         over 50 for each round: seconds in which nobody watches the dish. Then each round asks what the protections need
-        and a few of the others in turn; whole = all of them, now."""
+        and a few of the others in turn; whole = all of them, now. Never with firmware 6.x (Ivan, 28/12/2026: «chi ha il
+        nuovo come me deve rimanere identico»)."""
         groups = [bus.AXIS_REGS] + [bus.CUSTOM_REGS] * self.has_custom + [bus.TRACK_REGS] * self.has_track
         p, rest, old = {}, [], self.params[ax]
         for regs in groups:
-            if whole or not old or not self.bus.one_by_one(unit, regs):
+            if whole or not old or self.has_track or not self.bus.one_by_one(unit, regs):
                 p.update(self.bus.read_block(unit, regs))
             else:
                 p.update(self.bus.read_each(unit, [k for k in regs if k in LIVE]))
@@ -318,7 +321,7 @@ class DishControl:
                 raise bus.BusError("posizione illeggibile")
             new[ax], got[ax] = p, time.monotonic()
         for n in (28, 23, 9):                                 # 5.0 and later, 4.x, older
-            if n > self._n_coils:
+            if n > self._n_coils and not self.has_track:
                 continue
             try:
                 coils = self.bus.read_coils(0, n)
@@ -719,10 +722,18 @@ class DishControl:
         m = self.motion
         if not m:
             return
-        gap = now - max(old_t, m["t0"])             # nobody watched the moving dish for so long
-        if gap > LOST_S + 1:
-            self.log("controllo in ritardo", f"{gap:.1f} s, attesa del Controller {spent:.1f} s")
-            self.stop("il Controller risponde troppo lentamente" if spent > gap / 2 else "EMELab è rimasto fermo oltre 3 secondi")
+        late = now - old_t > LOST_S + 1
+        if self.has_track:
+            why = "il PC è rimasto fermo" if late else ""
+        else:                                                 # older firmwares answer slowly: whose fault it was, and only
+            gap = now - max(old_t, m["t0"])                   # the time in which nobody watched the moving dish
+            slow = spent > gap / 2
+            why = "" if gap <= LOST_S + 1 else "il Controller non risponde in tempo" if slow else "EMELab è rimasto fermo oltre 3 secondi"
+            if why:
+                self.log("controllo in ritardo", f"{gap:.1f} s, attesa del Controller {spent:.1f} s")
+                connlog.dish_late(slow)
+        if why:
+            self.stop(why)
         elif old is not None and abs(skew - old) > CLOCK_S:
             self.stop("l'orologio del PC è saltato")
         elif self.pages() == 0:

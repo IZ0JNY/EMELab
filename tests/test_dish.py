@@ -411,16 +411,16 @@ def test_old_firmware_one_value_at_a_time_is_still_watched(rig):
 
 
 def test_answers_too_slow_stop_the_dish_and_say_so(rig, monkeypatch):
-    d, f = rig()
+    d, f = rig(firmware=5)
     d.goto(az=150)
     monkeypatch.setattr(dish, "LOST_S", -0.8)                 # a round over 0.2 s is late
     slow_answers(f, 0.08)
-    assert until(lambda: "troppo lentamente" in d.message) and not d.armed and d.motion is None
+    assert until(lambda: "non risponde in tempo" in d.message) and not d.armed and d.motion is None
     assert any(w == "controllo in ritardo" for _, w, _ in d.events)
 
 
 def test_time_before_the_movement_is_not_time_unwatched(rig):
-    d, f = rig()
+    d, f = rig(firmware=5)
     d.goto(az=150)
     now = time.monotonic()
     d._t_loop = now - 10                                      # the round before the press lasted long: nothing was moving
@@ -429,6 +429,26 @@ def test_time_before_the_movement_is_not_time_unwatched(rig):
     d.motion["t0"], d._t_loop = now - 10, now - 10
     d._watch_pc(now)
     assert "EMELab è rimasto fermo" in d.message and not d.armed and d.motion is None
+
+
+def test_firmware_6_reads_everything_in_every_round(rig):
+    """Ivan, 28/12/2026: with the new firmware nothing changes, not even when it refuses the blocks."""
+    d, f = rig(arm=False)
+    asked = slow_answers(f, 0)
+    n = lambda: sum(1 for u, p in asked if u == 2)
+    t = d._t_read
+    assert until(lambda: d._t_read != t)
+    del asked[:]
+    t = d._t_read
+    assert until(lambda: d._t_read != t)
+    assert {p[0] for _, p in asked} == {1, 3} and n() in (3, 6)          # three blocks for an axis
+    d.disconnect()
+    f.holes = {40, 41}
+    d.connect(host="127.0.0.1", tcp_port=f.port)
+    d._halt.set()
+    del asked[:]
+    d._read()
+    assert n() >= len(bus.AXIS_REGS) + 2
 
 
 def test_parameters_backup_write_readback(rig):

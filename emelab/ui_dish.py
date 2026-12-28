@@ -400,7 +400,7 @@ def _jog(D):
 
 # protection shown → words of the message of a stop that it caused
 PROTECTIONS = (("Dentro i limiti AZ ed EL", "limiti"), ("Limiti anche nel Controller", "limiti nel Controller"),
-               ("Controller che risponde", "non risponde|troppo lentamente"), ("Encoder senza salti", "salto"),
+               ("Controller che risponde", "non risponde"), ("Encoder senza salti", "salto"),
                ("L'encoder segue il motore", "encoder non cambia"), ("Va verso il bersaglio", "si allontana"),
                ("Nessun movimento non chiesto", "senza comando"), ("Finecorsa e stow liberi", "finecorsa|stow"),
                ("Orologio e PC regolari", "orologio|fermo|aperta"))
